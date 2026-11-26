@@ -299,6 +299,11 @@ function initializeNoticeTicker() {
   announcementBar.setAttribute("role", "region");
   announcementBar.setAttribute("aria-label", "Important travel notice");
   announcementBar.innerHTML = `<div class="container notice-ticker-window"><div class="notice-ticker-track" aria-hidden="true"><span>${notice} <a href="contact.html" tabindex="-1">Contact the trip team</a><i class="bi bi-circle-fill"></i></span><span>${notice} <a href="contact.html" tabindex="-1">Contact the trip team</a><i class="bi bi-circle-fill"></i></span></div><p class="visually-hidden-focusable mb-0">${notice} <a href="contact.html">Contact the trip team</a></p></div>`;
+  announcementBar.insertAdjacentHTML("beforeend", `
+    <details class="app-travel-notice">
+      <summary><i class="bi bi-info-circle" aria-hidden="true"></i> Travel notice <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+      <p>${notice} <a href="contact.html">Contact the trip team</a></p>
+    </details>`);
 }
 function initializeSpecialOffer() {
   const header = document.querySelector(".site-header");
@@ -331,6 +336,10 @@ function initializeSpecialOffer() {
 initializeNoticeTicker();
 initializeSpecialOffer();
 const headerAuthActions = document.querySelector(".site-header .header-actions");
+headerAuthActions?.querySelector('a[href="trip-planner.html"]')?.insertAdjacentHTML("beforebegin", `
+  <button class="btn header-trip-guide" type="button" data-open-trip-guide aria-controls="aiChatPanel" aria-expanded="false">
+    <i class="bi bi-stars" aria-hidden="true"></i> Ask AI
+  </button>`);
 if (headerAuthActions && !headerAuthActions.querySelector("[data-open-auth]")) {
   const authButton = document.createElement("button");
   authButton.className = "btn btn-outline-navy auth-header-button";
@@ -344,7 +353,32 @@ if (headerAuthActions && !headerAuthActions.querySelector("[data-open-auth]")) {
   else headerAuthActions.append(authButton);
 }
 if (skipLink && announcementBar && announcementBar.previousElementSibling !== skipLink) document.body.insertBefore(skipLink, announcementBar);
-if (!document.querySelector(".mobile-booking-cta")) document.body.insertAdjacentHTML("beforeend", `<a class="mobile-booking-cta" href="trip-planner.html"><i class="bi bi-compass"></i> Plan your trip <i class="bi bi-arrow-right"></i></a>`);
+const mobileTabs = [
+  { path: "", label: "Home", icon: "house" },
+  { path: "destinations", label: "Explore", icon: "compass" },
+  { path: "planner", label: "Plan", icon: "calendar3" },
+  { label: "Ask AI", icon: "stars" },
+  { path: "booking", label: "Book", icon: "ticket-perforated" }
+];
+document.querySelector(".site-header .navbar-brand").insertAdjacentHTML("afterend", `
+  <div class="app-header-context">
+    <a class="app-back" href="/" aria-label="Back to Home"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>
+    <span class="app-screen-title"></span>
+  </div>`);
+document.body.insertAdjacentHTML("beforeend", `
+  <nav class="app-tabbar" aria-label="Primary mobile navigation">
+    ${mobileTabs.map(({ path, label, icon }) => {
+      const content = `<span class="app-tab-icon"><i class="bi bi-${icon}" aria-hidden="true"></i></span><span>${label}</span>`;
+      if (path === undefined) {
+        return `<button class="app-tab" type="button" data-open-trip-guide aria-controls="aiChatPanel" aria-expanded="false">${content}</button>`;
+      }
+      return `<a class="app-tab" href="${pageFile(path)}" data-app-tab="${path}">${content}</a>`;
+    }).join("")}
+  </nav>`);
+const mobileAppMedia = matchMedia("(max-width: 767.98px), (max-width: 1199.98px) and (pointer: coarse)");
+const updateMobileAppViewport = () => document.body.classList.toggle("mobile-app", mobileAppMedia.matches);
+updateMobileAppViewport();
+mobileAppMedia.addEventListener("change", updateMobileAppViewport);
 if (!document.querySelector(".back-to-top")) document.body.insertAdjacentHTML("beforeend", `<button class="back-to-top" type="button" aria-label="Back to top"><i class="bi bi-arrow-up"></i></button>`);
 if (!document.querySelector("#siteToast")) document.body.insertAdjacentHTML("beforeend", `<div class="toast-container position-fixed bottom-0 end-0 p-3"><div id="siteToast" class="toast" role="status" aria-live="polite" aria-atomic="true"><div class="toast-body"><i class="bi bi-check-circle-fill text-success me-2"></i><span>Thanks! Your request is ready.</span></div></div></div>`);
 const themeButton = document.querySelector(".theme-toggle");
@@ -384,6 +418,42 @@ function pageFile(path) {
     "blog/article": "blog-how-to-prepare.html"
   })[path] || `${path.replaceAll("/", "-")}.html`;
   return `/${filename.replace(/\.html$/i, "")}`;
+}
+function updateMobileAppNavigation(path) {
+  const [section, detail] = path.split("/");
+  const bookingStatus = ["confirmation", "payment", "payment-success", "payment-failed"].includes(path);
+  const journey = section === "trip" || path === "trip-detail";
+  const explores = ["destination", "destinations", "packages", "trip-results", "trekking", "weekend-trips", "departures", "blog", "gallery", "community-photos"].includes(section);
+  const activeTab = bookingStatus ? "booking" : journey || explores ? "destinations" : path;
+  document.body.classList.toggle("app-home", !path);
+  document.body.classList.toggle("app-form-screen", ["booking", "planner", "contact", "reset-password", "admin"].includes(path) || bookingStatus);
+  document.querySelectorAll("[data-app-tab]").forEach(tab => {
+    const selected = tab.dataset.appTab === activeTab;
+    tab.classList.toggle("is-active", selected);
+    if (selected) tab.setAttribute("aria-current", path === activeTab ? "page" : "location");
+    else tab.removeAttribute("aria-current");
+  });
+
+  const routeTitles = {
+    admin: "Site editor",
+    confirmation: "Booking status",
+    payment: "Booking status",
+    "trip-detail": "Journey details",
+    "trip-results": "Trip results"
+  };
+  const title = section === "destination"
+    ? destinations.find(destination => destination.slug === detail)?.title
+    : routeTitles[path] || cmsPages.find(([key]) => key === path)?.[1];
+  const backPath = bookingStatus ? "booking"
+    : journey || path === "trip-results" ? "packages"
+    : section === "destination" ? "destinations"
+    : path === "blog/article" ? "blog"
+    : path === "community-photos" ? "gallery"
+    : "";
+  const back = document.querySelector(".app-back");
+  back.href = pageFile(backPath);
+  back.setAttribute("aria-label", `Back to ${cmsPages.find(([key]) => key === backPath)?.[1] || "Home"}`);
+  document.querySelector(".app-screen-title").textContent = title || "Trekking";
 }
 function seoImageFor(path, trip) {
   if (trip?.image) return trip.image;
@@ -1332,8 +1402,55 @@ function homeDestinationSlider() {
   </section>`;
 }
 
+const tripGuidePrompts = [
+  { icon: "signpost-split", label: "Compare treks", question: "Compare Sandakphu and Himachal treks for a first-time Himalayan trekker." },
+  { icon: "backpack", label: "Packing tips", question: "What should I pack for a Himalayan trek?" },
+  { icon: "calendar3", label: "Weekend ideas", question: "Suggest a relaxed weekend trip from your current journeys." }
+];
+
+function tripGuidePromptButtons() {
+  return tripGuidePrompts.map(({ icon, label, question }) => `<button type="button" data-ai-prompt="${question}"><i class="bi bi-${icon}" aria-hidden="true"></i>${label}</button>`).join("");
+}
+
+function enhanceHomeHero() {
+  const intro = main.querySelector(".home-hero-intro");
+  const slider = main.querySelector(".home-hero-slider");
+  if (!intro || !slider) return;
+
+  const preview = document.createElement("div");
+  preview.className = "home-hero-preview";
+  const landscape = document.createElement("img");
+  landscape.className = "home-hero-landscape";
+  landscape.alt = "";
+  landscape.fetchPriority = "high";
+  slider.before(preview);
+  preview.append(landscape, slider);
+  intro.closest(".home-hero")?.querySelector(".hero-video")?.remove();
+
+  const track = slider.querySelector(".home-hero-track");
+  function showFeaturedLandscape() {
+    const index = Math.round(track.scrollLeft / (track.clientWidth || 1));
+    const source = track.children[index]?.querySelector("img")?.getAttribute("src");
+    if (source && landscape.getAttribute("src") !== source) landscape.src = source;
+  }
+  if (track) {
+    showFeaturedLandscape();
+    track.addEventListener("scroll", showFeaturedLandscape, { passive: true });
+  }
+
+  intro.querySelector(".hero-copy")?.insertAdjacentHTML("afterend", `
+    <form class="trip-guide-composer" data-trip-guide-form>
+      <label for="tripGuideInput"><span class="trip-guide-symbol"><i class="bi bi-stars" aria-hidden="true"></i></span> Ask the AI trip guide</label>
+      <div class="trip-guide-input-row">
+        <input type="text" name="message" id="tripGuideInput" maxlength="2000" placeholder="Where should I trek?" autocomplete="off" required>
+        <button class="btn btn-primary-navy trip-guide-submit" type="submit" aria-controls="aiChatPanel">Ask AI</button>
+      </div>
+    </form>
+    <div class="trip-guide-prompts" role="group" aria-label="Suggested questions">${tripGuidePromptButtons()}</div>`);
+}
+
 function homePage() {
-  return `<section class="hero home-hero"><video class="hero-video" src="images/cinematic-video.mp4" poster="${photo("photo-1464822759023-fed622ff2c3b")}" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video><div class="container hero-content"><div class="home-hero-intro"><span class="eyebrow">Small-group Himalayan journeys</span><h1>The mountains<br><em>feel like home.</em></h1><p class="hero-copy">Follow high ridgelines, wander tea country, and discover the Himalayas with people who call them home.</p><div class="hero-buttons"><a class="btn btn-primary-navy" href="#/packages">Find your next journey <i class="bi bi-arrow-up-right ms-2"></i></a><a class="btn btn-quiet" href="#/about"><i class="bi bi-play-circle me-2"></i>Watch the film</a></div></div>${homeDestinationSlider()}</div></section>
+  return `<section class="hero home-hero"><div class="container hero-content"><div class="home-hero-intro"><span class="eyebrow">Small-group Himalayan journeys</span><h1>The mountains<br><em>feel like home.</em></h1><p class="hero-copy">Follow high ridgelines, wander tea country, and discover the Himalayas with people who call them home.</p><div class="hero-buttons"><a class="btn btn-primary-navy" href="#/packages">Find your next journey</a><a class="btn btn-quiet" href="#/about"><i class="bi bi-play-circle me-2" aria-hidden="true"></i>Watch the film</a></div></div>${homeDestinationSlider()}</div></section>
   <div class="container hero-search-wrap"><form class="hero-search" id="tripSearch"><div class="search-field"><i class="bi bi-compass"></i><div class="w-100"><label for="searchDestination">Where to?</label><select id="searchDestination" name="destination"><option value="">All destinations</option>${destinations.map(d => `<option value="${d.slug}">${d.title}</option>`).join("")}</select></div></div><div class="search-field"><i class="bi bi-calendar3"></i><div class="w-100"><label for="searchMonth">When?</label><select id="searchMonth" name="season"><option value="">Any time</option><option value="oct-dec">October – December</option><option value="jan-mar">January – March</option><option value="apr-jun">April – June</option></select></div></div><div class="search-field"><i class="bi bi-people"></i><div class="w-100"><label for="searchStyle">Travel style</label><select id="searchStyle" name="style"><option value="">Any style</option><option value="Trekking">Trekking</option><option value="Weekend escape">Weekend escape</option><option value="Culture &amp; nature">Culture &amp; nature</option></select></div></div><button class="btn btn-primary-navy" type="submit">Find a journey <i class="bi bi-arrow-right ms-2"></i></button></form></div>
   <section class="section home-destinations"><div class="container"><div class="section-heading-row">${sectionHeading("Somewhere wonderful", "Find your kind of wild", "From high Himalayan ridgelines to tea-scented hill towns, there's a place that will feel like yours.")}<a class="text-link" href="#/destinations">All destinations <i class="bi bi-arrow-right"></i></a></div><div class="home-destination-grid">${destinations.slice(0, 4).map(d => `<a class="region-card" href="#/destination/${d.slug}">${image(d.image, d.title)}<div class="region-card-content"><span class="small">${d.sub}</span><h3>${d.title}</h3></div><i class="bi bi-arrow-up-right region-card-arrow"></i></a>`).join("")}</div></div></section>
   <section class="section section-soft"><div class="container"><div class="section-heading-row">${sectionHeading("The good stuff", "Journeys worth taking", "Made with local knowledge, generous breathing room and a little room for the unexpected.")}<a class="text-link" href="#/packages">View all trips <i class="bi bi-arrow-right"></i></a></div><div class="row g-4">${trips.slice(0, 3).map(t => `<div class="col-md-6 col-lg-4">${tripCard(t)}</div>`).join("")}</div></div></section>
@@ -2806,6 +2923,7 @@ function route() {
   }
   const path = currentRoute();
   const parts = path.split("/");
+  updateMobileAppNavigation(path);
   let html;
   let title = "TREKKING — Explore More. Experience Life.";
   let description = "Thoughtful journeys and mountain adventures across India.";
@@ -2860,8 +2978,7 @@ function route() {
   const detailTrip = trips.find(trip => trip.slug === detailTripSlug);
   if (detailTrip) finalizeTripDetail(main, detailTrip);
   if (!path) {
-    const heroVideo = main.querySelector(".hero-video");
-    if (heroVideo && matchMedia("(prefers-reduced-motion: reduce)").matches) heroVideo.pause();
+    enhanceHomeHero();
     const destinationTrack = main.querySelector(".home-hero-track");
     const sliderActions = main.querySelector(".home-hero-slider-actions");
     if (destinationTrack?.children.length > 1 && sliderActions) {
@@ -3722,9 +3839,29 @@ document.addEventListener("change", event => {
 
 function initializeAiChat() {
   if (document.querySelector("#aiChatWidget")) return;
-  const defaultGreeting = "Hi! Ask me anything. I can help with Himalayan trips, planning, packing, or general questions.";
+  const defaultGreeting = "Where would you like to go? I can help you compare Himalayan trips, plan a route, or work out what to pack.";
   document.body.classList.add("has-ai-chat");
-  document.body.insertAdjacentHTML("beforeend", `<div class="ai-chat-widget" id="aiChatWidget"><section class="ai-chat-panel" id="aiChatPanel" role="dialog" aria-label="Ask our AI assistant" aria-modal="false" hidden><header class="ai-chat-header"><span class="ai-chat-avatar"><i class="bi bi-stars" aria-hidden="true"></i></span><div><strong>Ask anything</strong><small>AI travel assistant</small></div><button class="ai-chat-close" type="button" data-ai-chat-close aria-label="Close assistant"><i class="bi bi-x-lg" aria-hidden="true"></i></button></header><div class="ai-chat-messages" data-ai-chat-messages role="log" aria-live="polite" aria-relevant="additions text"><div class="ai-chat-message ai-chat-reply" data-ai-chat-greeting>${defaultGreeting}</div></div><div class="ai-chat-suggestions" data-ai-chat-suggestions><button type="button" data-ai-prompt="Help me choose a trip">Help me choose a trip</button><button type="button" data-ai-prompt="What should I pack for a Himalayan trek?">Packing tips</button></div><form class="ai-chat-form" data-ai-chat-form><label class="visually-hidden" for="aiChatInput">Your question</label><textarea id="aiChatInput" name="message" rows="1" maxlength="2000" placeholder="Ask me anything…" required></textarea><button type="submit" aria-label="Send message"><i class="bi bi-arrow-up" aria-hidden="true"></i></button></form><p class="ai-chat-status" data-ai-chat-status aria-live="polite"></p></section><button class="ai-chat-toggle" type="button" aria-expanded="false" aria-controls="aiChatPanel" aria-label="Open AI assistant"><i class="bi bi-chat-dots-fill" aria-hidden="true"></i><span>Ask AI</span></button></div>`);
+  document.body.insertAdjacentHTML("beforeend", `
+    <div class="ai-chat-widget" id="aiChatWidget">
+      <section class="ai-chat-panel" id="aiChatPanel" role="dialog" aria-labelledby="aiChatTitle" aria-modal="false" hidden>
+        <header class="ai-chat-header">
+          <span class="ai-chat-avatar"><i class="bi bi-stars" aria-hidden="true"></i></span>
+          <div><strong id="aiChatTitle">AI trip guide</strong><small>TREKKING</small></div>
+          <button class="ai-chat-close" type="button" data-ai-chat-close aria-label="Close assistant"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        </header>
+        <div class="ai-chat-messages" data-ai-chat-messages role="log" aria-live="polite" aria-relevant="additions text">
+          <div class="ai-chat-message ai-chat-reply" data-ai-chat-greeting>${defaultGreeting}</div>
+        </div>
+        <div class="ai-chat-suggestions" data-ai-chat-suggestions>${tripGuidePromptButtons()}</div>
+        <form class="ai-chat-form" data-ai-chat-form>
+          <label class="visually-hidden" for="aiChatInput">Your question</label>
+          <textarea id="aiChatInput" name="message" rows="1" maxlength="2000" placeholder="Ask about a trip…" required></textarea>
+          <button type="submit" aria-label="Send message"><i class="bi bi-send" aria-hidden="true"></i></button>
+        </form>
+        <p class="ai-chat-status" data-ai-chat-status aria-live="polite"></p>
+      </section>
+      <button class="ai-chat-toggle" type="button" aria-expanded="false" aria-controls="aiChatPanel" aria-label="Open AI assistant"><i class="bi bi-stars" aria-hidden="true"></i><span>Ask AI</span></button>
+    </div>`);
 
   const widget = document.querySelector("#aiChatWidget");
   const panel = widget.querySelector("#aiChatPanel");
@@ -3737,6 +3874,7 @@ function initializeAiChat() {
   const status = widget.querySelector("[data-ai-chat-status]");
   const history = [];
   const viewport = window.visualViewport;
+  let returnFocus = toggle;
 
   function fitChatToViewport() {
     const { clientWidth, clientHeight } = document.documentElement;
@@ -3762,22 +3900,26 @@ function initializeAiChat() {
   window.addEventListener("trekking-auth-state", event => {
     const firstName = event.detail?.user?.name?.trim().split(/\s+/)[0];
     greeting.textContent = firstName
-      ? `Hi, ${firstName}! Ask me anything. I can help with Himalayan trips, planning, packing, or general questions.`
+      ? `Hi, ${firstName}! ${defaultGreeting}`
       : defaultGreeting;
   });
 
-  function setOpen(isOpen) {
+  function setOpen(isOpen, trigger = toggle) {
+    if (isOpen && panel.hidden) returnFocus = trigger;
     widget.classList.toggle("is-open", isOpen);
     panel.hidden = !isOpen;
     toggle.setAttribute("aria-expanded", String(isOpen));
+    document.querySelectorAll("[data-open-trip-guide]").forEach(button => button.setAttribute("aria-expanded", String(isOpen)));
     toggle.setAttribute("aria-label", isOpen ? "Close AI assistant" : "Open AI assistant");
     document.body.classList.toggle("ai-chat-open", isOpen);
     if (isOpen) {
       panel.scrollTop = 0;
-      const focusTarget = panel.scrollHeight > panel.clientHeight ? close : input;
+      const focusTarget = mobileAppMedia.matches || panel.scrollHeight > panel.clientHeight ? close : input;
       focusTarget.focus({ preventScroll: true });
     } else {
-      toggle.focus({ preventScroll: true });
+      const fallback = mobileAppMedia.matches ? document.querySelector(".app-tab[data-open-trip-guide]") : toggle;
+      const focusTarget = returnFocus.isConnected && returnFocus.getClientRects().length ? returnFocus : fallback;
+      focusTarget.focus({ preventScroll: true });
     }
   }
   function addMessage(role, text, extraClass = "") {
@@ -3839,7 +3981,29 @@ function initializeAiChat() {
     }
     if (event.key === "Escape") setOpen(false);
   });
-  widget.querySelectorAll("[data-ai-prompt]").forEach(button => button.addEventListener("click", () => ask(button.dataset.aiPrompt)));
+  function submitQuestion(question) {
+    if (form.dataset.sending === "true") return false;
+    input.value = question;
+    form.requestSubmit();
+    return true;
+  }
+  document.addEventListener("click", event => {
+    const trigger = event.target.closest("[data-open-trip-guide], [data-ai-prompt]");
+    if (!trigger) return;
+    const question = trigger.dataset.aiPrompt;
+    if (question) {
+      if (panel.hidden) setOpen(true, trigger);
+      submitQuestion(question);
+    } else setOpen(panel.hidden, trigger);
+  });
+  document.addEventListener("submit", event => {
+    if (!event.target.matches("[data-trip-guide-form]")) return;
+    event.preventDefault();
+    const source = event.target.elements.message;
+    if (!source.value.trim()) return;
+    setOpen(true, source);
+    if (submitQuestion(source.value)) event.target.reset();
+  });
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && !panel.hidden) setOpen(false);
   });
