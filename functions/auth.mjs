@@ -59,7 +59,7 @@ function cookieToken(request) {
   for (const part of (request.headers.get("Cookie") || "").split(";")) {
     const index = part.indexOf("=");
     if (index < 0 || part.slice(0, index).trim() !== "trekking_session") continue;
-    return decodeURIComponent(part.slice(index + 1).trim());
+    return part.slice(index + 1).trim();
   }
   return "";
 }
@@ -432,7 +432,10 @@ export async function handleAuthRequest(request, env) {
       return json({ error: "Unsupported account action." }, 405);
     }
     let captchaBody;
-    try { captchaBody = await request.clone().json(); } catch { return json({ error: "The account request could not be read." }, 400); }
+    try { captchaBody = await parseJson(request.clone()); } catch { return json({ error: "The account request could not be read." }, 400); }
+    if (!captchaBody || typeof captchaBody !== "object" || Array.isArray(captchaBody)) {
+      return json({ error: "The account request could not be read." }, 400);
+    }
     const captcha = await verifyRecaptcha(captchaBody.recaptchaToken, env.RECAPTCHA_API_KEY, request);
     if (!captcha.ok) return json({ error: captcha.error }, 400);
     if (await rateLimited(request, env, action)) return json({ error: "Too many sign-in attempts. Please wait one minute." }, 429);

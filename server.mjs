@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -19,6 +19,7 @@ const mimeTypes = {
   ".jpg": "image/jpeg",
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".md": "text/plain; charset=utf-8",
   ".mp4": "video/mp4",
   ".png": "image/png",
   ".svg": "image/svg+xml",
@@ -166,7 +167,7 @@ function cleanText(value, maxLength = 500) {
 function parseCookies(request) {
   return Object.fromEntries((request.headers.cookie || "").split(";").map(part => {
     const index = part.indexOf("=");
-    return index < 0 ? ["", ""] : [part.slice(0, index).trim(), decodeURIComponent(part.slice(index + 1).trim())];
+    return index < 0 ? ["", ""] : [part.slice(0, index).trim(), part.slice(index + 1).trim()];
   }).filter(([key]) => key));
 }
 
@@ -176,7 +177,7 @@ function setSessionCookie(response, token) {
 }
 
 function clearSessionCookie(response) {
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";c
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
   response.setHeader("Set-Cookie", `trekking_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`);
 }
 
@@ -188,7 +189,7 @@ async function currentUser(request) {
   const session = store.sessions.find(item => item.tokenHash === tokenHash);
   if (!session || session.expiresAt <= Date.now()) return null;
   const user = store.users.find(item => item.id === session.userId);
-  return user ? { id: user.id, name: user.name, email: user.email, avatarUrl: user.avatarUrl || null } : null;
+  return user ? { id: user.id, name: user.name, email: user.email, avatarUrl: user.avatarUrl || null, emailVerified: Boolean(session.emailVerified) } : null;
 }
 
 function googleAvatarUrl(value) {
@@ -216,16 +217,16 @@ function allowAuthRequest(request) {
   return entry.count <= 8;
 }
 
-async function createSession(user, response) {
+async function createSession(user, response, emailVerified = false) {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
   const tokenHash = createHash("sha256").update(token).digest("hex");
   await updateStore(store => {
     store.sessions = store.sessions.filter(item => item.expiresAt > Date.now());
-    store.sessions.push({ tokenHash, userId: user.id, expiresAt });
+    store.sessions.push({ tokenHash, userId: user.id, expiresAt, emailVerified });
   });
   setSessionCookie(response, token);
-  return { id: user.id, name: user.name, email: user.email, avatarUrl: user.avatarUrl || null };
+  return { id: user.id, name: user.name, email: user.email, avatarUrl: user.avatarUrl || null, emailVerified };
 }
 
 function oauthProviderReady(provider) {
@@ -286,7 +287,7 @@ async function oauthLogin(provider, claims, name, response) {
     console.error("Social account storage failed:", error.code || error.name || "Error");
     return sendOAuthError(response, 500, "Your account could not be saved.");
   }
-  await createSession(user, response);
+  await createSession(user, response, true);
   response.writeHead(303, { Location: "/", "Cache-Control": "no-store" });
   response.end();
 }
@@ -376,8 +377,6 @@ async function finishOAuth(provider, request, response, params) {
     if (claims.aud !== expectedAudience || !issuerOk || Number(claims.exp) * 1000 <= Date.now() || claims.nonce !== expectedNonce) {
       return sendOAuthError(response, 401, "The identity response could not be verified.");
     }
-    const verifiedEmail = provider === "google" ? claims.email_verified === "true" : claims.email_verified === "true" || claims.email_verified === true;
-    claims.email_verified = verifiedEmail;
     return oauthLogin(provider, claims, claims.name || claims.email?.split("@")[0], response);
   } catch (error) {
     console.error(`${provider} sign-in failed:`, error.name || "Error");
@@ -416,12 +415,17 @@ function sendJson(response, status, payload) {
 }
 
 async function readJson(request, maxBytes = 16_000) {
-  let raw = "";
+  const chunks = [];
+  let size = 0;
   for await (const chunk of request) {
-    raw += chunk;
-    if (Buffer.byteLength(raw) > maxBytes) throw new Error("request_too_large");
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += bytes.length;
+    if (size > maxBytes) throw new Error("request_too_large");
+    chunks.push(bytes);
   }
-  return JSON.parse(raw);
+  const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("invalid_request_body");
+  return body;
 }
 
 function allowRequest(request) {
@@ -546,7 +550,7 @@ async function handleInquiry(request, response, type) {
   if (type === "booking") {
     payload.userId = user.id;
     payload.trip = cleanText(body.trip, 160);
-    payload.tripName = tripCatalog[payload.trip] || "";
+    payload.tripName = Object.hasOwn(tripCatalog, payload.trip) ? tripCatalog[payload.trip] : "";
     payload.date = cleanText(body.date, 40);
     payload.guests = cleanText(body.guests, 40);
     if (!payload.tripName) return sendJson(response, 400, { error: "Choose a valid journey before submitting." });
@@ -567,6 +571,23 @@ async function handleInquiry(request, response, type) {
     console.error("Inquiry storage failed:", error.code || error.name || "Error");
     return sendJson(response, 500, { error: "We couldn’t save your request. Please try again." });
   }
+}
+
+async function handleNewsletterSignup(request, response) {
+  if (request.method !== "POST") return sendJson(response, 405, { error: "Use POST to sign up for the newsletter." });
+  if (!sameOrigin(request)) return sendJson(response, 403, { error: "This request could not be verified." });
+  if (!allowRequest(request)) return sendJson(response, 429, { error: "Please wait a moment before trying again." });
+  let body;
+  try { body = await readJson(request); } catch { return sendJson(response, 400, { error: "The signup could not be read." }); }
+  const email = cleanText(body.email, 254).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return sendJson(response, 400, { error: "Enter a valid email address." });
+  const alreadySubscribed = await updateStore(store => {
+    if (store.inquiries.some(inquiry => inquiry.type === "newsletter" && inquiry.email === email)) return true;
+    const id = `NEWS-${randomBytes(8).toString("hex").toUpperCase()}`;
+    store.inquiries.push({ id, type: "newsletter", status: "subscribed", name: "", email, createdAt: new Date().toISOString() });
+    return false;
+  });
+  return sendJson(response, alreadySubscribed ? 200 : 201, { status: "subscribed", alreadySubscribed });
 }
 
 async function handleAuth(request, response, action) {
@@ -764,6 +785,10 @@ async function requireAdmin(request, response) {
     sendJson(response, 403, { error: "This account is not an admin. Add this sign-in email to Netlify’s ADMIN_EMAILS variable, or sign in with an authorized admin account." });
     return null;
   }
+  if (process.env.NODE_ENV === "production" && !user.emailVerified) {
+    sendJson(response, 403, { error: "Sign in with a verified Google or Apple account to access the admin workspace." });
+    return null;
+  }
   return user;
 }
 
@@ -790,7 +815,7 @@ async function handleAdminInquiryAction(request, response, reference) {
   }
   let updated = null;
   await updateStore(store => {
-    const inquiry = store.inquiries.find(item => item.id === reference);
+    const inquiry = store.inquiries.find(item => item.id === reference && item.type !== "newsletter");
     if (!inquiry) return;
     inquiry.status = status;
     inquiry.reviewedAt = new Date().toISOString();
@@ -822,12 +847,18 @@ async function handleCreatePaymentOrder(request, response) {
   if (!allowRequest(request)) return sendJson(response, 429, { error: "Please wait before trying payment again." });
   const settings = razorpaySettings();
   if (!settings) return sendJson(response, 503, { error: "Razorpay test keys and approved trip deposit amounts are not configured." });
+  const user = await currentUser(request);
+  if (!user) return sendJson(response, 401, { error: "Sign in to pay a booking deposit." });
   let body;
   try { body = await readJson(request); } catch { return sendJson(response, 400, { error: "Payment details could not be read." }); }
   const reference = cleanText(body.reference, 48);
   const store = await readStore();
-  const booking = store.inquiries.find(item => item.type === "booking" && item.id === reference);
+  const booking = store.inquiries.find(item => item.type === "booking" && item.id === reference
+    && (item.userId ? item.userId === user.id : item.email === user.email));
   if (!booking) return sendJson(response, 404, { error: "Booking request not found." });
+  if (booking.paymentStatus === "paid" || booking.status === "rejected") {
+    return sendJson(response, 409, { error: "A deposit is no longer due for this booking request." });
+  }
   const amountInr = Number(settings.deposits[booking.trip]);
   const amount = Math.round(amountInr * 100);
   if (!Number.isSafeInteger(amountInr) || amount < 100 || amount > 200_000_000) {
@@ -862,7 +893,7 @@ async function handlePaymentConfig(request, response, url) {
   const settings = razorpaySettings();
   const trip = cleanText(url.searchParams.get("trip"), 80);
   const amount = Number(settings?.deposits?.[trip]);
-  const enabled = Boolean(settings && tripCatalog[trip] && Number.isSafeInteger(amount) && amount > 0);
+  const enabled = Boolean(settings && Object.hasOwn(tripCatalog, trip) && Number.isSafeInteger(amount) && amount > 0 && amount <= 2_000_000);
   return sendJson(response, 200, { enabled, amountInr: enabled ? amount : null, currency: "INR" });
 }
 
@@ -910,20 +941,20 @@ async function handleBookingStatus(request, response, reference) {
   const store = await readStore();
   const booking = store.inquiries.find(item => item.type === "booking" && item.id === reference);
   if (!booking) return sendJson(response, 404, { error: "Booking request not found." });
-  return sendJson(response, 200, { reference: booking.id, status: booking.status, paymentStatus: booking.paymentStatus || "unpaid", trip: booking.tripName || booking.trip });
+  const user = await currentUser(request);
+  const canPay = Boolean(user && (booking.userId ? booking.userId === user.id : booking.email === user.email));
+  return sendJson(response, 200, { reference: booking.id, status: booking.status, paymentStatus: booking.paymentStatus || "unpaid", trip: booking.tripName || booking.trip, tripSlug: booking.trip, canPay });
 }
 
-const server = createServer(async (request, response) => {
+async function handleRequest(request, response) {
   const url = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
-  if (request.method === "GET" && ["/community-photos", "/community-photos/"].includes(url.pathname)) {
-    url.pathname = "/community-photos.html";
-  }
   if (url.pathname.startsWith("/auth/")) return handleOAuthRequest(request, response, url);
   if (url.pathname === "/api/chat") return handleChat(request, response);
   if (url.pathname === "/api/site-content") return handleSiteContent(request, response);
   if (url.pathname === "/api/bookings") return handleInquiry(request, response, "booking");
   if (url.pathname === "/api/inquiries/planner") return handleInquiry(request, response, "planner");
   if (url.pathname === "/api/inquiries/contact") return handleInquiry(request, response, "contact");
+  if (url.pathname === "/api/newsletter") return handleNewsletterSignup(request, response);
   if (url.pathname === "/api/admin/inquiries") return handleAdminInquiries(request, response);
   if (url.pathname.startsWith("/api/admin/inquiries/")) {
     return handleAdminInquiryAction(request, response, decodeURIComponent(url.pathname.slice("/api/admin/inquiries/".length)));
@@ -937,6 +968,12 @@ const server = createServer(async (request, response) => {
   }
   if (url.pathname === "/api/account/requests") return handleAccountRequests(request, response);
   if (url.pathname.startsWith("/api/auth/")) return handleAuth(request, response, url.pathname.slice("/api/auth/".length));
+  if (url.pathname === "/api/travel-photos" || url.pathname.startsWith("/api/travel-photos/")
+    || url.pathname === "/api/admin/travel-photos" || url.pathname.startsWith("/api/admin/travel-photos/")) {
+    if (!await currentUser(request)) return sendJson(response, 401, { error: "Sign in to view or share travel photos." });
+    return sendJson(response, 503, { error: "Community photos require the Cloudflare service." });
+  }
+  if (url.pathname.startsWith("/api/")) return sendJson(response, 404, { error: "This service is unavailable." });
   if (!["GET", "HEAD"].includes(request.method || "")) return sendJson(response, 405, { error: "Method not allowed." });
 
   let pathname;
@@ -951,19 +988,22 @@ const server = createServer(async (request, response) => {
     response.end("Forbidden");
     return;
   }
-  const target = path.resolve(root, `.${pathname === "/" ? "/index.html" : pathname}`);
-  if (target !== root && !target.startsWith(`${root}${path.sep}`)) {
-    response.writeHead(403);
-    response.end("Forbidden");
+  if (/^\/[a-z0-9-]+(?:\.html)?\/$/i.test(pathname)) {
+    response.writeHead(308, { Location: `${pathname.slice(0, -1)}${url.search}` });
+    response.end();
     return;
   }
 
+  const page = pathname === "/" ? "/index.html" : /^\/[a-z0-9-]+$/i.test(pathname) ? `${pathname}.html` : pathname;
+  const publicFile = /^\/[a-z0-9-]+\.html$/i.test(page) || ["/app.js", "/styles.css", "/images/IMAGE-CREDITS.md"].includes(page)
+    || /^\/images\/[a-z0-9_.-]+\.(?:jpe?g|png|svg|webp|ico|mp4)$/i.test(page);
   try {
-    const fileInfo = await stat(target);
-    const filePath = fileInfo.isDirectory() ? path.join(target, "index.html") : target;
+    if (!publicFile) throw new Error("not_found");
+    const filePath = path.join(root, page);
     const content = await readFile(filePath);
     response.writeHead(200, {
       "Content-Type": mimeTypes[path.extname(filePath).toLowerCase()] || "application/octet-stream",
+      "Content-Length": content.length,
       "X-Content-Type-Options": "nosniff"
     });
     response.end(request.method === "HEAD" ? undefined : content);
@@ -971,6 +1011,15 @@ const server = createServer(async (request, response) => {
     response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
     response.end("Not found");
   }
+}
+
+const server = createServer((request, response) => {
+  handleRequest(request, response).catch(error => {
+    if (response.headersSent) return response.destroy();
+    if (error instanceof URIError) return sendJson(response, 400, { error: "The request URL is invalid." });
+    console.error("Request failed:", error.code || error.name || "Error");
+    return sendJson(response, 500, { error: "This request could not be completed. Please try again." });
+  });
 });
 
 const port = Number(process.env.PORT) || 3000;
