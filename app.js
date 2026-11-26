@@ -293,7 +293,7 @@ function initializeNoticeTicker() {
   announcementBar.classList.add("notice-ticker");
   announcementBar.setAttribute("role", "region");
   announcementBar.setAttribute("aria-label", "Important travel notice");
-  announcementBar.innerHTML = `<div class="container notice-ticker-window"><div class="notice-ticker-track" aria-hidden="true"><span>${notice} <a href="contact.html">Contact the trip team</a><i class="bi bi-circle-fill"></i></span><span>${notice} <a href="contact.html">Contact the trip team</a><i class="bi bi-circle-fill"></i></span></div><p class="visually-hidden mb-0">${notice} Contact the trip team for current details.</p></div>`;
+  announcementBar.innerHTML = `<div class="container notice-ticker-window"><div class="notice-ticker-track" aria-hidden="true"><span>${notice} <a href="contact.html" tabindex="-1">Contact the trip team</a><i class="bi bi-circle-fill"></i></span><span>${notice} <a href="contact.html" tabindex="-1">Contact the trip team</a><i class="bi bi-circle-fill"></i></span></div><p class="visually-hidden-focusable mb-0">${notice} <a href="contact.html">Contact the trip team</a></p></div>`;
 }
 function initializeSpecialOffer() {
   const header = document.querySelector(".site-header");
@@ -353,8 +353,10 @@ let authPopupController;
 let cookieConsentInitialized = false;
 let cookieFocusReturn = null;
 let sectionNavigationCleanup;
+let bookingAccessController;
 const statsAnimationTimers = new Set();
 const routeHref = path => pageFile(path);
+const bookingStatusHref = reference => `${routeHref("confirmation")}?ref=${encodeURIComponent(reference)}`;
 function pageFile(path) {
   if (!path || path === "index") return "/";
   let filename;
@@ -810,6 +812,12 @@ function setupAuthPopup() {
         const detail = document.createElement("span");
         detail.textContent = `${request.type === "booking" ? "Booking request" : "Trip plan"} · ${request.status}${request.paymentStatus === "paid" ? " · Deposit paid" : ""}`;
         item.append(title, detail);
+        if (request.type === "booking") {
+          const statusLink = document.createElement("a");
+          statusLink.href = bookingStatusHref(request.reference);
+          statusLink.textContent = "View booking status";
+          item.append(statusLink);
+        }
         if (request.notification) {
           const notification = document.createElement("span");
           notification.className = `auth-request-notification is-${request.status}`;
@@ -1076,7 +1084,8 @@ function setupBlogPagination(root) {
   const pageSize = 3;
   let currentPage = 1;
   let activeCategory = "all";
-  let query = "";
+  if (search) search.value = new URLSearchParams(location.search).get("q") || "";
+  let query = search?.value.toLowerCase().trim() || "";
 
   function render() {
     const matches = cards.filter(card => (activeCategory === "all" || card.dataset.category === activeCategory) && card.dataset.search.includes(query));
@@ -1107,7 +1116,11 @@ function setupBlogPagination(root) {
     event.stopPropagation();
     activeCategory = button?.dataset.articleFilter || categoryLink.dataset.categoryJump;
     currentPage = 1;
-    root.querySelectorAll("[data-article-filter]").forEach(filter => filter.classList.toggle("active", filter.dataset.articleFilter === activeCategory));
+    root.querySelectorAll("[data-article-filter]").forEach(filter => {
+      const active = filter.dataset.articleFilter === activeCategory;
+      filter.classList.toggle("active", active);
+      filter.setAttribute("aria-pressed", String(active));
+    });
     render();
   }
   function onSearchInput(event) {
@@ -1128,6 +1141,7 @@ function setupBlogPagination(root) {
   search?.addEventListener("input", onSearchInput);
   pagination.addEventListener("click", onPaginationClick);
   render();
+  if (location.hash === "#articleGrid") requestAnimationFrame(() => grid.scrollIntoView({ block: "center" }));
   return () => {
     root.removeEventListener("click", onFilterClick);
     search?.removeEventListener("input", onSearchInput);
@@ -1286,14 +1300,16 @@ function tripCard(trip) {
 function noResultsMarkup(message, hidden = false) {
   return `<div class="content-panel no-results-message text-center py-5" role="status"${hidden ? " hidden" : ""}><span class="no-results-icon"><i class="bi bi-search" aria-hidden="true"></i></span><h2 class="h4">No results found</h2><p class="mb-0">${message}</p></div>`;
 }
-function articleCard(article, featured = false) {
-  return `<article class="blog-card">${image(article.image, article.title)}<span class="blog-category">${article.category}</span><h3><a href="#/blog/article">${article.title}</a></h3><p>${article.excerpt}</p><div class="blog-meta">${article.author} <span class="mx-1">·</span> ${article.read}</div></article>`;
+function articleCard(article) {
+  const heading = article === articles[0] ? `<a href="#/blog/article">${article.title}</a>` : article.title;
+  return `<article class="blog-card">${image(article.image, article.title)}<span class="blog-category">${article.category}</span><h3>${heading}</h3><p>${article.excerpt}</p><div class="blog-meta">${article.author} <span class="mx-1">·</span> ${article.read}</div></article>`;
 }
+const articleNoteHref = article => `${routeHref("blog")}?q=${encodeURIComponent(article.title)}#articleGrid`;
 function footerTemplate() {
   return `<div class="site-footer"><div class="footer-main"><div class="container"><div class="row g-4"><div class="col-lg-4 col-md-6 footer-brand"><a href="#/"><img src="images/logo.svg" alt="TREKKING"></a><p>Thoughtful journeys for people who want to feel a place, not just see it. Come find your own way into the mountains.</p><div class="footer-socials"><a href="https://instagram.com" aria-label="Instagram"><i class="bi bi-instagram"></i></a><a href="https://facebook.com" aria-label="Facebook"><i class="bi bi-facebook"></i></a><a href="https://youtube.com" aria-label="YouTube"><i class="bi bi-youtube"></i></a></div></div><div class="col-6 col-lg-2 col-md-3 footer-column"><h3>Explore</h3><a href="#/">Home</a><a href="#/about">About us</a><a href="#/destinations">Destinations</a><a href="#/packages">Tour packages</a><a href="#/blog">Journal</a><a href="#/contact">Contact</a><a href="#/gallery">Gallery</a><a href="#/community-photos">Traveller photos</a></div><div class="col-6 col-lg-2 col-md-3 footer-column"><h3>Popular places</h3><a href="#/destination/sandakphu">Sandakphu</a><a href="#/destination/darjeeling">Darjeeling</a><a href="#/destination/sikkim">Sikkim</a><a href="#/destination/kashmir">Kashmir</a><a href="#/destination/himachal">Himachal Pradesh</a><a href="#/departures">Upcoming departures</a></div><div class="col-lg-4 col-md-6 footer-column"><h3>Here to help</h3><p><i class="bi bi-telephone"></i>+91 12345 67890</p><p><i class="bi bi-envelope"></i>hello@trekking.example</p><p><i class="bi bi-whatsapp"></i>WhatsApp us</p><p><i class="bi bi-geo-alt"></i>Office address — add your business address</p><a href="#/reviews">Traveller reviews</a><a href="#/faq">FAQs</a></div></div></div></div><div class="footer-bottom"><div class="container"><p>© ${new Date().getFullYear()} TREKKING. Explore More. Experience Life.</p><div class="footer-legal"><a href="#/legal/privacy">Privacy</a><a href="#/legal/terms">Terms</a><a href="#/legal/cancellation">Cancellations</a><a href="#/legal/disclaimer">Disclaimer</a><a href="#/legal/cookies">Cookies</a><a href="#/faq">FAQs</a></div></div></div></div>`;
 }
 function homePage() {
-  return `<section class="hero"><!-- <img class="hero-image" src="${photo("photo-1464822759023-fed622ff2c3b", 2000)}" alt="Snow-covered Himalayan peaks above a sea of clouds"> --><video class="hero-video" src="images/cinematic-video.mp4" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video><div class="container hero-content"><span class="eyebrow">Take the scenic route</span><h1>Out there is<br><em>where you belong.</em></h1><p class="hero-copy">Small-group journeys, local stories and the kind of mountain air that stays with you long after you come home.</p><div class="hero-buttons"><a class="btn btn-primary-navy" href="#/packages">Find your next journey <i class="bi bi-arrow-up-right ms-2"></i></a><a class="btn btn-quiet" href="#/about"><i class="bi bi-play-circle me-2"></i>Get to know us</a></div><div class="hero-note"><span class="hero-note-icon"><i class="bi bi-compass" aria-hidden="true"></i></span><span><strong>Start with a place.</strong><br>Then shape a route that fits you.</span></div></div></section>
+  return `<section class="hero"><!-- <img class="hero-image" src="${photo("photo-1464822759023-fed622ff2c3b", 2000)}" alt="Snow-covered Himalayan peaks above a sea of clouds"> --><video class="hero-video" src="images/cinematic-video.mp4" poster="${photo("photo-1464822759023-fed622ff2c3b")}" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video><div class="container hero-content"><span class="eyebrow">Take the scenic route</span><h1>Out there is<br><em>where you belong.</em></h1><p class="hero-copy">Small-group journeys, local stories and the kind of mountain air that stays with you long after you come home.</p><div class="hero-buttons"><a class="btn btn-primary-navy" href="#/packages">Find your next journey <i class="bi bi-arrow-up-right ms-2"></i></a><a class="btn btn-quiet" href="#/about"><i class="bi bi-play-circle me-2"></i>Get to know us</a></div><div class="hero-note"><span class="hero-note-icon"><i class="bi bi-compass" aria-hidden="true"></i></span><span><strong>Start with a place.</strong><br>Then shape a route that fits you.</span></div></div></section>
   <div class="container hero-search-wrap"><form class="hero-search" id="tripSearch"><div class="search-field"><i class="bi bi-compass"></i><div class="w-100"><label for="searchDestination">Where to?</label><select id="searchDestination" name="destination"><option value="">All destinations</option>${destinations.map(d => `<option value="${d.slug}">${d.title}</option>`).join("")}</select></div></div><div class="search-field"><i class="bi bi-calendar3"></i><div class="w-100"><label for="searchMonth">When?</label><select id="searchMonth" name="season"><option value="">Any time</option><option value="oct-dec">October – December</option><option value="jan-mar">January – March</option><option value="apr-jun">April – June</option></select></div></div><div class="search-field"><i class="bi bi-people"></i><div class="w-100"><label for="searchStyle">Travel style</label><select id="searchStyle" name="style"><option value="">Any style</option><option value="Trekking">Trekking</option><option value="Weekend escape">Weekend escape</option><option value="Culture &amp; nature">Culture &amp; nature</option></select></div></div><button class="btn btn-primary-navy" type="submit">Find a journey <i class="bi bi-arrow-right ms-2"></i></button></form></div>
   <section class="section"><div class="container"><div class="section-heading-row">${sectionHeading("Somewhere wonderful", "Find your kind of wild", "From high Himalayan ridgelines to tea-scented hill towns, there's a place that will feel like yours.")}<a class="text-link" href="#/destinations">All destinations <i class="bi bi-arrow-right"></i></a></div><div class="region-row row g-3">${destinations.slice(0, 4).map(d => `<div class="col-6 col-lg-3"><a class="region-card" href="#/destination/${d.slug}">${image(d.image, d.title)}<div class="region-card-content"><span class="small">${d.sub}</span><h3>${d.title}</h3></div><i class="bi bi-arrow-up-right region-card-arrow"></i></a></div>`).join("")}</div></div></section>
   <section class="section section-soft"><div class="container"><div class="section-heading-row">${sectionHeading("The good stuff", "Journeys worth taking", "Made with local knowledge, generous breathing room and a little room for the unexpected.")}<a class="text-link" href="#/packages">View all trips <i class="bi bi-arrow-right"></i></a></div><div class="row g-4">${trips.slice(0, 3).map(t => `<div class="col-md-6 col-lg-4">${tripCard(t)}</div>`).join("")}</div></div></section>
@@ -1490,7 +1506,7 @@ function collectionPage(kind) {
   if (isDest) return `${pageHero(title, intro, photo("photo-1470770841072-f978cf4d019e"))}<section class="page-content"><div class="container"><div class="row g-4 region-row">${destinations.map(d => `<div class="col-6 col-lg-4"><a class="region-card" href="#/destination/${d.slug}">${image(d.image, d.title)}<div class="region-card-content"><span class="small">${d.sub}</span><h3>${d.title}</h3></div><i class="bi bi-arrow-up-right region-card-arrow"></i></a></div>`).join("")}</div></div></section>`;
   const selected = trips.filter(t => isWeekend ? t.category.toLowerCase().includes("weekend") || t.slug === "sikkim" : isTrek ? t.category.toLowerCase().includes("trek") || t.level === "Moderate" : true);
   const collectionImage = isWeekend ? "photo-1483728642387-6c3bdd6c93e5" : isTrek ? "photo-1519681393784-d120267933ba" : "photo-1494783367193-149034c05e8f";
-  return `${pageHero(title, intro, photo(collectionImage))}<section class="page-content"><div class="container"><div class="filter-bar"><button class="filter-chip active" data-trip-filter="all">All journeys</button><button class="filter-chip" data-trip-filter="Easy">Easy pace</button><button class="filter-chip" data-trip-filter="Moderate">Moderate</button><select class="search-input ms-md-auto" id="tripSort" aria-label="Sort journeys"><option value="featured">Recommended order</option><option value="name">Name: A to Z</option></select></div><div class="row g-4" id="tripGrid">${selected.map(t => `<div class="col-md-6 col-lg-4" data-level="${t.level}" data-title="${t.title.toLowerCase()}">${tripCard(t)}</div>`).join("")}</div>${noResultsMarkup("There are no journeys in this collection yet.", Boolean(selected.length))}</div></section>`;
+  return `${pageHero(title, intro, photo(collectionImage))}<section class="page-content"><div class="container"><div class="filter-bar"><button class="filter-chip active" data-trip-filter="all" aria-pressed="true">All journeys</button><button class="filter-chip" data-trip-filter="Easy" aria-pressed="false">Easy pace</button><button class="filter-chip" data-trip-filter="Moderate" aria-pressed="false">Moderate</button><select class="search-input ms-md-auto" id="tripSort" aria-label="Sort journeys"><option value="featured">Recommended order</option><option value="name">Name: A to Z</option></select></div><div class="row g-4" id="tripGrid">${selected.map(t => `<div class="col-md-6 col-lg-4" data-level="${t.level}" data-title="${t.title.toLowerCase()}">${tripCard(t)}</div>`).join("")}</div>${noResultsMarkup("There are no journeys in this collection yet.", Boolean(selected.length))}</div></section>`;
 }
 function tripSearchResultsPage() {
   const params = new URLSearchParams(location.search);
@@ -1547,16 +1563,16 @@ function finalizeTripDetail(root, trip) {
   const faq = root.querySelector("#tripFaq");
   if (faq) faq.outerHTML = `<section class="content-panel mt-4"><h3 class="h5">Before you confirm</h3><p class="mb-0">Request the current itinerary, route effort, accessibility details, accommodation, transport, inclusions, and total price in writing. Conditions and availability can change.</p></section>`;
   const aside = root.querySelector(".col-lg-4");
-  if (aside) aside.innerHTML = `<div class="content-panel"><span class="tag">${trip.category}</span><h2 class="h4 mt-3">Details to request</h2><ul class="mb-4"><li>Current dates and route access</li><li>Written inclusions and total price</li><li>Transport, accommodation, and meal details</li><li>Walking effort and accessibility information</li></ul><p class="small">This website does not make bookings or take payments.</p><a class="btn btn-primary-navy w-100" href="contact.html">Prepare an enquiry</a></div>`;
+  if (aside) aside.innerHTML = `<div class="content-panel"><span class="tag">${trip.category}</span><h2 class="h4 mt-3">Details to request</h2><ul class="mb-4"><li>Current dates and route access</li><li>Written inclusions and total price</li><li>Transport, accommodation, and meal details</li><li>Walking effort and accessibility information</li></ul><a class="btn btn-primary-navy w-100" href="${routeHref("booking")}?trip=${encodeURIComponent(trip.slug)}">Request this journey</a><a class="btn btn-outline-navy w-100 mt-2" href="contact.html">Ask a question</a></div>`;
 }
 function blogPage() {
   const featured = articles[0];
-  return `${pageHero("The TREKKING journal", "Trail notes, thoughtful travel ideas and the little details that make a place feel like yours.", photo("photo-1551632811-561732d1e306"))}<section class="page-content"><div class="container"><div class="featured-article">${image(featured.image, featured.title)}<div class="featured-article-copy"><span class="tag">Featured story</span><h2 class="mt-3">${featured.title}</h2><p>${featured.excerpt}</p><div class="blog-meta mb-3">${featured.author} · ${featured.date} · ${featured.read}</div><a class="text-link" href="#/blog/article">Read the story <i class="bi bi-arrow-right"></i></a></div></div><div class="row g-5"><div class="col-lg-8"><div class="filter-bar"><input class="search-input" id="articleSearch" type="search" placeholder="Search stories..." aria-label="Search stories"><div class="d-flex flex-wrap gap-2" id="articleFilters"><button class="filter-chip active" data-article-filter="all">All stories</button>${[...new Set(articles.map(a => a.category))].map(c => `<button class="filter-chip" data-article-filter="${c}">${c}</button>`).join("")}</div></div><div class="row g-4" id="articleGrid">${articles.map((a, i) => `<div class="col-md-6 article-result" data-category="${a.category}" data-search="${`${a.title} ${a.excerpt} ${a.category}`.toLowerCase()}">${articleCard(a)}</div>`).join("")}</div><nav class="mt-5" aria-label="Blog pages"><ul class="pagination"><li class="page-item active"><a class="page-link" href="#/blog" aria-current="page">1</a></li><li class="page-item"><a class="page-link" href="#/blog">2</a></li><li class="page-item"><a class="page-link" href="#/blog">Next <i class="bi bi-arrow-right"></i></a></li></ul></nav></div><aside class="col-lg-4"><div class="sidebar-card"><h3>Popular articles</h3>${articles.slice(1, 4).map(a => `<a href="#/blog/article">${a.title}<i class="bi bi-arrow-up-right"></i></a>`).join("")}</div><div class="sidebar-card"><h3>Categories</h3>${[...new Set(articles.map(a => a.category))].map(c => `<a href="#/blog" data-category-jump="${c}">${c}<i class="bi bi-arrow-right"></i></a>`).join("")}</div><div class="sidebar-card"><h3>A little note from us</h3><p class="small">Occasional stories and good ideas for wherever you're headed.</p><form class="newsletter-form flex-column" data-message="Thanks for joining us. Watch your inbox!"><input type="email" placeholder="Email address" aria-label="Email address" required><button class="btn btn-primary-navy" type="submit">Subscribe</button></form></div></aside></div></div></section>`;
+  return `${pageHero("The TREKKING journal", "Trail notes, thoughtful travel ideas and the little details that make a place feel like yours.", photo("photo-1551632811-561732d1e306"))}<section class="page-content"><div class="container"><div class="featured-article">${image(featured.image, featured.title)}<div class="featured-article-copy"><span class="tag">Featured story</span><h2 class="mt-3">${featured.title}</h2><p>${featured.excerpt}</p><div class="blog-meta mb-3">${[featured.author, featured.date, featured.read].filter(Boolean).join(" · ")}</div><a class="text-link" href="#/blog/article">Read the story <i class="bi bi-arrow-right"></i></a></div></div><div class="row g-5"><div class="col-lg-8"><div class="filter-bar"><input class="search-input" id="articleSearch" type="search" placeholder="Search stories..." aria-label="Search stories"><div class="d-flex flex-wrap gap-2" id="articleFilters"><button class="filter-chip active" data-article-filter="all" aria-pressed="true">All stories</button>${[...new Set(articles.map(a => a.category))].map(c => `<button class="filter-chip" data-article-filter="${c}" aria-pressed="false">${c}</button>`).join("")}</div></div><div class="row g-4" id="articleGrid">${articles.slice(1).map(a => `<div class="col-md-6 article-result" data-category="${a.category}" data-search="${`${a.title} ${a.excerpt} ${a.category}`.toLowerCase()}">${articleCard(a)}</div>`).join("")}</div><nav class="mt-5" aria-label="Blog pages"><ul class="pagination"><li class="page-item active"><a class="page-link" href="#/blog" aria-current="page">1</a></li><li class="page-item"><a class="page-link" href="#/blog">2</a></li><li class="page-item"><a class="page-link" href="#/blog">Next <i class="bi bi-arrow-right"></i></a></li></ul></nav></div><aside class="col-lg-4"><div class="sidebar-card"><h3>Popular notes</h3>${articles.slice(1, 4).map(a => `<a href="${articleNoteHref(a)}">${a.title}<i class="bi bi-arrow-up-right"></i></a>`).join("")}</div><div class="sidebar-card"><h3>Categories</h3>${[...new Set(articles.map(a => a.category))].map(c => `<a href="#/blog" data-category-jump="${c}">${c}<i class="bi bi-arrow-right"></i></a>`).join("")}</div><div class="sidebar-card"><h3>A little note from us</h3><p class="small">Occasional stories and good ideas for wherever you're headed.</p><form class="newsletter-form flex-column" data-message="Thanks for joining us. Watch your inbox!"><input type="email" placeholder="Email address" aria-label="Email address" required><button class="btn btn-primary-navy" type="submit">Subscribe</button></form></div></aside></div></div></section>`;
 }
 function articlePage() {
   const article = articles[0];
   const toc = ["Before you go", "Build your base", "Pack with purpose", "On the trail"];
-  return `${pageHero(article.title, "A practical, no-pressure guide to getting ready for your first multi-day walk in the mountains.", "", [{ label: "Journal", href: "#/blog" }])}<section class="page-content"><div class="container"><div class="row align-items-center mb-4"><div class="col-md"><div class="author-card"><img src="${photo("photo-1534528741775-53994a69daeb", 120)}" alt="Aditi Sen"><div><strong>Aditi Sen</strong><small class="d-block">${article.date} · ${article.read}</small></div></div></div><div class="col-md-auto mt-3 mt-md-0"><div class="share-buttons" aria-label="Share article"><a href="https://www.facebook.com/sharer/sharer.php?u=https://trekking.example/#/blog/article" aria-label="Share on Facebook"><i class="bi bi-facebook"></i></a><a href="https://twitter.com/intent/tweet?url=https://trekking.example/#/blog/article" aria-label="Share on X"><i class="bi bi-twitter-x"></i></a><a href="mailto:?subject=How%20to%20prepare%20for%20your%20first%20Himalayan%20trek" aria-label="Share by email"><i class="bi bi-envelope"></i></a></div></div></div><div class="article-layout"><article class="article-body">${image(article.image, article.title)}<p class="lead mt-3">Your first trek doesn't have to be a test of toughness. With a little preparation, the right layers and a willingness to go at your own pace, the trail has a way of meeting you where you are.</p><div class="author-card my-4"><img src="${photo("photo-1534528741775-53994a69daeb", 120)}" alt="Aditi Sen"><p class="mb-0"><strong>A note from Aditi</strong><br><span class="small">Trip leader, occasional tea enthusiast and firm believer in taking the long way around.</span></p></div><h2 id="before-you-go">${toc[0]}</h2><p>Start by choosing a route that feels exciting and manageable. Look at the number of walking hours, the altitude and the type of terrain rather than focusing only on distance. A good trip operator will answer questions honestly and help you decide if a route suits you.</p><p>Build a little more walking into your everyday routine. Consistency matters more than speed: a few comfortable walks each week, including a longer one at the weekend, can help you feel more at ease.</p><figure>${image(photo("photo-1551632811-561732d1e306", 1100), "Hikers following a mountain trail")}<figcaption>Give yourself time to find your own rhythm on the trail.</figcaption></figure><h2 id="build-your-base">${toc[1]}</h2><p>You don't need a complicated training plan. Regular walks, stairs and gentle strength work can all help. Practise with the shoes and daypack you plan to bring, and leave space to rest between bigger efforts.</p><div class="content-panel"><strong><i class="bi bi-lightbulb me-2"></i>A kinder goal</strong><p class="mb-0 mt-2">Aim to finish each practice walk feeling like you could do a little more tomorrow. The mountains will still be there; your body deserves a thoughtful introduction.</p></div><h2 id="pack-with-purpose">${toc[2]}</h2><p>Weather can shift quickly in the hills. Pack light, breathable layers that work together, a waterproof outer layer, sun protection, water and any personal medication. Your trip leader should share a route-specific packing list before departure.</p><ul><li>Comfortable, already-worn-in walking shoes</li><li>Warm and waterproof layers for changing conditions</li><li>A small daypack and refillable water bottle</li><li>Sun protection and personal essentials</li></ul><h2 id="on-the-trail">${toc[3]}</h2><p>Walk at a pace that lets you talk, take breaks and notice the world around you. Tell your leader if you feel unwell, drink water regularly and follow local guidance. The best first trek is the one you enjoy enough to want to do again.</p><hr><h3>Keep exploring</h3><p>Curious about a first trek? <a href="#/trip/sandakphu">Take a look at our Sandakphu journey</a> or <a href="#/contact">ask us a question</a>.</p></article><aside class="article-sidebar"><nav class="toc"><h3>In this story</h3>${toc.map((x, i) => `<a href="#${["before-you-go","build-your-base","pack-with-purpose","on-the-trail"][i]}">${x}</a>`).join("")}</nav><div class="sidebar-card mt-3"><h3>Recent posts</h3>${articles.slice(1, 4).map(a => `<a href="#/blog/article">${a.title}<i class="bi bi-arrow-up-right"></i></a>`).join("")}</div><div class="sidebar-card"><h3>Get the good notes</h3><p class="small">A thoughtful travel note, every now and then.</p><form class="newsletter-form flex-column" data-message="You're subscribed. Happy trails!"><input type="email" placeholder="Email address" aria-label="Email address" required><button class="btn btn-primary-navy" type="submit">Subscribe</button></form></div></aside></div><section class="mt-5"><h2 class="mb-4">More from the journal</h2><div class="row g-4">${articles.slice(1, 4).map(a => `<div class="col-md-4">${articleCard(a)}</div>`).join("")}</div></section></div></section>`;
+  return `${pageHero(article.title, "A practical, no-pressure guide to getting ready for your first multi-day walk in the mountains.", "", [{ label: "Journal", href: "#/blog" }])}<section class="page-content"><div class="container"><div class="row align-items-center mb-4"><div class="col-md"><div class="author-card"><img src="${photo("photo-1534528741775-53994a69daeb", 120)}" alt="Aditi Sen"><div><strong>Aditi Sen</strong><small class="d-block">${[article.date, article.read].filter(Boolean).join(" · ")}</small></div></div></div><div class="col-md-auto mt-3 mt-md-0"><div class="share-buttons" aria-label="Share article"><a href="https://www.facebook.com/sharer/sharer.php?u=https://trekking.example/#/blog/article" aria-label="Share on Facebook"><i class="bi bi-facebook"></i></a><a href="https://twitter.com/intent/tweet?url=https://trekking.example/#/blog/article" aria-label="Share on X"><i class="bi bi-twitter-x"></i></a><a href="mailto:?subject=How%20to%20prepare%20for%20your%20first%20Himalayan%20trek" aria-label="Share by email"><i class="bi bi-envelope"></i></a></div></div></div><div class="article-layout"><article class="article-body">${image(article.image, article.title)}<p class="lead mt-3">Your first trek doesn't have to be a test of toughness. With a little preparation, the right layers and a willingness to go at your own pace, the trail has a way of meeting you where you are.</p><div class="author-card my-4"><img src="${photo("photo-1534528741775-53994a69daeb", 120)}" alt="Aditi Sen"><p class="mb-0"><strong>A note from Aditi</strong><br><span class="small">Trip leader, occasional tea enthusiast and firm believer in taking the long way around.</span></p></div><h2 id="before-you-go">${toc[0]}</h2><p>Start by choosing a route that feels exciting and manageable. Look at the number of walking hours, the altitude and the type of terrain rather than focusing only on distance. A good trip operator will answer questions honestly and help you decide if a route suits you.</p><p>Build a little more walking into your everyday routine. Consistency matters more than speed: a few comfortable walks each week, including a longer one at the weekend, can help you feel more at ease.</p><figure>${image(photo("photo-1551632811-561732d1e306", 1100), "Hikers following a mountain trail")}<figcaption>Give yourself time to find your own rhythm on the trail.</figcaption></figure><h2 id="build-your-base">${toc[1]}</h2><p>You don't need a complicated training plan. Regular walks, stairs and gentle strength work can all help. Practise with the shoes and daypack you plan to bring, and leave space to rest between bigger efforts.</p><div class="content-panel"><strong><i class="bi bi-lightbulb me-2"></i>A kinder goal</strong><p class="mb-0 mt-2">Aim to finish each practice walk feeling like you could do a little more tomorrow. The mountains will still be there; your body deserves a thoughtful introduction.</p></div><h2 id="pack-with-purpose">${toc[2]}</h2><p>Weather can shift quickly in the hills. Pack light, breathable layers that work together, a waterproof outer layer, sun protection, water and any personal medication. Your trip leader should share a route-specific packing list before departure.</p><ul><li>Comfortable, already-worn-in walking shoes</li><li>Warm and waterproof layers for changing conditions</li><li>A small daypack and refillable water bottle</li><li>Sun protection and personal essentials</li></ul><h2 id="on-the-trail">${toc[3]}</h2><p>Walk at a pace that lets you talk, take breaks and notice the world around you. Tell your leader if you feel unwell, drink water regularly and follow local guidance. The best first trek is the one you enjoy enough to want to do again.</p><hr><h3>Keep exploring</h3><p>Curious about a first trek? <a href="#/trip/sandakphu">Take a look at our Sandakphu journey</a> or <a href="#/contact">ask us a question</a>.</p></article><aside class="article-sidebar"><nav class="toc"><h3>In this story</h3>${toc.map((x, i) => `<a href="#${["before-you-go","build-your-base","pack-with-purpose","on-the-trail"][i]}">${x}</a>`).join("")}</nav><div class="sidebar-card mt-3"><h3>Recent notes</h3>${articles.slice(1, 4).map(a => `<a href="${articleNoteHref(a)}">${a.title}<i class="bi bi-arrow-up-right"></i></a>`).join("")}</div><div class="sidebar-card"><h3>Get the good notes</h3><p class="small">A thoughtful travel note, every now and then.</p><form class="newsletter-form flex-column" data-message="You're subscribed. Happy trails!"><input type="email" placeholder="Email address" aria-label="Email address" required><button class="btn btn-primary-navy" type="submit">Subscribe</button></form></div></aside></div><section class="mt-5"><h2 class="mb-4">More from the journal</h2><div class="row g-4">${articles.slice(1, 4).map(a => `<div class="col-md-4">${articleCard(a)}</div>`).join("")}</div></section></div></section>`;
 }
 function legalPage(slug) {
   const data = legalData[slug];
@@ -1585,27 +1601,22 @@ function faqAnswer(question) {
   return "Weather, access, and local guidance can change. Confirm the latest route conditions with the provider shortly before travel and follow local safety advice.";
 }
 function contactPage() {
-  return `${pageHero("Let's talk about the trip", "A question, an idea or just not sure where to start? Send a note for the TREKKING team to review.", photo("photo-1470770841072-f978cf4d019e"))}<section class="page-content"><div class="container"><div class="row g-5"><div class="col-lg-5"><span class="eyebrow">Say hello</span><h2 class="mt-3">We're good listeners.</h2><p class="mt-3">Share what you're dreaming about. We'll help you figure out the rest, one thoughtful step at a time.</p><div class="sidebar-card mt-4"><h3>Reach our team</h3><p><i class="bi bi-telephone me-2"></i><a href="tel:+911234567890">+91 12345 67890</a></p><p><i class="bi bi-envelope me-2"></i><a href="mailto:hello@trekking.example">hello@trekking.example</a></p><p><i class="bi bi-whatsapp me-2"></i>WhatsApp: +91 12345 67890</p><p><i class="bi bi-geo-alt me-2"></i>Office address — add your business address</p><small>Replace contact placeholders with your verified business details.</small></div></div><div class="col-lg-7"><form class="content-panel" data-message="Thanks for reaching out. We'll be in touch soon."><div class="row g-3"><div class="col-md-6"><label class="form-label" for="contactName">Your name</label><input id="contactName" class="form-control" required autocomplete="name" placeholder="Name"></div><div class="col-md-6"><label class="form-label" for="contactEmail">Email address</label><input id="contactEmail" class="form-control" type="email" required autocomplete="email" placeholder="you@example.com"></div><div class="col-md-6"><label class="form-label" for="contactPhone">Phone (optional)</label><input id="contactPhone" class="form-control" type="tel" autocomplete="tel" placeholder="+91"></div><div class="col-md-6"><label class="form-label" for="contactInterest">What are you interested in?</label><select id="contactInterest" class="form-select"><option>Help me choose</option><option>Trekking</option><option>Weekend trip</option><option>Custom journey</option><option>Existing booking</option></select></div><div class="col-12"><label class="form-label" for="contactMessage">Your message</label><textarea id="contactMessage" class="form-control" rows="5" required placeholder="Tell us what you have in mind..."></textarea></div><div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="privacyAgree" required><label class="form-check-label small" for="privacyAgree">I agree to the <a href="#/legal/privacy">Privacy Policy</a> and consent to being contacted about this enquiry.</label></div></div><div class="col-12"><button class="btn btn-primary-navy" type="submit">Send your note <i class="bi bi-arrow-up-right ms-2"></i></button><p class="form-hint small mt-3 mb-0">Your message is saved on this server for team review. No email notification is sent.</p></div></div></form></div></div></div></section>`;
+  return `${pageHero("Let's talk about the trip", "A question, an idea or just not sure where to start? Send a note for the TREKKING team to review.", photo("photo-1470770841072-f978cf4d019e"))}<section class="page-content"><div class="container"><div class="row g-5"><div class="col-lg-5"><span class="eyebrow">Say hello</span><h2 class="mt-3">We're good listeners.</h2><p class="mt-3">Share what you're dreaming about. We'll help you figure out the rest, one thoughtful step at a time.</p><div class="sidebar-card mt-4"><h3>Reach our team</h3><p><i class="bi bi-telephone me-2"></i><a href="tel:+911234567890">+91 12345 67890</a></p><p><i class="bi bi-envelope me-2"></i><a href="mailto:hello@trekking.example">hello@trekking.example</a></p><p><i class="bi bi-whatsapp me-2"></i>WhatsApp: +91 12345 67890</p><p><i class="bi bi-geo-alt me-2"></i>Office address — add your business address</p><small>Replace contact placeholders with your verified business details.</small></div></div><div class="col-lg-7"><form class="content-panel" data-message="Thanks for reaching out. We'll be in touch soon."><div class="row g-3"><div class="col-md-6"><label class="form-label" for="contactName">Your name</label><input id="contactName" class="form-control" required autocomplete="name" placeholder="Name"></div><div class="col-md-6"><label class="form-label" for="contactEmail">Email address</label><input id="contactEmail" class="form-control" type="email" required autocomplete="email" placeholder="you@example.com"></div><div class="col-md-6"><label class="form-label" for="contactPhone">Phone (optional)</label><input id="contactPhone" class="form-control" type="tel" autocomplete="tel" placeholder="+91"></div><div class="col-md-6"><label class="form-label" for="contactInterest">What are you interested in?</label><select id="contactInterest" class="form-select"><option>Help me choose</option><option>Trekking</option><option>Weekend trip</option><option>Custom journey</option><option>Existing booking</option></select></div><div class="col-12"><label class="form-label" for="contactMessage">Your message</label><textarea id="contactMessage" class="form-control" rows="5" required placeholder="Tell us what you have in mind..."></textarea></div><div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="privacyAgree" required><label class="form-check-label small" for="privacyAgree">I agree to the <a href="#/legal/privacy">Privacy Policy</a> and consent to being contacted about this enquiry.</label></div></div><div class="col-12"><button class="btn btn-primary-navy" type="submit">Send your note <i class="bi bi-arrow-up-right ms-2"></i></button><p class="form-hint small mt-3 mb-0" role="status">Your message will be saved for the trip team.</p></div></div></form></div></div></div></section>`;
 }
 function setupPlannerWizard() {
   const form = main.querySelector("#plannerForm");
   if (!form) return;
   const formRow = form.querySelector(".row");
-  const submitColumn = formRow.querySelector("button[type='submit']")?.closest(".col-12");
-  if (submitColumn) {
-    const verificationColumn = document.createElement("div");
-    verificationColumn.className = "col-12";
-    verificationColumn.innerHTML = `<div class="planner-verification"><label class="planner-verification-check" for="plannerVerification"><input class="form-check-input" id="plannerVerification" type="checkbox" required><span>I’m not a robot</span></label><span class="planner-verification-badge"><i class="bi bi-shield-check" aria-hidden="true"></i><small>Human<br>verification</small></span></div>`;
-    formRow.insertBefore(verificationColumn, submitColumn);
-  }
-  const fieldColumns = [...formRow.children];
   const stepIndicator = main.querySelector(".step-indicator");
   const title = main.querySelector(".trip-planner > h2");
   const description = main.querySelector(".trip-planner > p");
+  if (!formRow || !stepIndicator || !title || !description) return;
+  form.noValidate = true;
+  const fieldColumns = [...formRow.children];
   const steps = [
     { title: "First, the kind of journey.", description: "Choose a place and the kind of experience you have in mind.", fields: ["plannerPlace", "plannerStyle"] },
     { title: "Let’s shape the details.", description: "Tell us when you’d like to go, who’s coming, and anything else we should know.", fields: ["plannerDates", "plannerPeople", "plannerDream"] },
-    { title: "Where can we reach you?", description: "Add your contact details and confirm the quick human check to send your trip idea.", fields: ["plannerEmail", "plannerName", "plannerVerification"] }
+    { title: "Where can we reach you?", description: "Add your contact details so the trip team can follow up.", fields: ["plannerEmail", "plannerName"] }
   ];
   fieldColumns.forEach(column => {
     const field = column.querySelector("input, select, textarea, button[type='submit']");
@@ -1644,7 +1655,7 @@ function setupPlannerWizard() {
   }
   nextButton.addEventListener("click", () => {
     const currentFields = fieldColumns.filter(column => Number(column.dataset.plannerStep) === currentStep).flatMap(column => [...column.querySelectorAll("input, select, textarea")]);
-    const invalidField = currentFields.find(field => field.required && !field.checkValidity());
+    const invalidField = currentFields.find(field => !field.checkValidity());
     if (invalidField) {
       invalidField.reportValidity();
       return;
@@ -1653,11 +1664,16 @@ function setupPlannerWizard() {
   });
   backButton.addEventListener("click", () => showStep(currentStep - 1, true));
   form.addEventListener("reset", () => showStep(0));
+  form.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || currentStep === steps.length - 1 || event.target.tagName !== "INPUT") return;
+    event.preventDefault();
+    nextButton.click();
+  });
   showStep(0);
 }
 
 function plannerPage() {
-  return `${pageHero("Your trip, your way", "A good journey starts with a conversation. Tell us what matters to you and we'll help shape the right kind of escape.", photo("photo-1464822759023-fed622ff2c3b"))}<section class="page-content"><div class="container"><div class="trip-planner content-panel"><div class="step-indicator"><span class="active"></span><span></span><span></span></div><h2 class="h3">Let's start with the big picture.</h2><p class="small mb-4">No need to have it all figured out. This is just a helpful starting point.</p><form id="plannerForm"><div class="row g-3"><div class="col-md-6"><label for="plannerPlace" class="form-label">Where would you love to go?</label><select class="form-select" id="plannerPlace" required><option value="">Choose a place</option>${destinations.map(d => `<option>${d.title}</option>`).join("")}<option>Open to ideas</option></select></div><div class="col-md-6"><label for="plannerStyle" class="form-label">What feels like your kind of trip?</label><select class="form-select" id="plannerStyle" required><option value="">Choose a travel style</option><option>Trekking & walking</option><option>Culture & nature</option><option>Weekend escape</option><option>A bit of everything</option></select></div><div class="col-md-6"><label for="plannerDates" class="form-label">When are you thinking?</label><input class="form-control" id="plannerDates" placeholder="A month or rough dates"></div><div class="col-md-6"><label for="plannerPeople" class="form-label">How many people?</label><select class="form-select" id="plannerPeople"><option>Just me</option><option>2 people</option><option>3–5 people</option><option>6+ people</option></select></div><div class="col-12"><label for="plannerDream" class="form-label">Anything else we should know?</label><textarea class="form-control" id="plannerDream" rows="3" placeholder="A pace you love, a special occasion, a place you've always wanted to see..."></textarea></div><div class="col-md-6"><label for="plannerEmail" class="form-label">Your email</label><input type="email" class="form-control" id="plannerEmail" required placeholder="you@example.com"></div><div class="col-md-6"><label for="plannerName" class="form-label">Your name</label><input class="form-control" id="plannerName" required placeholder="Name"></div><div class="col-12 mt-3"><div class="alert alert-light border small mb-3">Submitting saves a trip enquiry for the TREKKING team. This is not a booking confirmation.</div><button class="btn btn-primary-navy" type="submit">Start the conversation <i class="bi bi-arrow-right ms-2"></i></button></div></div></form></div></div></section>`;
+  return `${pageHero("Your trip, your way", "A good journey starts with a conversation. Tell us what matters to you and we'll help shape the right kind of escape.", photo("photo-1464822759023-fed622ff2c3b"))}<section class="page-content"><div class="container"><div class="trip-planner content-panel"><div class="step-indicator"><span class="active"></span><span></span><span></span></div><h2 class="h3">Let's start with the big picture.</h2><p class="small mb-4">No need to have it all figured out. This is just a helpful starting point.</p><form id="plannerForm"><div class="row g-3"><div class="col-md-6"><label for="plannerPlace" class="form-label">Where would you love to go?</label><select class="form-select" id="plannerPlace" required><option value="">Choose a place</option>${destinations.map(d => `<option>${d.title}</option>`).join("")}<option>Open to ideas</option></select></div><div class="col-md-6"><label for="plannerStyle" class="form-label">What feels like your kind of trip?</label><select class="form-select" id="plannerStyle" required><option value="">Choose a travel style</option><option>Trekking & walking</option><option>Culture & nature</option><option>Weekend escape</option><option>A bit of everything</option></select></div><div class="col-md-6"><label for="plannerDates" class="form-label">When are you thinking?</label><input class="form-control" id="plannerDates" placeholder="A month or rough dates"></div><div class="col-md-6"><label for="plannerPeople" class="form-label">How many people?</label><select class="form-select" id="plannerPeople"><option>Just me</option><option>2 people</option><option>3–5 people</option><option>6+ people</option></select></div><div class="col-12"><label for="plannerDream" class="form-label">Anything else we should know?</label><textarea class="form-control" id="plannerDream" rows="3" placeholder="A pace you love, a special occasion, a place you've always wanted to see..."></textarea></div><div class="col-md-6"><label for="plannerEmail" class="form-label">Your email</label><input type="email" class="form-control" id="plannerEmail" required placeholder="you@example.com"></div><div class="col-md-6"><label for="plannerName" class="form-label">Your name</label><input class="form-control" id="plannerName" required placeholder="Name"></div><div class="col-12 mt-3"><div class="alert alert-light border small mb-3" role="status">Submitting saves a trip enquiry for the TREKKING team.</div><button class="btn btn-primary-navy" type="submit">Start the conversation <i class="bi bi-arrow-right ms-2"></i></button></div></div></form></div></div></section>`;
 }
 function bookingPage() {
   return `${pageHero("A few details, then the daydreaming", "Send us your booking request. We'll check availability and confirm the trip details with you before anything is final.", photo("photo-1470770841072-f978cf4d019e"))}<section class="page-content"><div class="container"><div class="row g-5"><div class="col-lg-7"><form class="content-panel" id="bookingForm"><h2 class="h3 mb-4">Booking details</h2><div class="row g-3"><div class="col-12"><label class="form-label" for="bookingTrip">Choose a journey</label><select class="form-select" id="bookingTrip" required>${trips.map(t => `<option value="${t.slug}">${t.title}</option>`).join("")}</select></div><div class="col-md-6"><label class="form-label" for="bookingName">Full name</label><input class="form-control" id="bookingName" required autocomplete="name"></div><div class="col-md-6"><label class="form-label" for="bookingEmail">Email address</label><input class="form-control" id="bookingEmail" required type="email" autocomplete="email"></div><div class="col-md-6"><label class="form-label" for="bookingDate">Preferred departure</label><select class="form-select" id="bookingDate"><option>Nov 18, 2026</option><option>Dec 09, 2026</option><option>Jan 20, 2027</option><option>Flexible dates</option></select></div><div class="col-md-6"><label class="form-label" for="bookingGuests">Travellers</label><select class="form-select" id="bookingGuests"><option>1 traveller</option><option>2 travellers</option><option>3 travellers</option><option>4+ travellers</option></select></div><div class="col-12"><label class="form-label" for="bookingNotes">Anything we should know?</label><textarea class="form-control" id="bookingNotes" rows="3"></textarea></div><div class="col-12"><button class="btn btn-primary-navy" type="submit">Request to book <i class="bi bi-arrow-right ms-2"></i></button><p class="small mt-3 mb-0">Your request will be saved for the trip team. It is not confirmed until availability and payment terms are agreed.</p></div></div></form></div><aside class="col-lg-5"><div class="sidebar-card"><h3>What happens next?</h3><p>1. We check availability for your preferred departure.</p><p>2. We send confirmed trip details, inclusions and terms.</p><p>3. Your booking is final only after you confirm and complete the agreed payment.</p><a href="#/legal/cancellation">Read cancellation information <i class="bi bi-arrow-right"></i></a></div></aside></div></div></section>`;
@@ -1755,11 +1771,14 @@ function setupCommunityPhotos(root) {
     }
     card.append(image, body); return card;
   };
+  let feedRequest = 0;
   const load = async () => {
+    const request = ++feedRequest;
     feedStatus.textContent = "Loading member photos…";
     try {
       const response = await fetch("/api/travel-photos", { cache: "no-store" });
       const result = await response.json();
+      if (request !== feedRequest || !feedStatus.isConnected) return;
       if (response.status === 401) {
         locked.hidden = false; content.hidden = true; ownSection.hidden = true; feedStatus.textContent = ""; return;
       }
@@ -1773,13 +1792,14 @@ function setupCommunityPhotos(root) {
       approvedGrid.replaceChildren(...approved.map(item => makePhotoCard(item)));
       feedStatus.textContent = approved.length ? `${approved.length} approved photo${approved.length === 1 ? "" : "s"}.` : "No approved community photos yet. Be the first to share a moment.";
     } catch (error) {
+      if (request !== feedRequest || !feedStatus.isConnected) return;
       feedStatus.textContent = error.message || "Member photos could not be loaded.";
       // Keep the upload form available to signed-in members when the gallery
       // query fails (for example, while the D1 photo migration is pending).
       try {
         const sessionResponse = await fetch("/api/auth/me", { cache: "no-store" });
         const session = await sessionResponse.json();
-        if (sessionResponse.ok && session.user) {
+        if (request === feedRequest && sessionResponse.ok && session.user) {
           locked.hidden = true;
           content.hidden = false;
           ownSection.hidden = true;
@@ -1802,7 +1822,17 @@ function setupCommunityPhotos(root) {
     } catch (error) { uploadStatus.textContent = error.message || "The photo could not be uploaded."; }
     finally { submit.disabled = false; }
   });
-  communityPhotosAuthListener = () => { if (root.isConnected) load(); };
+  communityPhotosAuthListener = event => {
+    if (!feedStatus.isConnected) return;
+    if (!event.detail?.user) {
+      locked.hidden = false;
+      content.hidden = true;
+      ownSection.hidden = true;
+      ownGrid.replaceChildren();
+      approvedGrid.replaceChildren();
+    }
+    load();
+  };
   window.addEventListener("trekking-auth-state", communityPhotosAuthListener);
   load();
 }
@@ -1836,14 +1866,10 @@ function aboutNotFound() {
   return `${pageHero("A quieter kind of adventure", "Thoughtfully planned journeys through mountain places, made better by the people who call them home.", photo("photo-1464822759023-fed622ff2c3b"))}<section class="page-content"><div class="container"><div class="row g-4">${trips.slice(0,3).map(t=>`<div class="col-md-4">${tripCard(t)}</div>`).join("")}</div></div></section>`;
 }
 function honestStatusPage(kind) {
-  const isPayment = kind === "payment-success" || kind === "payment-failed";
-  const heading = kind === "confirmation" ? "Your request is not confirmed" : isPayment ? "Checking payment status…" : "Your message has not been sent";
-  const copy = kind === "confirmation"
-    ? "A booking request must be submitted from the booking form. Requests are not confirmed until the trip team confirms availability and next steps."
-    : isPayment
-      ? "We’re checking the payment record with the booking service. This page will only show a successful payment after the server verifies it."
-      : "A contact message must be submitted from the contact form.";
-  return `<section class="section section-soft"><div class="container text-center py-5"><div class="display-1 text-warning" id="paymentStatusIcon"><i class="bi ${isPayment ? "bi-hourglass-split" : "bi-info-circle"}" aria-hidden="true"></i></div><h1 class="h2 mt-4" id="paymentStatusHeading">${heading}</h1><p class="mx-auto my-3" style="max-width:640px" id="paymentStatusCopy">${copy}</p><p class="small" id="paymentStatusReference" hidden></p><a class="btn btn-primary-navy mt-3" href="index.html">Return home</a> <a class="btn btn-outline-navy mt-3" href="contact.html">View contact options</a></div></section>`;
+  const isBooking = kind === "confirmation";
+  const heading = isBooking ? "Booking request status" : "Checking payment status…";
+  const copy = isBooking ? "Use the reference from your booking request to view its status." : "We’re checking the payment record with the booking service.";
+  return `<section class="section section-soft"><div class="container text-center py-5"><div class="display-1 text-warning" id="paymentStatusIcon"><i class="bi bi-hourglass-split" aria-hidden="true"></i></div><div aria-live="polite"><h1 class="h2 mt-4" id="paymentStatusHeading">${heading}</h1><p class="mx-auto my-3" style="max-width:640px" id="paymentStatusCopy">${copy}</p><p class="small" id="paymentStatusReference" hidden></p></div><div id="bookingPayment"></div><a class="btn btn-primary-navy mt-3" href="booking-details.html">Booking form</a> <a class="btn btn-outline-navy mt-3" href="contact.html">Contact the trip team</a></div></section>`;
 }
 function passwordResetPage() {
   return `<section class="section section-soft"><div class="container py-5"><div class="content-panel mx-auto password-reset-panel"><span class="eyebrow">Account security</span><h1 class="h2 mt-2">Choose a new password</h1><p>Use at least 12 characters. This reset link can only be used once.</p><form id="passwordResetForm"><label class="form-label" for="passwordResetNew">New password</label><input class="form-control" id="passwordResetNew" type="password" autocomplete="new-password" minlength="12" maxlength="128" required><label class="form-label mt-3" for="passwordResetConfirm">Confirm new password</label><input class="form-control" id="passwordResetConfirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" required><button class="btn btn-primary-navy w-100 mt-4" type="submit">Update password</button></form><p class="auth-form-status" id="passwordResetStatus" role="status" aria-live="polite"></p><a class="btn btn-outline-navy mt-2" href="index.html">Return to TREKKING</a></div></div></section>`;
@@ -1889,41 +1915,85 @@ function setupPasswordResetForm() {
     }
   });
 }
-async function resolvePaymentStatus(kind) {
+async function resolveBookingStatus(kind) {
   const reference = new URLSearchParams(location.search).get("ref");
+  const isBooking = kind === "confirmation";
   const heading = document.querySelector("#paymentStatusHeading");
   const copy = document.querySelector("#paymentStatusCopy");
   const icon = document.querySelector("#paymentStatusIcon");
   const referenceLine = document.querySelector("#paymentStatusReference");
-  if (!heading || !copy || !icon) return;
+  if (!heading || !copy || !icon || !referenceLine) return;
+  const setStatus = (title, message, variant = "warning", symbol = "exclamation-circle") => {
+    heading.textContent = title;
+    copy.textContent = message;
+    icon.className = `display-1 text-${variant}`;
+    icon.querySelector("i").className = `bi bi-${symbol}`;
+  };
   if (!reference) {
-    heading.textContent = "Payment not verified";
-    copy.textContent = "No booking reference was provided, so the site cannot confirm a payment. Check your booking email or contact the trip team.";
-    icon.innerHTML = '<i class="bi bi-exclamation-circle" aria-hidden="true"></i>';
+    setStatus(isBooking ? "Booking reference needed" : "Payment not verified",
+      isBooking ? "Open a booking from your account to view its status, or use the booking form to send a new request."
+        : "No booking reference was provided. Open the request from your account or contact the trip team.");
     return;
   }
+  const payment = document.querySelector("#bookingPayment");
+  let result;
   try {
     const response = await fetch(`/api/bookings/${encodeURIComponent(reference)}`, { cache: "no-store" });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Booking not found.");
-    referenceLine.hidden = false;
-    referenceLine.textContent = `Booking reference: ${result.reference}`;
-    if (result.paymentStatus === "paid") {
-      heading.textContent = "Deposit received";
-      copy.textContent = `Your payment has been verified for ${result.trip}. The trip request still needs availability and itinerary confirmation from the TREKKING team.`;
-      icon.className = "display-1 text-success";
-      icon.innerHTML = '<i class="bi bi-check-circle" aria-hidden="true"></i>';
-    } else {
-      heading.textContent = kind === "payment-failed" ? "Payment not completed" : "Payment not verified";
-      copy.textContent = "No successful payment is recorded for this booking request. You can return to booking or contact the trip team for help.";
-      icon.className = "display-1 text-warning";
-      icon.innerHTML = '<i class="bi bi-exclamation-circle" aria-hidden="true"></i>';
+    if (response.status === 404 && isBooking) {
+      setStatus("Booking request not found", "Check your booking reference or open the request from your account.");
+      return;
     }
+    if (!response.ok) throw new Error("Booking status could not be loaded.");
+    result = await response.json();
   } catch {
-    heading.textContent = "Payment not verified";
-    copy.textContent = "We could not find a verified payment for this reference. Please contact the trip team before trying again.";
-    icon.className = "display-1 text-warning";
-    icon.innerHTML = '<i class="bi bi-exclamation-circle" aria-hidden="true"></i>';
+    setStatus(isBooking ? "Booking status unavailable" : "Payment not verified",
+      "We couldn’t check this reference. Try again later or contact the trip team.");
+    return;
+  }
+  referenceLine.hidden = false;
+  referenceLine.textContent = `Booking reference: ${result.reference}`;
+  if (!isBooking) {
+    if (result.paymentStatus === "paid") {
+      setStatus("Deposit received", `Your payment for ${result.trip} has been verified. The trip team will confirm the itinerary and availability in writing.`, "success", "check-circle");
+    } else {
+      setStatus(kind === "payment-failed" ? "Payment not completed" : "Payment not verified",
+        "No successful payment is recorded for this booking request. Contact the trip team for help.");
+    }
+    const bookingLink = referenceLine.closest("section").querySelector("a.btn-primary-navy");
+    if (bookingLink) {
+      bookingLink.href = bookingStatusHref(result.reference);
+      bookingLink.textContent = "View booking request";
+    }
+    return;
+  }
+  if (result.status === "rejected") {
+    setStatus("Booking request declined", `The trip team couldn’t accept your request for ${result.trip}. Contact the team to discuss other options.`);
+    return;
+  }
+  const accepted = result.status === "accepted";
+  const deposit = result.paymentStatus === "paid" ? " Your booking deposit has been received." : "";
+  setStatus(accepted ? "Booking request accepted" : "Booking request received",
+    `${accepted ? "The trip team accepted your request for" : "We received your request for"} ${result.trip}.${deposit} The trip team will confirm the final details in writing.`,
+    "success", "check-circle");
+  if (!payment || deposit || !result.canPay || !result.tripSlug) return;
+  try {
+    const configResponse = await fetch(`/api/payments/config?trip=${encodeURIComponent(result.tripSlug)}`);
+    if (!configResponse.ok) return;
+    const config = await configResponse.json();
+    if (!payment.isConnected || !config.enabled) return;
+    const button = document.createElement("button");
+    button.className = "btn btn-outline-navy mt-2";
+    button.type = "button";
+    button.textContent = `Pay booking deposit · ₹${config.amountInr.toLocaleString("en-IN")}`;
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try { await startRazorpayCheckout(result.reference); }
+      catch (error) { showToast(error.message || "Checkout could not be started. Your request is still saved.", "error"); }
+      finally { button.disabled = false; }
+    });
+    payment.append(button);
+  } catch {
+    if (payment.isConnected) payment.textContent = "Payment options are temporarily unavailable.";
   }
 }
 function adminPage() {
@@ -2045,9 +2115,9 @@ async function loadSiteContent() {
     if (!response.ok) return;
     const { content } = await response.json();
     if (!content || typeof content !== "object") return;
-    if (Array.isArray(content.trips)) trips = content.trips;
-    if (Array.isArray(content.articles)) articles = content.articles;
-    if (Array.isArray(content.destinations)) destinations = content.destinations;
+    if (Array.isArray(content.trips) && content.trips.length) trips = content.trips;
+    if (Array.isArray(content.articles) && content.articles.length) articles = content.articles;
+    if (Array.isArray(content.destinations) && content.destinations.length) destinations = content.destinations;
     if (Array.isArray(content.customerReviews)) customerReviews = content.customerReviews;
     if (content.legalData && typeof content.legalData === "object") legalData = content.legalData;
     if (content.profilePortraits && typeof content.profilePortraits === "object") profilePortraits = content.profilePortraits;
@@ -2083,7 +2153,13 @@ function setupBookingAccess() {
   const gate = form.querySelector("[data-booking-gate]");
   const name = form.querySelector("#bookingName");
   const email = form.querySelector("#bookingEmail");
+  if (!name || !email) return;
   const submit = form.querySelector('button[type="submit"]');
+  const trip = form.querySelector("#bookingTrip");
+  const requestedTrip = new URLSearchParams(location.search).get("trip");
+  if (trip && [...trip.options].some(option => option.value === requestedTrip)) trip.value = requestedTrip;
+  const controller = new AbortController();
+  bookingAccessController = controller;
   const setUser = user => {
     bookingSessionUser = user || null;
     fieldset.disabled = !bookingSessionUser;
@@ -2100,8 +2176,14 @@ function setupBookingAccess() {
     if (submit) submit.disabled = !bookingSessionUser;
   };
   setUser(null);
-  fetch("/api/auth/me", { cache: "no-store" }).then(response => response.json()).then(result => setUser(result.user)).catch(() => setUser(null));
-  window.addEventListener("trekking-auth-state", event => setUser(event.detail?.user || null), { once: false });
+  let sessionUpdated = false;
+  fetch("/api/auth/me", { cache: "no-store", signal: controller.signal }).then(response => response.json()).then(result => {
+    if (!sessionUpdated && !controller.signal.aborted) setUser(result.user);
+  }).catch(() => {});
+  window.addEventListener("trekking-auth-state", event => {
+    sessionUpdated = true;
+    setUser(event.detail?.user || null);
+  }, { signal: controller.signal });
 }
 
 function setupAdminDashboard() {
@@ -2598,6 +2680,10 @@ function setupSitePageEditor() {
   loadPage().catch(error => setStatus(error.message, true));
 }
 
+function currentRoute() {
+  return main.dataset.staticPage || (location.hash.startsWith("#/") ? location.hash.slice(2).split("?")[0].replace(/\/$/, "") : "");
+}
+
 function loadSitePageOverride(path) {
   const key = path || "home";
   if (path === "admin" || !cmsPages.some(page => page[0] === key) || sitePageOverrides.has(key) || sitePageRequests.has(key)) return;
@@ -2607,8 +2693,12 @@ function loadSitePageOverride(path) {
     if (!response.ok) return;
     const result = await response.json();
     if (typeof result.page?.html === "string") sitePageOverrides.set(key, result.page.html);
-    const currentPath = main.dataset.staticPage || (location.hash === "#tripSearch" ? "" : location.hash.replace(/^#\/?/, "").split("?")[0].replace(/\/$/, ""));
-    if ((currentPath || "home") === key || key === "site-footer") {
+    const currentPath = currentRoute();
+    if (key === "site-footer") {
+      renderFooter();
+      return;
+    }
+    if ((currentPath || "home") === key) {
       const fields = [...main.querySelectorAll("input, textarea, select")];
       const fieldKey = field => `${field.tagName}:${field.id || field.name || field.type || ""}`;
       const savedValues = fields.map((field, index) => ({
@@ -2633,11 +2723,12 @@ function loadSitePageOverride(path) {
 }
 
 function route() {
+  bookingAccessController?.abort();
   if (communityPhotosAuthListener) {
     window.removeEventListener("trekking-auth-state", communityPhotosAuthListener);
     communityPhotosAuthListener = null;
   }
-  const path = main.dataset.staticPage || (location.hash === "#tripSearch" ? "" : location.hash.replace(/^#\/?/, "").split("?")[0].replace(/\/$/, ""));
+  const path = currentRoute();
   const parts = path.split("/");
   let html;
   let title = "TREKKING — Explore More. Experience Life.";
@@ -2670,22 +2761,25 @@ function route() {
   window.__trekkingPageTemplateHtml = html;
   const savedPageHtml = sitePageOverrides.get(path || "home");
   if (typeof savedPageHtml === "string") html = savedPageHtml;
-  if (path) {
+  if (path === "blog/article") {
+    title = `${articles[0].title} | TREKKING Journal`;
+    description = articles[0].excerpt;
+  } else if (path) {
     title = `${path.split("/").at(-1).replaceAll("-", " ").replace(/\b\w/g, c => c.toUpperCase())} | TREKKING`;
     const h1 = html.match(/<h1[^>]*>(.*?)<\/h1>/s);
     if (h1) title = `${h1[1].replace(/<[^>]+>/g, "")} | TREKKING`;
     const intro = html.match(/<section class="page-hero[^"]*"[^>]*>[\s\S]*?<p>(.*?)<\/p>/);
     if (intro) description = intro[1].replace(/<[^>]+>/g, "").slice(0, 155);
-  } else if (path === "blog/article") {
-    title = `${articles[0].title} | TREKKING Journal`;
-    description = articles[0].excerpt;
   }
   storyFilmCleanup?.();
   storyFilmCleanup = null;
   blogPaginationCleanup?.();
   blogPaginationCleanup = null;
   main.innerHTML = html;
-  if (path === "payment-success" || path === "payment-failed") resolvePaymentStatus(path);
+  if (["confirmation", "payment", "payment-success", "payment-failed"].includes(path)) {
+    resolveBookingStatus(path === "payment" ? "confirmation" : path);
+  }
+  if (path === "reset-password") setupPasswordResetForm();
   const detailTripSlug = path.startsWith("trip/") ? parts[1] : path === "trip-detail" ? new URLSearchParams(location.search).get("trip") : "";
   const detailTrip = trips.find(trip => trip.slug === detailTripSlug);
   if (detailTrip) finalizeTripDetail(main, detailTrip);
@@ -2723,9 +2817,10 @@ function route() {
         ["Choose your pace", "Compare the walking effort with your experience and leave room for rest."],
         ["Travel with care", "Follow local guidance, respect shared spaces, and reduce waste along the route."]
       ];
-      valuesSection.querySelector(".section-heading .eyebrow").textContent = "A practical approach";
-      valuesSection.querySelector(".section-heading h2").textContent = "Small choices shape a journey";
-      valuesSection.querySelector(".section-heading p").textContent = "Use these principles to make better decisions before and during a visit.";
+      const sectionHeading = valuesSection.querySelector(".section-heading");
+      if (sectionHeading?.querySelector(".eyebrow")) sectionHeading.querySelector(".eyebrow").textContent = "A practical approach";
+      if (sectionHeading?.querySelector("h2")) sectionHeading.querySelector("h2").textContent = "Small choices shape a journey";
+      if (sectionHeading?.querySelector("p")) sectionHeading.querySelector("p").textContent = "Use these principles to make better decisions before and during a visit.";
       valuesSection.querySelectorAll(".content-panel h3").forEach((heading, index) => {
         if (values[index]) heading.textContent = values[index][0];
       });
@@ -2767,7 +2862,7 @@ function route() {
     const faqIntro = main.querySelector(".page-hero p");
     if (faqIntro) faqIntro.textContent = "Use these planning notes to prepare questions about routes, bookings, payments, and changing mountain conditions.";
     const faqSidebar = main.querySelector(".sidebar-card");
-    if (faqSidebar) faqSidebar.innerHTML = `<h3>Need more detail?</h3><p>Use the contact form to draft a question. The form does not send or save messages until a service is connected.</p><a class="btn btn-primary-navy w-100" href="contact.html">Open contact form</a>`;
+    if (faqSidebar) faqSidebar.innerHTML = `<h3>Need more detail?</h3><p>Send your question through the contact form. The trip team can review your message and follow up.</p><a class="btn btn-primary-navy w-100" href="contact.html">Open contact form</a>`;
   }
   if (path === "booking") {
     const bookingIntro = main.querySelector(".page-hero p");
@@ -2778,14 +2873,17 @@ function route() {
       monthInput.className = "form-control";
       monthInput.type = "month";
       monthInput.id = "bookingDate";
+      const today = new Date();
+      monthInput.min = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
       monthInput.setAttribute("aria-label", "Preferred travel month");
       dateSelect.replaceWith(monthInput);
-      main.querySelector('label[for="bookingDate"]').textContent = "Preferred travel month";
+      const dateLabel = main.querySelector('label[for="bookingDate"]');
+      if (dateLabel) dateLabel.textContent = "Preferred travel month";
     }
     const note = main.querySelector("#bookingForm .small");
     if (note) note.textContent = "Your booking request will be stored with a reference number. No trip is confirmed until availability and price are agreed.";
     const submit = main.querySelector('#bookingForm button[type="submit"]');
-    if (submit) submit.innerHTML = `Review enquiry <i class="bi bi-arrow-right ms-2"></i>`;
+    if (submit) submit.innerHTML = `Send booking request <i class="bi bi-arrow-right ms-2"></i>`;
     setupBookingAccess();
   }
   if (path === "admin" && main.dataset.staticPage === "admin") { setupAdminDashboard(); setupSitePageEditor(); }
@@ -2819,7 +2917,9 @@ function route() {
   }
   document.title = title;
   document.querySelector('meta[name="description"]').setAttribute("content", description);
-  const canonicalUrl = new URL(pageFile(path), location.href).href;
+  const canonical = new URL(pageFile(path), location.href);
+  if (path === "trip-detail" && detailTrip) canonical.searchParams.set("trip", detailTrip.slug);
+  const canonicalUrl = canonical.href;
   document.querySelector('link[rel="canonical"]').setAttribute("href", canonicalUrl);
   const ogUrl = document.querySelector('meta[property="og:url"]');
   if (ogUrl) ogUrl.setAttribute("content", canonicalUrl);
@@ -2847,26 +2947,10 @@ function route() {
   const existingBreadcrumbLd = document.querySelector("#breadcrumb-structured-data");
   if (existingBreadcrumbLd) existingBreadcrumbLd.remove();
   if (path === "blog/article") addArticleStructuredData();
-  const generatedFooter = footerTemplate();
-  window.__trekkingFooterTemplateHtml = generatedFooter;
-  footer.innerHTML = typeof sitePageOverrides.get("site-footer") === "string" ? sitePageOverrides.get("site-footer") : generatedFooter;
-  footer.querySelector(".footer-socials")?.remove();
-  const footerHelp = [...footer.querySelectorAll(".footer-column")].at(-1);
-  if (footerHelp) footerHelp.innerHTML = `<h3>Plan with confidence</h3><p>Use the contact form to prepare a question about routes, travel style, or trip planning.</p><a href="#/contact">Open the contact form</a><a href="#/faq">Read the trip planning guide</a><button class="auth-open-button" type="button" data-open-auth>Sign in or create an account</button>`;
-  rewritePageLinks(footer);
   applyStoredSiteAssets(document);
   rewritePageLinks(document);
-  updateActiveNavigation(path);
-  const footerLegal = footer.querySelector(".footer-legal");
-  if (footerLegal) footerLegal.insertAdjacentHTML("beforeend", `<a href="#cookie-settings" data-open-cookie-settings>Cookie settings</a>`);
-  if (typeof sitePageOverrides.get("site-footer") === "string") {
-    footer.innerHTML = sitePageOverrides.get("site-footer");
-    rewritePageLinks(footer);
-    applyStoredSiteAssets(footer);
-  }
-  document.querySelectorAll(".mobile-nav .mobile-link").forEach(link => link.addEventListener("click", () => bootstrap.Offcanvas.getInstance(document.querySelector("#mobileNav"))?.hide()));
-  document.querySelectorAll(".mobile-submenu a").forEach(link => link.addEventListener("click", () => bootstrap.Offcanvas.getInstance(document.querySelector("#mobileNav"))?.hide()));
-  if (document.querySelector(".reviews-swiper")) {
+  renderFooter();
+  if (document.querySelector(".reviews-swiper") && window.Swiper) {
     new Swiper(".reviews-swiper", {
       slidesPerView: 1,
       spaceBetween: 16,
@@ -2890,6 +2974,24 @@ function route() {
     loadSitePageOverride("site-footer");
   }
 }
+function renderFooter() {
+  const generatedFooter = footerTemplate();
+  window.__trekkingFooterTemplateHtml = generatedFooter;
+  const savedFooter = sitePageOverrides.get("site-footer");
+  footer.innerHTML = typeof savedFooter === "string" ? savedFooter : generatedFooter;
+  if (typeof savedFooter !== "string") {
+    footer.querySelector(".footer-socials")?.remove();
+    const help = [...footer.querySelectorAll(".footer-column")].at(-1);
+    if (help) help.innerHTML = `<h3>Plan with confidence</h3><p>Use the contact form to ask about routes, travel style, or trip planning.</p><a href="#/contact">Open the contact form</a><a href="#/faq">Read the trip planning guide</a><button class="auth-open-button" type="button" data-open-auth>Sign in or create an account</button>`;
+  }
+  const legal = footer.querySelector(".footer-legal");
+  if (legal && !legal.querySelector("[data-open-cookie-settings]")) {
+    legal.insertAdjacentHTML("beforeend", `<a href="#cookie-settings" data-open-cookie-settings>Cookie settings</a>`);
+  }
+  rewritePageLinks(footer);
+  applyStoredSiteAssets(footer);
+  updateActiveNavigation(currentRoute());
+}
 function addArticleStructuredData() {
   const script = document.createElement("script");
   script.id = "article-structured-data";
@@ -2899,8 +3001,8 @@ function addArticleStructuredData() {
     "@type": "Article",
     headline: articles[0].title,
     description: articles[0].excerpt,
-    image: articles[0].image,
-    author: { "@type": "Person", name: articles[0].author },
+    image: new URL(articles[0].image, location.href).href,
+    author: { "@type": "Organization", name: articles[0].author },
     publisher: { "@type": "Organization", name: "TREKKING" },
     mainEntityOfPage: location.href.split("#")[0]
   });
@@ -3135,16 +3237,19 @@ function persistTheme(theme) {
 themeButton.addEventListener("click", () => persistTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
 applyAccentPalette(localStorage.getItem("trekking-color-theme"), false);
 persistTheme(localStorage.getItem("trekking-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
-if (main.dataset.staticPage) {
-  route();
-} else {
-  footer.innerHTML = footerTemplate();
-  window.addEventListener("hashchange", route);
-  route();
+if (!main.dataset.staticPage) {
+  window.addEventListener("hashchange", event => {
+    if (location.hash.startsWith("#/") || new URL(event.oldURL).hash.startsWith("#/")) route();
+  });
 }
+route();
+document.querySelector("#mobileNav")?.addEventListener("click", event => {
+  if (event.target.closest(".mobile-link, .mobile-submenu a")) {
+    window.bootstrap?.Offcanvas.getInstance(event.currentTarget)?.hide();
+  }
+});
 cookieConsentController = setupCookieConsent();
 authPopupController = setupAuthPopup();
-setupPasswordResetForm();
 window.__trekkingContentReady = loadSiteContent();
 document.querySelector(".back-to-top").addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
 window.addEventListener("scroll", () => document.querySelector(".back-to-top").classList.toggle("is-visible", window.scrollY > 500));
@@ -3154,8 +3259,8 @@ async function postLocalRequest(endpoint, payload, method = "POST") {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...payload, recaptchaToken: activeRecaptchaToken })
   });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "The request could not be saved.");
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) throw new Error(result?.error || "The request could not be saved.");
   return result;
 }
 let razorpayScriptPromise;
@@ -3165,7 +3270,11 @@ async function startRazorpayCheckout(reference) {
       const script = document.createElement("script");
       script.src = "https://checkout.razorpay.com/v1/checkout.js";
       script.onload = resolve;
-      script.onerror = reject;
+      script.onerror = () => {
+        razorpayScriptPromise = null;
+        script.remove();
+        reject(new Error("Checkout could not be loaded. Your request is still saved."));
+      };
       document.head.append(script);
     });
   }
@@ -3189,7 +3298,7 @@ async function startRazorpayCheckout(reference) {
           paymentId: payment.razorpay_payment_id,
           signature: payment.razorpay_signature
         });
-        location.assign(`payment-success.html?ref=${encodeURIComponent(reference)}`);
+        location.assign(`${routeHref("payment-success")}?ref=${encodeURIComponent(reference)}`);
       } catch (error) {
         showToast(error.message || "Payment verification is pending. Contact the trip team with your booking reference.");
       }
@@ -3228,7 +3337,7 @@ document.addEventListener("submit", async event => {
         people: form.querySelector("#plannerPeople").value,
         message: form.querySelector("#plannerDream").value
       });
-      if (message) { message.className = "alert alert-success border small mb-3"; message.textContent = `Your trip enquiry is saved. Reference: ${result.reference}. This is not a booking confirmation.`; }
+      if (message) { message.className = "alert alert-success border small mb-3"; message.textContent = `Your trip enquiry is saved. Reference: ${result.reference}. The trip team can review your preferences and follow up.`; }
       submitButton.textContent = "Enquiry saved";
       showToast(`Trip enquiry submitted. Reference: ${result.reference}.`);
     } catch (error) {
@@ -3258,31 +3367,13 @@ document.addEventListener("submit", async event => {
         guests: form.querySelector("#bookingGuests").value,
         message: form.querySelector("#bookingNotes").value
       });
-      if (note) note.textContent = `Request saved · Reference ${result.reference}. This is not a confirmed booking.`;
       submitButton.textContent = "Request saved";
-      showToast(`Booking request submitted. Reference: ${result.reference}.`);
-      const paymentConfig = await fetch(`/api/payments/config?trip=${encodeURIComponent(form.querySelector("#bookingTrip").value)}`).then(response => response.json());
-      if (paymentConfig.enabled && note) {
-        const payButton = document.createElement("button");
-        payButton.className = "btn btn-primary-navy mt-3";
-        payButton.type = "button";
-        payButton.textContent = `Pay booking deposit · ₹${paymentConfig.amountInr.toLocaleString("en-IN")}`;
-        payButton.addEventListener("click", async () => {
-          payButton.disabled = true;
-          try { await startRazorpayCheckout(result.reference); }
-          catch (error) { showToast(error.message || "Checkout could not be started. Your request is still saved."); }
-          finally { payButton.disabled = false; }
-        });
-        note.insertAdjacentElement("afterend", payButton);
-      }
+      if (note) note.textContent = `Booking request saved. Reference ${result.reference}.`;
+      location.assign(bookingStatusHref(result.reference));
     } catch (error) {
       if (note) note.textContent = error.message;
-      if (submitButton.textContent === "Request saved") {
-        showToast("Your booking request is saved, but payment options could not be loaded.", "error");
-      } else {
-        showToast(error.message || "Your booking request could not be submitted.", "error");
-        submitButton.disabled = false;
-      }
+      showToast(error.message || "Your booking request could not be submitted.", "error");
+      submitButton.disabled = false;
     }
     return;
   }
@@ -3309,7 +3400,7 @@ document.addEventListener("submit", async event => {
           interest: form.querySelector("#contactInterest").value,
           message: form.querySelector("#contactMessage").value
         });
-        if (note) note.textContent = `Your message is saved. Reference: ${result.reference}. It is available in the admin page for team review; no email notification is sent.`;
+        if (note) note.textContent = `Your message is saved for the trip team. Reference: ${result.reference}.`;
         submitButton.textContent = "Message saved";
         showToast(`Message submitted. Reference: ${result.reference}.`);
       } catch (error) {
@@ -3413,8 +3504,10 @@ document.addEventListener("click", event => {
   }
   const tripFilter = event.target.closest("[data-trip-filter]");
   if (tripFilter) {
-    document.querySelectorAll("[data-trip-filter]").forEach(b => b.classList.remove("active"));
-    tripFilter.classList.add("active");
+    document.querySelectorAll("[data-trip-filter]").forEach(button => {
+      button.classList.toggle("active", button === tripFilter);
+      button.setAttribute("aria-pressed", String(button === tripFilter));
+    });
     const grid = document.querySelector("#tripGrid");
     if (!grid) return;
     const cards = [...grid.querySelectorAll("[data-level]")];
@@ -3460,6 +3553,28 @@ function initializeAiChat() {
   const greeting = widget.querySelector("[data-ai-chat-greeting]");
   const status = widget.querySelector("[data-ai-chat-status]");
   const history = [];
+  const viewport = window.visualViewport;
+
+  function fitChatToViewport() {
+    const { clientWidth, clientHeight } = document.documentElement;
+    const width = viewport?.width ?? clientWidth;
+    const height = viewport?.height ?? clientHeight;
+    const right = Math.max(0, clientWidth - width - (viewport?.offsetLeft ?? 0));
+    const bottom = Math.max(0, clientHeight - height - (viewport?.offsetTop ?? 0));
+    widget.style.setProperty("--ai-chat-viewport-width", `${width}px`);
+    widget.style.setProperty("--ai-chat-viewport-height", `${height}px`);
+    widget.style.setProperty("--ai-chat-viewport-right", `${right}px`);
+    widget.style.setProperty("--ai-chat-viewport-bottom", `${bottom}px`);
+    const compact = height < 440;
+    const launcherFocused = document.activeElement === toggle;
+    widget.classList.toggle("is-compact", compact);
+    if (compact && !panel.hidden && launcherFocused) close.focus({ preventScroll: true });
+  }
+
+  window.addEventListener("resize", fitChatToViewport);
+  viewport?.addEventListener("resize", fitChatToViewport);
+  viewport?.addEventListener("scroll", fitChatToViewport);
+  fitChatToViewport();
 
   window.addEventListener("trekking-auth-state", event => {
     const firstName = event.detail?.user?.name?.trim().split(/\s+/)[0];
@@ -3469,12 +3584,18 @@ function initializeAiChat() {
   });
 
   function setOpen(isOpen) {
+    widget.classList.toggle("is-open", isOpen);
     panel.hidden = !isOpen;
     toggle.setAttribute("aria-expanded", String(isOpen));
     toggle.setAttribute("aria-label", isOpen ? "Close AI assistant" : "Open AI assistant");
     document.body.classList.toggle("ai-chat-open", isOpen);
-    if (isOpen) input.focus();
-    else toggle.focus();
+    if (isOpen) {
+      panel.scrollTop = 0;
+      const focusTarget = panel.scrollHeight > panel.clientHeight ? close : input;
+      focusTarget.focus({ preventScroll: true });
+    } else {
+      toggle.focus({ preventScroll: true });
+    }
   }
   function addMessage(role, text, extraClass = "") {
     const bubble = document.createElement("div");
@@ -3510,11 +3631,11 @@ function initializeAiChat() {
       history.pop();
       const errorMessage = error.message || "I couldn’t reach the assistant. Please try again.";
       addMessage("assistant", errorMessage, "ai-chat-error");
-      status.textContent = errorMessage;
     } finally {
       form.dataset.sending = "false";
       form.querySelector("button[type=submit]").disabled = false;
-      input.focus();
+      status.textContent = "";
+      if (!panel.hidden) input.focus({ preventScroll: true });
     }
   }
 
@@ -3526,7 +3647,7 @@ function initializeAiChat() {
   });
   input.addEventListener("input", () => {
     input.style.height = "auto";
-    input.style.height = `${Math.min(input.scrollHeight, 120)}px`;
+    input.style.height = `${input.scrollHeight}px`;
   });
   input.addEventListener("keydown", event => {
     if (event.key === "Enter" && !event.shiftKey) {

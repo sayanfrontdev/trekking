@@ -1,6 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { handleAuthRequest } from "./functions/auth.mjs";
-import { readCurrentUser } from "./functions/auth.mjs";
+import { handleAuthRequest, readCurrentUser } from "./functions/auth.mjs";
 import { ADMIN_EMAIL, handleSubmissionRequest } from "./functions/submissions.mjs";
 import { verifyRecaptcha } from "./functions/recaptcha.mjs";
 
@@ -155,13 +154,9 @@ export default {
       } catch { return json({ error: "Page content could not be saved. Apply database migration 0013 first." }, 503); }
     }
     if (url.pathname === "/api/admin/site-pages" && request.method !== "GET") return json({ error: "Use PUT to save page content." }, 405);
-    if (request.method === "GET" && ["/community-photos", "/community-photos/"].includes(url.pathname)) {
-      return env.ASSETS.fetch(new Request(new URL("/community-photos.html", request.url), request));
-    }
     if (url.pathname === "/api/chat") return handleChatRequest(request, env);
-    if (request.method !== "GET") return env.ASSETS.fetch(request);
 
-    if (url.pathname === "/api/admin/events" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
+    if (request.method === "GET" && url.pathname === "/api/admin/events" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
       if (!sameOriginForWebSocket(request)) return json({ error: "This request could not be verified." }, 403);
       const admin = await readCurrentUser(request, env);
       if (!admin || admin.email.toLowerCase() !== ADMIN_EMAIL || !admin.emailVerified) {
@@ -170,14 +165,15 @@ export default {
       const id = env.SUBMISSION_HUB.idFromName("admin-submissions");
       return env.SUBMISSION_HUB.get(id).fetch(request);
     }
-    if (["/admin.html", "/admin", "/admin/"].includes(url.pathname)) {
+    if (env.ASSETS && ["GET", "HEAD"].includes(request.method) && ["/admin.html", "/admin", "/admin/"].includes(url.pathname)) {
       const user = await readCurrentUser(request, env);
       const status = !user ? 401 : user.email.toLowerCase() !== ADMIN_EMAIL || !user.emailVerified ? 403 : 200;
       if (status !== 200) {
         const message = status === 401
           ? "Sign in with the authorized Google account to continue."
           : `Admin access is restricted to ${ADMIN_EMAIL}. Choose that Google account to continue.`;
-        return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Admin access restricted</title><body style="font:16px system-ui;max-width:620px;margin:12vh auto;padding:24px;color:#10213a"><h1>Admin access restricted</h1><p>${message}</p><p><a href="/auth/google?return_to=%2Fadmin">${status === 401 ? "Sign in with Google" : "Choose a different Google account"}</a></p><p><a href="/">Return to the site</a></p></body></html>`, {
+        const body = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Admin access restricted</title><body style="font:16px system-ui;max-width:620px;margin:12vh auto;padding:24px;color:#10213a"><h1>Admin access restricted</h1><p>${message}</p><p><a href="/auth/google?return_to=%2Fadmin">${status === 401 ? "Sign in with Google" : "Choose a different Google account"}</a></p><p><a href="/">Return to the site</a></p></body></html>`;
+        return new Response(request.method === "HEAD" ? null : body, {
           status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" }
         });
       }
@@ -193,6 +189,7 @@ export default {
       });
     }
     if (url.pathname === "/api/site-content") {
+      if (request.method !== "GET") return json({ error: "Use GET to read site content." }, 405);
       try {
         const row = await env.DB.prepare(
           "SELECT content_json, updated_at FROM site_content WHERE id = 'public'"
@@ -214,7 +211,7 @@ export default {
     }
 
     const mediaMatch = /^\/api\/site-assets\/([^/]+)$/.exec(url.pathname);
-    if (mediaMatch) {
+    if (mediaMatch && request.method === "GET") {
       try {
         const assetKey = decodeURIComponent(mediaMatch[1]);
         const result = await env.DB.prepare(
@@ -248,12 +245,8 @@ export default {
       }
     }
 
-    if (url.pathname !== "/" && !url.pathname.endsWith("/") && !/\.[^/]+$/.test(url.pathname)) {
-      const pageUrl = new URL(request.url);
-      pageUrl.pathname = `${pageUrl.pathname}.html`;
-      return env.ASSETS.fetch(new Request(pageUrl, request));
-    }
-    return env.ASSETS.fetch(request);
+    if (url.pathname.startsWith("/api/")) return json({ error: "This service is unavailable." }, 404, "no-store");
+    return env.ASSETS ? env.ASSETS.fetch(request) : new Response("Not found", { status: 404 });
   }
 };
 
