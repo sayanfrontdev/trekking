@@ -3367,6 +3367,64 @@ if (!main.dataset.staticPage) {
     if (location.hash.startsWith("#/") || new URL(event.oldURL).hash.startsWith("#/")) route();
   });
 }
+
+function setupSelectPickerDismissal() {
+  if (!CSS.supports("appearance", "base-select") || !CSS.supports("selector(select:open)")) return;
+  const header = document.querySelector(".site-header");
+  let openingPosition;
+
+  const isStyledSelect = element => element instanceof HTMLSelectElement && getComputedStyle(element).appearance === "base-select";
+  const isVisible = rect => rect.top >= Math.max(0, header?.getBoundingClientRect().bottom ?? 0) && rect.bottom <= window.innerHeight;
+
+  function dismiss(select) {
+    // Returning to the native appearance dismisses the browser's open custom picker.
+    select.classList.add("select-picker-dismissing");
+    getComputedStyle(select).getPropertyValue("appearance");
+    requestAnimationFrame(() => {
+      select.classList.remove("select-picker-dismissing");
+      requestAnimationFrame(() => {
+        if (select.isConnected && document.activeElement === document.body && isVisible(select.getBoundingClientRect())) {
+          select.focus({ preventScroll: true });
+        }
+      });
+    });
+  }
+
+  function revealField(target) {
+    if (isStyledSelect(target) && !target.matches(":open") && !isVisible(target.getBoundingClientRect())) {
+      target.scrollIntoView({ block: "center", behavior: "instant" });
+    }
+  }
+
+  document.addEventListener("focusin", event => {
+    revealField(event.target);
+    const select = event.target instanceof HTMLOptionElement ? event.target.closest("select:open") : null;
+    if (!isStyledSelect(select)) return;
+    const rect = select.getBoundingClientRect();
+    openingPosition = { select, top: rect.top, left: rect.left };
+    if (!isVisible(rect)) dismiss(select);
+  });
+  document.addEventListener("pointerdown", event => revealField(event.target), { capture: true, passive: true });
+  document.addEventListener("keydown", event => {
+    if ([" ", "Enter", "ArrowUp", "ArrowDown", "F4"].includes(event.key)) revealField(event.target);
+  }, true);
+
+  function dismissOnViewportChange(event) {
+    const select = document.querySelector("select:open");
+    if (!isStyledSelect(select)) return;
+    if (event.type === "scroll") {
+      const { target } = event;
+      if (target instanceof Element && (target === select || !target.contains(select))) return;
+      const { top, left } = select.getBoundingClientRect();
+      if (openingPosition?.select === select && openingPosition.top === top && openingPosition.left === left) return;
+    }
+    dismiss(select);
+  }
+
+  document.addEventListener("scroll", dismissOnViewportChange, { capture: true, passive: true });
+  window.addEventListener("resize", dismissOnViewportChange, { passive: true });
+}
+setupSelectPickerDismissal();
 route();
 document.querySelector("#mobileNav")?.addEventListener("click", event => {
   if (event.target.closest(".mobile-link, .mobile-submenu a")) {
