@@ -928,11 +928,96 @@ html[data-theme="dark"] .site-header .navbar .navbar-nav > li > .nav-link.dropdo
 }
 .hero-search select:focus-visible { outline: 2px solid var(--navy); outline-offset: 3px; }
 .hero-search select option { color: var(--ink); background: var(--surface); }
-.hero-search-wrap + .section .region-card {
+.home-hero .hero-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  align-items: end;
+  gap: 24px;
+}
+.home-hero-intro { min-width: 0; }
+.home-hero .hero-buttons { flex-wrap: wrap; }
+.home-hero-slider {
+  display: flex;
+  width: min(100%, 310px);
+  align-items: center;
+  padding: 8px;
+  border: 1px solid rgba(255,255,255,.3);
+  border-radius: 20px;
+  background: rgba(10,15,22,.65);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  backdrop-filter: blur(18px) saturate(145%);
+}
+.home-hero-track {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.home-hero-track::-webkit-scrollbar { display: none; }
+.home-hero-feature {
+  display: flex;
+  flex: 0 0 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+  padding: 0 10px;
+  border-radius: 12px;
+  scroll-snap-align: start;
+  color: #fff;
+}
+.home-hero-slider-actions {
+  display: grid;
+  flex: 0 0 32px;
+  gap: 3px;
+  margin-inline-start: 4px;
+}
+.home-hero-slider-actions[hidden] { display: none; }
+.home-hero-slider-actions button {
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255,255,255,.12);
+  color: #fff;
+}
+.home-hero-slider-actions button:hover { background: rgba(255,255,255,.23); }
+.home-hero-playback { position: relative; }
+.home-hero-playback::after {
+  position: absolute;
+  inset: 0;
+  padding: 2px;
+  border-radius: inherit;
+  background: conic-gradient(#ffe1c9 var(--slide-progress, 0%), rgba(255,255,255,.19) 0);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  content: "";
+  pointer-events: none;
+}
+.home-hero-slider :focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+.home-hero-feature:hover, .home-hero-feature:focus-visible {
+  background: rgba(10,15,22,.85);
+  color: #fff;
+}
+.home-hero-feature img { width: 72px; height: 60px; flex-shrink: 0; object-fit: cover; border-radius: 12px; }
+.home-hero-feature small, .home-hero-feature strong { display: block; }
+.home-hero-feature small { color: #e3e7ec; font-size: .72rem; }
+.home-destination-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(10px, 1.6vw, 22px);
+}
+.home-destination-grid .region-card {
+  height: auto;
+  min-height: clamp(165px, 40vw, 245px);
   border-radius: 24px;
   box-shadow: var(--shadow);
 }
-.hero-search-wrap + .section .region-card-content {
+.home-destination-grid .region-card img { position: absolute; inset: 0; }
+.home-destination-grid .region-card-content {
   inset: auto 10px 10px;
   padding: 11px 33px 11px 13px;
   border: 1px solid rgba(255,255,255,.22);
@@ -941,17 +1026,30 @@ html[data-theme="dark"] .site-header .navbar .navbar-nav > li > .nav-link.dropdo
   -webkit-backdrop-filter: blur(14px) saturate(130%);
   backdrop-filter: blur(14px) saturate(130%);
 }
-.hero-search-wrap + .section .region-card-arrow { right: 21px; bottom: 23px; }
+.home-destination-grid .region-card-content h3 { overflow-wrap: anywhere; }
+.home-destination-grid .region-card-arrow { right: 21px; bottom: 23px; }
 @media (min-width: 992px) {
-  .hero-search-wrap + .section .region-row > :first-child { width: 34%; }
-  .hero-search-wrap + .section .region-row > :not(:first-child) { width: 22%; }
+  .home-destination-grid { grid-template-columns: 2fr 1fr 1fr; }
+  .home-destination-grid .region-card:first-child { grid-row: span 2; }
+  .home-destination-grid .region-card:nth-child(2) { grid-column: span 2; }
+  .home-destination-grid .region-card:first-child h3 { font-size: clamp(2rem, 3.4vw, 3.25rem); }
+}
+@media (max-width: 1199.98px) {
+  .home-hero .hero-content { grid-template-columns: minmax(0, 1fr); }
+  .home-hero h1 { font-size: clamp(2.75rem, 9vw, 6.25rem); }
 }
 @media (max-width: 767.98px) {
   .hero { min-height: 560px; padding-block: 60px 100px; }
   .hero h1 { font-size: clamp(2.75rem, 10vw, 4.7rem); }
   .hero::after { background: linear-gradient(90deg, rgba(5,9,15,.82), rgba(5,9,15,.42)), linear-gradient(0deg, rgba(5,9,15,.65), transparent 48%); }
   .hero-search { padding: 14px; border-radius: 20px; }
-  .hero-search-wrap + .section .region-card-content h3 { font-size: clamp(.95rem, 4vw, 1.25rem); }
+  .home-destination-grid .region-card-content h3 { font-size: clamp(.95rem, 4vw, 1.25rem); }
+}
+@media (max-width: 479.98px) {
+  .home-destination-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .home-destination-grid .region-card { min-height: clamp(168px, 56vw, 260px); }
+  .home-destination-grid .region-card-content { padding-inline-end: 42px; }
+  .home-destination-grid .region-card-content h3 { font-size: clamp(1.15rem, 5vw, 1.45rem); }
 }
 .booking-fields { min-width: 0; padding: 0; border: 0; }
 .booking-signin-gate { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 18px; }
@@ -1125,5 +1223,103 @@ body,
   [data-theme="dark"] {
     --glass-tint: var(--surface);
     --glass-field: var(--surface);
+  }
+}
+
+/* Shared select styling, including the fallback chevron. */
+select:not([multiple]):not([size]),
+select[size="1"]:not([multiple]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-inline-end: 2.5rem;
+  border-radius: 10px;
+  color: var(--ink);
+  background-color: var(--glass-field);
+  background-image:
+    linear-gradient(45deg, transparent 43%, var(--navy) 45% 61%, transparent 63%),
+    linear-gradient(135deg, transparent 37%, var(--navy) 39% 55%, transparent 57%);
+  background-size: 6px 7px;
+  background-position: right 20px center, right 14px center;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+.hero-search select:not([multiple]):not([size]) {
+  background-color: transparent;
+}
+
+select option,
+.search-field select option {
+  color: var(--ink);
+  background-color: var(--surface);
+}
+
+select:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
+
+select:disabled { cursor: default; }
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select:not([multiple]):is(:not([size]), [size="1"]),
+  select:not([multiple]):is(:not([size]), [size="1"])::picker(select) {
+    appearance: base-select;
+  }
+
+  select:not([multiple]):is(:not([size]), [size="1"]) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-inline-end: 14px;
+    background-image: none;
+  }
+
+  select:not([multiple]):is(:not([size]), [size="1"])::picker-icon {
+    content: "";
+    flex: 0 0 8px;
+    width: 8px;
+    height: 8px;
+    margin-inline-start: auto;
+    border: solid var(--navy);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+
+  select:not([multiple]):is(:not([size]), [size="1"]):open::picker-icon {
+    transform: translateY(2px) rotate(225deg);
+  }
+
+  select:not([multiple]):is(:not([size]), [size="1"])::picker(select) {
+    margin-block: 6px;
+    padding: 5px;
+    border: 1px solid var(--glass-edge);
+    border-radius: 14px;
+    color: var(--ink);
+    background: color-mix(in srgb, var(--surface) 82%, var(--glass-tint));
+    box-shadow: inset 0 1px var(--glass-rim), 0 12px 32px var(--glass-shadow);
+    backdrop-filter: blur(24px) saturate(150%);
+  }
+
+  select:not([multiple]):is(:not([size]), [size="1"]) option {
+    min-height: 36px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: transparent;
+  }
+
+  select:not([multiple]):is(:not([size]), [size="1"]) option:checked,
+  select:not([multiple]):is(:not([size]), [size="1"]) option:not(:disabled):is(:hover, :focus-visible) {
+    color: var(--navy);
+    background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+  }
+}
+
+@media (forced-colors: active) {
+  select:not([multiple]):not([size]),
+  select[size="1"]:not([multiple]) {
+    appearance: auto;
+    background-image: none;
   }
 }

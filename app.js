@@ -1308,10 +1308,25 @@ const articleNoteHref = article => `${routeHref("blog")}?q=${encodeURIComponent(
 function footerTemplate() {
   return `<div class="site-footer"><div class="footer-main"><div class="container"><div class="row g-4"><div class="col-lg-4 col-md-6 footer-brand"><a href="#/"><img src="images/logo.svg" alt="TREKKING"></a><p>Thoughtful journeys for people who want to feel a place, not just see it. Come find your own way into the mountains.</p><div class="footer-socials"><a href="https://instagram.com" aria-label="Instagram"><i class="bi bi-instagram"></i></a><a href="https://facebook.com" aria-label="Facebook"><i class="bi bi-facebook"></i></a><a href="https://youtube.com" aria-label="YouTube"><i class="bi bi-youtube"></i></a></div></div><div class="col-6 col-lg-2 col-md-3 footer-column"><h3>Explore</h3><a href="#/">Home</a><a href="#/about">About us</a><a href="#/destinations">Destinations</a><a href="#/packages">Tour packages</a><a href="#/blog">Journal</a><a href="#/contact">Contact</a><a href="#/gallery">Gallery</a><a href="#/community-photos">Traveller photos</a></div><div class="col-6 col-lg-2 col-md-3 footer-column"><h3>Popular places</h3><a href="#/destination/sandakphu">Sandakphu</a><a href="#/destination/darjeeling">Darjeeling</a><a href="#/destination/sikkim">Sikkim</a><a href="#/destination/kashmir">Kashmir</a><a href="#/destination/himachal">Himachal Pradesh</a><a href="#/departures">Upcoming departures</a></div><div class="col-lg-4 col-md-6 footer-column"><h3>Here to help</h3><p><i class="bi bi-telephone"></i>+91 12345 67890</p><p><i class="bi bi-envelope"></i>hello@trekking.example</p><p><i class="bi bi-whatsapp"></i>WhatsApp us</p><p><i class="bi bi-geo-alt"></i>Office address — add your business address</p><a href="#/reviews">Traveller reviews</a><a href="#/faq">FAQs</a></div></div></div></div><div class="footer-bottom"><div class="container"><p>© ${new Date().getFullYear()} TREKKING. Explore More. Experience Life.</p><div class="footer-legal"><a href="#/legal/privacy">Privacy</a><a href="#/legal/terms">Terms</a><a href="#/legal/cancellation">Cancellations</a><a href="#/legal/disclaimer">Disclaimer</a><a href="#/legal/cookies">Cookies</a><a href="#/faq">FAQs</a></div></div></div></div>`;
 }
+function homeDestinationSlider() {
+  return `<section class="home-hero-slider" aria-label="Featured destinations">
+    <div class="home-hero-track" id="home-destination-track">
+      ${destinations.map(destination => `<a class="home-hero-feature" href="#/destination/${destination.slug}">
+        <img src="${destination.image}" alt="" width="72" height="60">
+        <span><small>${destination.sub}</small><strong>${destination.title}</strong></span>
+      </a>`).join("")}
+    </div>
+    <div class="home-hero-slider-actions" hidden>
+      <button type="button" class="home-hero-next" aria-label="Show next destination" aria-controls="home-destination-track"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      <button type="button" class="home-hero-playback" aria-label="Pause automatic sliding" aria-controls="home-destination-track"><i class="bi bi-pause-fill" aria-hidden="true"></i></button>
+    </div>
+  </section>`;
+}
+
 function homePage() {
-  return `<section class="hero"><!-- <img class="hero-image" src="${photo("photo-1464822759023-fed622ff2c3b", 2000)}" alt="Snow-covered Himalayan peaks above a sea of clouds"> --><video class="hero-video" src="images/cinematic-video.mp4" poster="${photo("photo-1464822759023-fed622ff2c3b")}" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video><div class="container hero-content"><span class="eyebrow">Take the scenic route</span><h1>Out there is<br><em>where you belong.</em></h1><p class="hero-copy">Small-group journeys, local stories and the kind of mountain air that stays with you long after you come home.</p><div class="hero-buttons"><a class="btn btn-primary-navy" href="#/packages">Find your next journey <i class="bi bi-arrow-up-right ms-2"></i></a><a class="btn btn-quiet" href="#/about"><i class="bi bi-play-circle me-2"></i>Get to know us</a></div><div class="hero-note"><span class="hero-note-icon"><i class="bi bi-compass" aria-hidden="true"></i></span><span><strong>Start with a place.</strong><br>Then shape a route that fits you.</span></div></div></section>
+  return `<section class="hero home-hero"><video class="hero-video" src="images/cinematic-video.mp4" poster="${photo("photo-1464822759023-fed622ff2c3b")}" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video><div class="container hero-content"><div class="home-hero-intro"><span class="eyebrow">Small-group Himalayan journeys</span><h1>The mountains<br><em>feel like home.</em></h1><p class="hero-copy">Follow high ridgelines, wander tea country, and discover the Himalayas with people who call them home.</p><div class="hero-buttons"><a class="btn btn-primary-navy" href="#/packages">Find your next journey <i class="bi bi-arrow-up-right ms-2"></i></a><a class="btn btn-quiet" href="#/about"><i class="bi bi-play-circle me-2"></i>Watch the film</a></div></div>${homeDestinationSlider()}</div></section>
   <div class="container hero-search-wrap"><form class="hero-search" id="tripSearch"><div class="search-field"><i class="bi bi-compass"></i><div class="w-100"><label for="searchDestination">Where to?</label><select id="searchDestination" name="destination"><option value="">All destinations</option>${destinations.map(d => `<option value="${d.slug}">${d.title}</option>`).join("")}</select></div></div><div class="search-field"><i class="bi bi-calendar3"></i><div class="w-100"><label for="searchMonth">When?</label><select id="searchMonth" name="season"><option value="">Any time</option><option value="oct-dec">October – December</option><option value="jan-mar">January – March</option><option value="apr-jun">April – June</option></select></div></div><div class="search-field"><i class="bi bi-people"></i><div class="w-100"><label for="searchStyle">Travel style</label><select id="searchStyle" name="style"><option value="">Any style</option><option value="Trekking">Trekking</option><option value="Weekend escape">Weekend escape</option><option value="Culture &amp; nature">Culture &amp; nature</option></select></div></div><button class="btn btn-primary-navy" type="submit">Find a journey <i class="bi bi-arrow-right ms-2"></i></button></form></div>
-  <section class="section"><div class="container"><div class="section-heading-row">${sectionHeading("Somewhere wonderful", "Find your kind of wild", "From high Himalayan ridgelines to tea-scented hill towns, there's a place that will feel like yours.")}<a class="text-link" href="#/destinations">All destinations <i class="bi bi-arrow-right"></i></a></div><div class="region-row row g-3">${destinations.slice(0, 4).map(d => `<div class="col-6 col-lg-3"><a class="region-card" href="#/destination/${d.slug}">${image(d.image, d.title)}<div class="region-card-content"><span class="small">${d.sub}</span><h3>${d.title}</h3></div><i class="bi bi-arrow-up-right region-card-arrow"></i></a></div>`).join("")}</div></div></section>
+  <section class="section home-destinations"><div class="container"><div class="section-heading-row">${sectionHeading("Somewhere wonderful", "Find your kind of wild", "From high Himalayan ridgelines to tea-scented hill towns, there's a place that will feel like yours.")}<a class="text-link" href="#/destinations">All destinations <i class="bi bi-arrow-right"></i></a></div><div class="home-destination-grid">${destinations.slice(0, 4).map(d => `<a class="region-card" href="#/destination/${d.slug}">${image(d.image, d.title)}<div class="region-card-content"><span class="small">${d.sub}</span><h3>${d.title}</h3></div><i class="bi bi-arrow-up-right region-card-arrow"></i></a>`).join("")}</div></div></section>
   <section class="section section-soft"><div class="container"><div class="section-heading-row">${sectionHeading("The good stuff", "Journeys worth taking", "Made with local knowledge, generous breathing room and a little room for the unexpected.")}<a class="text-link" href="#/packages">View all trips <i class="bi bi-arrow-right"></i></a></div><div class="row g-4">${trips.slice(0, 3).map(t => `<div class="col-md-6 col-lg-4">${tripCard(t)}</div>`).join("")}</div></div></section>
   <section class="section"><div class="container"><div class="feature-split"><div class="feature-image">${image(photo("photo-1500530855697-b586d89ba3ee", 1000), "A peaceful sunrise over the mountains")}${image(photo("photo-1464822759023-fed622ff2c3b", 500), "A mountain trail at sunrise", "image-inset")}<div class="experience-badge"><strong>10+</strong><span>years outside</span></div></div><div class="feature-copy"><span class="eyebrow">Travel with intention</span><h2>More than a trip.<br>A feeling you take home.</h2><p>We believe the best journeys happen when you slow down, meet the people who call a place home, and leave enough space for wonder.</p><p>Our local trip leaders know the quiet trails, the family-run kitchens and the stories behind the view. We'll take care of the details, so you can be where your feet are.</p><div class="feature-list"><div><i class="bi bi-people"></i> Small, thoughtful groups</div><div><i class="bi bi-heart"></i> Locally rooted experiences</div><div><i class="bi bi-shield-check"></i> Considered trip planning</div><div><i class="bi bi-tree"></i> A lighter footprint</div></div><a class="btn btn-primary-navy" href="#/about">A little about us <i class="bi bi-arrow-up-right ms-2"></i></a></div></div><div class="stats-strip"><div class="stat-item"><strong>2,400+</strong><span>happy trail companions</span></div><div class="stat-item"><strong>38</strong><span>carefully made journeys</span></div><div class="stat-item"><strong>12</strong><span>local communities</span></div><div class="stat-item"><strong>4.9/5</strong><span>traveller love</span></div></div></div></section>
   <section class="story-banner"><div class="container"><div><span class="eyebrow">Made for your kind of curious</span><h2>The mountains are calling.<br>Let's make a plan.</h2><p>Tell us what you have in mind. We'll help you find your way there.</p></div><a class="btn btn-light" href="#/planner">Plan a trip with us <i class="bi bi-arrow-up-right ms-2"></i></a></div></section>
@@ -2722,7 +2737,9 @@ function loadSitePageOverride(path) {
   }).catch(() => {}).finally(() => sitePageRequests.delete(key));
 }
 
+let homeDestinationTimer;
 function route() {
+  window.clearInterval(homeDestinationTimer);
   bookingAccessController?.abort();
   if (communityPhotosAuthListener) {
     window.removeEventListener("trekking-auth-state", communityPhotosAuthListener);
@@ -2786,8 +2803,56 @@ function route() {
   if (!path) {
     const heroVideo = main.querySelector(".hero-video");
     if (heroVideo && matchMedia("(prefers-reduced-motion: reduce)").matches) heroVideo.pause();
-    const heroNote = main.querySelector(".hero-note");
-    if (heroNote) heroNote.innerHTML = `<span class="hero-note-icon"><i class="bi bi-compass" aria-hidden="true"></i></span><span><strong>Start with a place.</strong><br>Then shape a route that fits you.</span>`;
+    const destinationTrack = main.querySelector(".home-hero-track");
+    const sliderActions = main.querySelector(".home-hero-slider-actions");
+    if (destinationTrack?.children.length > 1 && sliderActions) {
+      const slider = destinationTrack.parentElement;
+      const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+      const playback = sliderActions.querySelector(".home-hero-playback");
+      const slideDuration = 5000;
+      let playing = !motionPreference.matches;
+      let elapsed = 0;
+      let lastTick = performance.now();
+      const updateProgress = () => {
+        playback.style.setProperty("--slide-progress", `${elapsed / slideDuration * 100}%`);
+      };
+      const advance = () => {
+        const width = destinationTrack.clientWidth;
+        if (!width) return;
+        const current = Math.round(destinationTrack.scrollLeft / width);
+        const next = (current + 1) % destinationTrack.children.length;
+        destinationTrack.scrollTo({
+          left: next * width,
+          behavior: motionPreference.matches ? "instant" : "smooth"
+        });
+        elapsed = 0;
+        updateProgress();
+      };
+      const updatePlayback = () => {
+        playback.setAttribute("aria-label", playing ? "Pause automatic sliding" : "Start automatic sliding");
+        playback.firstElementChild.className = playing ? "bi bi-pause-fill" : "bi bi-play-fill";
+      };
+      sliderActions.hidden = false;
+      updatePlayback();
+      sliderActions.querySelector(".home-hero-next").addEventListener("click", advance);
+      destinationTrack.addEventListener("pointerdown", () => {
+        elapsed = 0;
+        updateProgress();
+      });
+      playback.addEventListener("click", () => {
+        playing = !playing;
+        updatePlayback();
+      });
+      homeDestinationTimer = window.setInterval(() => {
+        const now = performance.now();
+        const delta = now - lastTick;
+        lastTick = now;
+        if (!playing || document.hidden || slider.matches(":hover, :focus-within")) return;
+        elapsed += Math.min(delta, 100);
+        if (elapsed >= slideDuration) advance();
+        else updateProgress();
+      }, 50);
+    }
     const featureImages = main.querySelectorAll(".feature-image > img");
     if (featureImages[0]) featureImages[0].src = photo("photo-1500530855697-b586d89ba3ee", 1000);
     if (featureImages[1]) featureImages[1].src = photo("photo-1470252649378-9c29740c9fa8", 500);
