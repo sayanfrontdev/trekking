@@ -20,6 +20,11 @@ const cmsPages = [
 ].filter((page, index, pages) => pages.findIndex(candidate => candidate[0] === page[0]) === index);
 const sitePageOverrides = new Map();
 const sitePageRequests = new Set();
+function isCurrentSitePageOverride(key, html) {
+  return typeof html === "string" && (key !== "home" ||
+    (html.includes('class="home-hero-slider"') && html.includes('class="home-destination-grid"')));
+}
+
 const recaptchaRenderPromises = new WeakMap();
 function loadRecaptchaApi() {
   if (!recaptchaApiPromise) recaptchaApiPromise = new Promise((resolve, reject) => {
@@ -2641,6 +2646,11 @@ function setupSitePageEditor() {
     const response = await fetch(`/api/site-pages?key=${encodeURIComponent(key)}`, { cache: "no-store" });
     if (response.ok) {
       const result = await response.json();
+      if (!isCurrentSitePageOverride(key, result.page?.html)) {
+        renderSections(await loadTemplate(key));
+        setStatus("The saved layout is older than the current template. Review the current template before saving.");
+        return;
+      }
       renderSections(result.page.html);
       setStatus(`Loaded saved content. Last updated ${new Date(result.page.updatedAt).toLocaleString()}.`);
       return;
@@ -2707,7 +2717,10 @@ function loadSitePageOverride(path) {
     if (response.status === 404) { sitePageOverrides.set(key, null); return; }
     if (!response.ok) return;
     const result = await response.json();
-    if (typeof result.page?.html === "string") sitePageOverrides.set(key, result.page.html);
+    const html = result.page?.html;
+    const compatible = isCurrentSitePageOverride(key, html);
+    sitePageOverrides.set(key, compatible ? html : null);
+    if (!compatible) return;
     const currentPath = currentRoute();
     if (key === "site-footer") {
       renderFooter();
@@ -2777,7 +2790,7 @@ function route() {
   else html = `<section class="section section-soft"><div class="container text-center py-5"><div class="error-code">404</div><h1 class="h2">Well, this is a scenic detour.</h1><p class="mx-auto" style="max-width:500px">We can't find the page you're looking for. Let's get you back on the trail.</p><a class="btn btn-primary-navy mt-3" href="#/">Take me home</a></div></section>`;
   window.__trekkingPageTemplateHtml = html;
   const savedPageHtml = sitePageOverrides.get(path || "home");
-  if (typeof savedPageHtml === "string") html = savedPageHtml;
+  if (isCurrentSitePageOverride(path || "home", savedPageHtml)) html = savedPageHtml;
   if (path === "blog/article") {
     title = `${articles[0].title} | TREKKING Journal`;
     description = articles[0].excerpt;
