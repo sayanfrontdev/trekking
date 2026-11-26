@@ -43,7 +43,9 @@ async function broadcastSubmissionUpdate(env) {
 async function readBody(request) {
   const raw = await request.text();
   if (new TextEncoder().encode(raw).byteLength > 16_000) throw new Error("request_too_large");
-  return JSON.parse(raw);
+  const body = JSON.parse(raw);
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("invalid_request_body");
+  return body;
 }
 
 async function currentAdmin(request, env) {
@@ -88,7 +90,7 @@ async function submitInquiry(request, env, type) {
   };
   if (type === "booking") {
     record.trip = clean(body.trip, 160);
-    record.tripName = tripNames[record.trip] || "";
+    record.tripName = Object.hasOwn(tripNames, record.trip) ? tripNames[record.trip] : "";
     record.date = clean(body.date, 40);
     record.guests = clean(body.guests, 40);
     if (!record.tripName) return json({ error: "Choose a valid journey before submitting." }, 400);
@@ -361,7 +363,7 @@ export async function handleSubmissionRequest(request, env) {
     const booking = await env.DB.prepare("SELECT reference, status, payment_status, trip_name, trip FROM inquiries WHERE reference = ? AND type = 'booking'")
       .bind(reference).first();
     if (!booking) return json({ error: "Booking request not found." }, 404);
-    return json({ reference: booking.reference, status: booking.status, paymentStatus: booking.payment_status, trip: booking.trip_name || booking.trip });
+    return json({ reference: booking.reference, status: booking.status, paymentStatus: booking.payment_status || "unpaid", trip: booking.trip_name || booking.trip });
   }
   if (["/api/bookings", "/api/inquiries/planner", "/api/inquiries/contact"].includes(pathname)) {
     const type = pathname === "/api/bookings" ? "booking" : pathname.endsWith("planner") ? "planner" : "contact";
@@ -375,7 +377,7 @@ export async function handleSubmissionRequest(request, env) {
     const user = await readCurrentUser(request, env);
     if (!user) return json({ error: "Sign in to view your trip requests." }, 401);
     const result = await env.DB.prepare(`SELECT * FROM inquiries
-      WHERE (user_id = ? OR email = ?) AND type IN ('booking', 'planner')
+      WHERE (user_id = ? OR (user_id IS NULL AND email = ?)) AND type IN ('booking', 'planner')
       ORDER BY created_at DESC LIMIT 20`).bind(user.id, user.email).all();
     const requests = (result.results || []).map(row => ({
       reference: row.reference,
