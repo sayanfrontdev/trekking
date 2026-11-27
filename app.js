@@ -501,12 +501,13 @@ function updateActiveNavigation(path) {
     else link.removeAttribute("aria-current");
   });
 
+  const hasCurrentTopLevelLink = document.querySelector('.site-header .navbar-nav > .nav-item > .nav-link[aria-current="page"]');
   document.querySelectorAll(".site-header .nav-item.dropdown").forEach(item => {
     const hasCurrentChild = item.querySelector(".dropdown-menu a.active");
     const toggle = item.querySelector(":scope > .nav-link");
     const isCurrentGroup = (path.startsWith("destination/") && toggle?.getAttribute("href") === "/destinations")
       || ((["packages", "trekking", "weekend-trips", "departures", "trip-results", "trip-detail"].includes(path) || path.startsWith("trip/")) && toggle?.getAttribute("href") === "/tour-packages");
-    if (toggle && (hasCurrentChild || isCurrentGroup)) toggle.classList.add("active");
+    if (!hasCurrentTopLevelLink && toggle && (hasCurrentChild || isCurrentGroup)) toggle.classList.add("active");
   });
 
   const activateRelatedLinks = selector => document.querySelectorAll(selector).forEach(link => link.classList.add("active"));
@@ -1412,6 +1413,252 @@ function tripGuidePromptButtons() {
   return tripGuidePrompts.map(({ icon, label, question }) => `<button type="button" data-ai-prompt="${question}"><i class="bi bi-${icon}" aria-hidden="true"></i>${label}</button>`).join("");
 }
 
+const siteSearchPageAliases = {
+  home: "homepage start journey finder",
+  about: "about us company team local guides",
+  booking: "book now reserve reservation booking form",
+  contact: "contact us support help enquiry email",
+  departures: "upcoming departures dates next trips",
+  faq: "frequently asked questions help trip planning",
+  gallery: "images pictures photos",
+  packages: "tour packages all journeys tours",
+  planner: "plan your trip trip planner itinerary enquiry",
+  "legal/cancellation": "cancel a trip refund cancellation refund policy",
+  "legal/cookies": "cookie settings tracking preferences",
+  "legal/privacy": "personal data privacy policy",
+  "weekend-trips": "weekend escapes getaways short trips"
+};
+const siteSearchStopWords = new Set("a an about and are at can could do for from how i if in is it me my no of on or please show some such tell that the there this to was what when where which who will with would you your".split(" "));
+const siteSearchIcons = { Page: "file-earmark-text", Section: "list-ul", Destination: "geo-alt", Trip: "signpost-split", Article: "journal-text" };
+
+const cleanSearchText = text => (text || "").replace(/\s+/g, " ").trim();
+const normalizeSiteSearch = text => cleanSearchText(text).normalize("NFKD").replace(/\p{M}|['’]/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+function siteSearchHeadings(root) {
+  const ids = new Set([...root.querySelectorAll("[id]")].map(element => element.id));
+  return [...root.querySelectorAll("h2, h3, h4")].filter(heading => !heading.closest(
+    "[hidden], [aria-hidden='true'], .journey-card, .blog-card, .region-card, .swiper-slide"
+  )).flatMap(heading => {
+    const title = cleanSearchText(heading.textContent);
+    const slug = normalizeSiteSearch(title).replaceAll(" ", "-").slice(0, 100);
+    if (!slug) return [];
+    if (!heading.id) {
+      heading.id = `section-${slug}`;
+      for (let count = 2; ids.has(heading.id); count++) heading.id = `section-${slug}-${count}`;
+      ids.add(heading.id);
+    }
+    const group = heading.closest(".accordion-item, .section-heading");
+    const sibling = heading.nextElementSibling;
+    const summary = group?.querySelector(".accordion-body, p") || (sibling?.matches("p, ul, ol") ? sibling : null);
+    return [{ title, id: heading.id, excerpt: cleanSearchText(summary?.textContent).slice(0, 300) }];
+  });
+}
+
+function buildSiteSearchIndex() {
+  const entries = [];
+  const template = document.createElement("template");
+  function addPage({ path, title, type = "Page", href = routeHref(path), html, aliases = "" }) {
+    const root = path === "" ? main : template.content;
+    if (root !== main) template.innerHTML = html;
+    const heading = cleanSearchText(root.querySelector("h1")?.textContent);
+    const excerpt = cleanSearchText(root.querySelector(".page-hero p, .hero-copy")?.textContent);
+    entries.push({ title, type, href, excerpt, aliases: `${aliases} ${heading} ${href.replace(/[^a-zA-Z0-9]+/g, " ")}` });
+    const seenTitles = new Set([normalizeSiteSearch(title), normalizeSiteSearch(heading)]);
+    siteSearchHeadings(root).forEach(section => {
+      const sectionTitle = normalizeSiteSearch(section.title);
+      if (seenTitles.has(sectionTitle)) return;
+      seenTitles.add(sectionTitle);
+      entries.push({
+        title: section.title,
+        type: "Section",
+        parent: title,
+        href: `${href}#${encodeURIComponent(section.id)}`,
+        excerpt: section.excerpt,
+        aliases: title
+      });
+    });
+  }
+
+  const excludedPages = new Set(["site-footer", "reset-password", "payment-success", "payment-failed"]);
+  for (const [key, label] of cmsPages) {
+    if (excludedPages.has(key) || /^(?:destination|trip)\//.test(key)) continue;
+    const path = key === "home" ? "" : key;
+    let html = path ? sitePageOverrides.get(key) || publicPageMarkup(path) : "";
+    if (path === "about") html += aboutFieldNotesSection();
+    if (path && !html) continue;
+    addPage({ path, title: key === "blog/article" ? articles[0].title : label, type: key === "blog/article" ? "Article" : "Page", html, aliases: siteSearchPageAliases[key] });
+  }
+  for (const destination of destinations) {
+    const path = `destination/${destination.slug}`;
+    addPage({ path, type: "Destination", title: destination.title, aliases: destination.sub, html: sitePageOverrides.get(path) || destinationDetail(destination.slug) });
+  }
+  for (const trip of trips) {
+    const path = `trip/${trip.slug}`;
+    addPage({ path, type: "Trip", title: trip.title, href: tripDetailHref(trip.slug), aliases: `${trip.region} ${trip.category} ${trip.level} ${trip.styles?.join(" ") ?? ""}`, html: sitePageOverrides.get(path) || tripDetail(trip.slug) });
+  }
+  for (const article of articles.slice(1)) {
+    entries.push({ title: article.title, type: "Article", href: articleNoteHref(article), excerpt: article.excerpt, aliases: article.category });
+  }
+
+  return entries.map(entry => ({
+    ...entry,
+    searchableTitle: normalizeSiteSearch(entry.title),
+    titleWords: new Set(normalizeSiteSearch(entry.title).split(" ")),
+    aliasWords: new Set(normalizeSiteSearch(entry.aliases).split(" ")),
+    contextWords: new Set(normalizeSiteSearch(entry.excerpt).split(" "))
+  }));
+}
+
+function rankSiteSearch(index, question, limit = 6) {
+  const query = normalizeSiteSearch(question);
+  if (!query) return [];
+  const words = [...new Set(query.split(" "))];
+  const keywords = words.filter(word => !siteSearchStopWords.has(word));
+  const terms = keywords.length ? keywords : words;
+  return index.map(entry => {
+    let score = 0;
+    let matches = 0;
+    for (const term of terms) {
+      let weight = 0;
+      if (entry.titleWords.has(term)) weight = 12;
+      else if ([...entry.titleWords].some(word => word.startsWith(term))) weight = 8;
+      else if (entry.aliasWords.has(term)) weight = entry.type === "Section" ? 3 : 6;
+      else if (term.length >= 3 && entry.contextWords.has(term)) weight = 2;
+      if (weight > 0) matches++;
+      score += weight;
+    }
+    if (entry.searchableTitle === query) score += 100;
+    else if (entry.searchableTitle.startsWith(query)) score += 32;
+    else if (entry.searchableTitle.includes(query)) score += 16;
+    if (matches === terms.length && terms.length > 1) score += 18;
+    return { entry, score, matches };
+  }).filter(result => result.matches >= Math.ceil(terms.length / 2) || result.score >= 32)
+    .sort((a, b) => b.matches - a.matches || b.score - a.score || Number(a.entry.type === "Section") - Number(b.entry.type === "Section"))
+    .slice(0, limit)
+    .map(({ entry }) => entry);
+}
+
+function setupTripGuideSearch(form) {
+  const input = form.elements.message;
+  const popup = form.querySelector(".trip-guide-dropdown");
+  const options = popup.querySelector("[role='listbox']");
+  const empty = popup.querySelector(".trip-guide-no-results");
+  const status = form.querySelector(".trip-guide-search-status");
+  const inputRow = form.querySelector(".trip-guide-input-row");
+  const header = document.querySelector(".site-header");
+  const mobileTabs = document.querySelector(".app-tabbar");
+  const viewport = window.visualViewport;
+  let index;
+  let matches = [];
+  let active = -1;
+
+  function close() {
+    popup.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+    active = -1;
+  }
+
+  function fitPopup() {
+    if (popup.hidden) return;
+    const { top, bottom } = inputRow.getBoundingClientRect();
+    const viewportTop = viewport?.offsetTop ?? 0;
+    const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
+    const visibleTop = Math.max(viewportTop, header?.getBoundingClientRect().bottom ?? 0);
+    const tabBarTop = mobileTabs?.getClientRects().length ? mobileTabs.getBoundingClientRect().top : viewportBottom;
+    const roomBelow = Math.min(viewportBottom, tabBarTop) - bottom;
+    const roomAbove = top - visibleTop;
+    const opensUp = roomBelow < 200 && roomAbove > roomBelow;
+    popup.classList.toggle("opens-up", opensUp);
+    popup.style.setProperty("--trip-guide-results-height", `${Math.max(64, (opensUp ? roomAbove : roomBelow) - 66)}px`);
+  }
+
+  function update() {
+    const query = input.value.trim();
+    if (!query) {
+      matches = [];
+      status.textContent = "";
+      close();
+      return;
+    }
+    index ||= buildSiteSearchIndex();
+    matches = rankSiteSearch(index, query);
+    active = -1;
+    input.removeAttribute("aria-activedescendant");
+    const links = matches.map(({ title, type, parent, href }, position) => {
+      const link = document.createElement("a");
+      link.href = href;
+      link.tabIndex = -1;
+      link.id = `tripGuideResult-${position}`;
+      link.setAttribute("role", "option");
+      link.setAttribute("aria-selected", "false");
+      link.className = "trip-guide-result";
+      link.innerHTML = `<i class="bi bi-${siteSearchIcons[type]}" aria-hidden="true"></i><span><strong></strong><small></small></span>`;
+      link.querySelector("strong").textContent = title;
+      link.querySelector("small").textContent = parent ? `${type} · ${parent}` : type;
+      return link;
+    });
+    options.replaceChildren(...links);
+    empty.hidden = matches.length > 0;
+    popup.hidden = false;
+    fitPopup();
+    input.setAttribute("aria-expanded", "true");
+    status.textContent = matches.length ? `${matches.length} site results available. Use the arrow keys to browse.` : "No site results. Ask AI to search by meaning.";
+  }
+
+  input.addEventListener("focus", update);
+  input.addEventListener("input", event => { if (!event.isComposing) update(); });
+  input.addEventListener("compositionend", update);
+  input.addEventListener("keydown", event => {
+    if (event.isComposing) return;
+    if (event.key === "Escape" && !popup.hidden) {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (popup.hidden) update();
+      if (!matches.length) return;
+      event.preventDefault();
+      const direction = event.key === "ArrowDown" ? 1 : -1;
+      active = active < 0 && direction < 0 ? matches.length - 1 : (active + direction + matches.length) % matches.length;
+      [...options.children].forEach((option, position) => option.setAttribute("aria-selected", String(position === active)));
+      const option = options.children[active];
+      input.setAttribute("aria-activedescendant", option.id);
+      option.scrollIntoView({ block: "nearest" });
+    } else if (event.key === "Enter" && !popup.hidden && active >= 0) {
+      event.preventDefault();
+      options.children[active].click();
+    }
+  });
+  form.addEventListener("focusout", event => {
+    if (event.relatedTarget && !form.contains(event.relatedTarget)) close();
+  });
+  options.addEventListener("click", event => {
+    if (event.target.closest(".trip-guide-result")) close();
+  });
+  const events = new AbortController();
+  window.addEventListener("resize", fitPopup, { signal: events.signal });
+  window.addEventListener("scroll", fitPopup, { signal: events.signal, passive: true });
+  viewport?.addEventListener("resize", fitPopup, { signal: events.signal });
+  viewport?.addEventListener("scroll", fitPopup, { signal: events.signal });
+  document.addEventListener("pointerdown", event => {
+    if (!form.contains(event.target)) close();
+  }, { signal: events.signal });
+  form.addEventListener("reset", close);
+  form.addEventListener("submit", close);
+  return {
+    context(query) {
+      index ||= buildSiteSearchIndex();
+      return {
+        matches: rankSiteSearch(index, query),
+        catalog: index.filter(entry => entry.type !== "Section").map(({ title, type }) => `${type}: ${title}`)
+      };
+    },
+    cleanup: () => events.abort()
+  };
+}
+
+let tripGuideSearch;
 function enhanceHomeHero() {
   const intro = main.querySelector(".home-hero-intro");
   const slider = main.querySelector(".home-hero-slider");
@@ -1425,7 +1672,6 @@ function enhanceHomeHero() {
   landscape.fetchPriority = "high";
   slider.before(preview);
   preview.append(landscape, slider);
-  intro.closest(".home-hero")?.querySelector(".hero-video")?.remove();
 
   const track = slider.querySelector(".home-hero-track");
   function showFeaturedLandscape() {
@@ -1440,13 +1686,23 @@ function enhanceHomeHero() {
 
   intro.querySelector(".hero-copy")?.insertAdjacentHTML("afterend", `
     <form class="trip-guide-composer" data-trip-guide-form>
-      <label for="tripGuideInput"><span class="trip-guide-symbol"><i class="bi bi-stars" aria-hidden="true"></i></span> Ask the AI trip guide</label>
-      <div class="trip-guide-input-row">
-        <input type="text" name="message" id="tripGuideInput" maxlength="2000" placeholder="Where should I trek?" autocomplete="off" required>
-        <button class="btn btn-primary-navy trip-guide-submit" type="submit" aria-controls="aiChatPanel">Ask AI</button>
+      <label for="tripGuideInput"><span class="trip-guide-symbol"><i class="bi bi-stars" aria-hidden="true"></i></span> Search the site with AI</label>
+      <div class="trip-guide-search">
+        <div class="trip-guide-input-row">
+          <input type="text" name="message" id="tripGuideInput" maxlength="2000" placeholder="Search destinations, trips, pages…" autocomplete="off" required role="combobox" aria-autocomplete="list" aria-controls="tripGuideResults" aria-expanded="false">
+          <button class="btn btn-primary-navy trip-guide-submit" type="submit" aria-controls="aiChatPanel">Ask AI</button>
+        </div>
+        <div class="trip-guide-dropdown" hidden>
+          <div id="tripGuideResults" role="listbox" aria-label="Site results"></div>
+          <p class="trip-guide-no-results" hidden>No matching site results. Try another term or ask AI.</p>
+          <button type="submit" class="trip-guide-ask-option"><i class="bi bi-stars" aria-hidden="true"></i> Ask AI about this search <i class="bi bi-arrow-up-right" aria-hidden="true"></i></button>
+        </div>
       </div>
+      <span class="visually-hidden trip-guide-search-status" role="status"></span>
     </form>
     <div class="trip-guide-prompts" role="group" aria-label="Suggested questions">${tripGuidePromptButtons()}</div>`);
+  const form = intro.querySelector("[data-trip-guide-form]");
+  if (form) tripGuideSearch = setupTripGuideSearch(form);
 }
 
 function homePage() {
@@ -1459,182 +1715,110 @@ function homePage() {
   <section class="section section-soft"><div class="container"><div class="section-heading-row">${sectionHeading("From the trail", "A few words from the way", "Real people, fresh air and the memories that have a way of following you home.")}<a class="text-link" href="#/reviews">Read all stories <i class="bi bi-arrow-right"></i></a></div><div class="swiper reviews-swiper"><div class="swiper-wrapper">${[["The kind of trip that makes you breathe differently.", "Maya R.", "Sandakphu trail", 5],["Every detail felt considered, but never over-planned.", "Arjun K.", "Sikkim, slowly", 4.5],["We came as strangers and left with a new favourite place.", "Neha & Dev", "Darjeeling weekend", 4.5]].map((r, i) => `<div class="swiper-slide"><article class="review-card">${ratingStars(r[3])}<blockquote>“${r[0]}”</blockquote><div class="review-person">${image(photo(["photo-1534528741775-53994a69daeb","photo-1500648767791-00dcc994a43e","photo-1531123897727-8f129e1688ce"][i], 100), r[1])}<div><strong>${r[1]}</strong><small>${r[2]}</small></div></div></article></div>`).join("")}</div><div class="swiper-pagination mt-4"></div></div></div></section>
   <section class="section"><div class="container"><div class="section-heading-row">${sectionHeading("Notes from the hills", "Stories for the journey", "A little inspiration, local knowledge and practical notes for wherever the trail takes you next.")}<a class="text-link" href="#/blog">Visit the journal <i class="bi bi-arrow-right"></i></a></div><div class="row g-4">${articles.slice(0, 3).map(a => `<div class="col-md-4">${articleCard(a)}</div>`).join("")}</div><div class="newsletter-box mt-5"><div><h3>A good note, now and then.</h3><p>Fresh trail stories and thoughtful trip ideas. No noise, just the good stuff.</p></div><form class="newsletter-form" data-message="You're on the list. See you out there!"><input type="email" placeholder="Your email address" aria-label="Your email address" required><button class="btn btn-primary-navy" type="submit">Sign me up</button></form></div></div></section>`;
 }
+const heroFilmSource = "images/cinematic-video.mp4";
+const heroFilmPoster = "images/cinematic-video-poster.jpg";
+
 function storyFilmTemplate() {
-  return `<div class="story-film-modal" id="storyFilmModal" hidden aria-hidden="true"><div class="story-film-dialog" role="dialog" aria-modal="true" aria-labelledby="storyFilmTitle" tabindex="-1"><button class="story-film-close" type="button" data-film-close aria-label="Close film"><i class="bi bi-x-lg"></i></button><div class="story-film-screen"><img class="story-film-image" data-film-image src="${photo("photo-1486870591958-9b9d0d1dda99", 1600)}" alt="" aria-hidden="true"><div class="story-film-vignette"></div><div class="story-film-brand"><img src="images/logo.svg" alt="TREKKING"><span>A short film about finding your way</span></div><div class="story-film-copy" aria-live="polite"><span class="story-film-kicker" data-film-kicker>THE CALL OF THE HILLS · 01 / 04</span><h2 id="storyFilmTitle" data-film-title>Out there is where you belong.</h2><p data-film-copy>Some journeys begin with a view. The best ones begin with a feeling.</p></div><span class="story-film-location"><i class="bi bi-geo-alt-fill"></i> THE HIMALAYAS, INDIA</span></div><div class="story-film-controls"><button class="story-film-control" type="button" data-film-toggle aria-label="Pause film"><i class="bi bi-pause-fill"></i><span data-film-toggle-label>Pause</span></button><label class="visually-hidden" for="storyFilmProgress">Film progress</label><input id="storyFilmProgress" class="story-film-progress" data-film-progress type="range" min="0" max="100" value="0"><span class="story-film-time" data-film-time>00:00 / 00:24</span><button class="story-film-control story-film-replay" type="button" data-film-replay aria-label="Replay film"><i class="bi bi-arrow-counterclockwise"></i><span>Replay</span></button></div></div></div>`;
+  return `<dialog class="story-film-dialog" id="storyFilmModal" aria-label="TREKKING film">
+    <button class="story-film-close" type="button" aria-label="Close film" autofocus><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    <video class="story-film-video" src="${heroFilmSource}" poster="${heroFilmPoster}" preload="none" controls playsinline aria-label="TREKKING film"></video>
+  </dialog>`;
 }
+
 function setupStoryFilm() {
-  const modal = main.querySelector("#storyFilmModal");
-  const trigger = main.querySelector(".hero-buttons .btn-quiet");
-  if (!modal || !trigger) return;
+  const hero = main.querySelector(".home-hero");
+  const dialog = main.querySelector("#storyFilmModal");
+  const trigger = hero?.querySelector(".hero-buttons .btn-quiet");
+  if (!hero || !dialog || !trigger) return;
 
-  const dialog = modal.querySelector(".story-film-dialog");
-  const filmImage = modal.querySelector("[data-film-image]");
-  const filmTitle = modal.querySelector("[data-film-title]");
-  const filmCopy = modal.querySelector("[data-film-copy]");
-  const filmKicker = modal.querySelector("[data-film-kicker]");
-  const progress = modal.querySelector("[data-film-progress]");
-  const timeLabel = modal.querySelector("[data-film-time]");
-  const toggleButton = modal.querySelector("[data-film-toggle]");
-  const toggleLabel = modal.querySelector("[data-film-toggle-label]");
-  const scenes = [
-    { title: "Out there is where you belong.", copy: "Some journeys begin with a view. The best ones begin with a feeling.", label: "THE CALL OF THE HILLS", image: photo("photo-1523712999610-f77fbcfc3843", 1600) },
-    { title: "Take the scenic route.", copy: "Follow quiet trails, wake to mountain light, and leave room for the unexpected.", label: "FIND YOUR PACE", image: photo("photo-1473448912268-2022ce9509d8", 1600) },
-    { title: "Meet the people who make a place.", copy: "Local stories and warm welcomes turn a beautiful landscape into somewhere you remember.", label: "TRAVEL A LITTLE CLOSER", image: photo("photo-1433086966358-54859d0ed716", 1600) },
-    { title: "Come back with more than photos.", copy: "Take home a clearer understanding of the place and the route you travelled.", label: "TREKKING · EXPLORE MORE", image: photo("photo-1501785888041-af3ef285b470", 1600) }
-  ];
-  const sceneDuration = 6000;
-  let sceneIndex = 0;
-  let elapsed = 0;
-  let lastFrame = null;
-  let playbackTimer = 0;
-  let closeTimer = 0;
-  let isPlaying = false;
-  let previousFocus = null;
+  hero.querySelector(".hero-video")?.remove();
+  hero.insertAdjacentHTML("afterbegin", `
+    <div class="home-hero-backdrop" aria-hidden="true">
+      <video class="hero-video" muted loop playsinline preload="none"></video>
+    </div>`);
+  const filmActions = document.createElement("div");
+  filmActions.className = "home-hero-film-actions";
+  trigger.before(filmActions);
+  filmActions.append(trigger);
+  filmActions.insertAdjacentHTML("beforeend", `
+    <button class="btn home-hero-video-toggle" type="button" aria-label="Play background video">
+      <i class="bi bi-play-fill" aria-hidden="true"></i>
+    </button>`);
 
-  function formatTime(milliseconds) {
-    const seconds = Math.floor(milliseconds / 1000);
-    return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+  const background = hero.querySelector(".hero-video");
+  const toggle = hero.querySelector(".home-hero-video-toggle");
+  const film = dialog.querySelector(".story-film-video");
+  const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+  let resumeBackgroundOnClose = false;
+
+  function updateBackgroundControl() {
+    const action = background.paused ? "Play" : "Pause";
+    toggle.setAttribute("aria-label", `${action} background video`);
+    toggle.title = toggle.getAttribute("aria-label");
+    toggle.firstElementChild.className = background.paused ? "bi bi-play-fill" : "bi bi-pause-fill";
   }
-  function renderScene() {
-    const scene = scenes[sceneIndex];
-    filmImage.classList.remove("is-entering");
-    void filmImage.offsetWidth;
-    filmImage.src = scene.image;
-    filmImage.classList.add("is-entering");
-    filmTitle.textContent = scene.title;
-    filmCopy.textContent = scene.copy;
-    filmKicker.textContent = `${scene.label} · 0${sceneIndex + 1} / 04`;
+
+  function playBackground() {
+    if (!background.hasAttribute("src")) background.src = heroFilmSource;
+    background.play().catch(updateBackgroundControl);
   }
-  function updateControls() {
-    const totalTime = sceneIndex * sceneDuration + elapsed;
-    const percentage = totalTime / (scenes.length * sceneDuration) * 100;
-    progress.value = String(Math.min(100, percentage));
-    progress.style.setProperty("--film-progress", `${percentage}%`);
-    timeLabel.textContent = `${formatTime(totalTime)} / 00:24`;
-    toggleButton.setAttribute("aria-label", isPlaying ? "Pause film" : "Play film");
-    toggleButton.querySelector("i").className = `bi ${isPlaying ? "bi-pause-fill" : "bi-play-fill"}`;
-    toggleLabel.textContent = isPlaying ? "Pause" : sceneIndex === scenes.length - 1 && elapsed >= sceneDuration ? "Play again" : "Play";
-  }
-  function pauseFilm() {
-    isPlaying = false;
-    lastFrame = null;
-    window.clearInterval(playbackTimer);
-    playbackTimer = 0;
-    updateControls();
-  }
-  function advanceFilm() {
-    if (!isPlaying) return;
-    const now = performance.now();
-    if (lastFrame !== null) elapsed += now - lastFrame;
-    lastFrame = now;
-    if (elapsed >= sceneDuration) {
-      if (sceneIndex < scenes.length - 1) {
-        elapsed -= sceneDuration;
-        sceneIndex += 1;
-        renderScene();
-      } else {
-        elapsed = sceneDuration;
-        pauseFilm();
-        return;
-      }
-    }
-    updateControls();
-  }
-  function playFilm() {
-    if (sceneIndex === scenes.length - 1 && elapsed >= sceneDuration) {
-      sceneIndex = 0;
-      elapsed = 0;
-      renderScene();
-    }
-    isPlaying = true;
-    lastFrame = performance.now();
-    updateControls();
-    window.clearInterval(playbackTimer);
-    playbackTimer = window.setInterval(advanceFilm, 80);
-  }
-  function closeFilm() {
-    pauseFilm();
-    modal.classList.remove("is-open");
-    modal.setAttribute("aria-hidden", "true");
-    document.body.classList.remove("story-film-open");
-    closeTimer = window.setTimeout(() => { modal.hidden = true; }, 240);
-    previousFocus?.focus();
-  }
-  function openFilm() {
-    window.clearTimeout(closeTimer);
-    previousFocus = trigger;
-    sceneIndex = 0;
-    elapsed = 0;
-    renderScene();
-    modal.hidden = false;
-    modal.setAttribute("aria-hidden", "false");
-    document.body.classList.add("story-film-open");
-    modal.classList.add("is-open");
-    dialog.focus();
-    playFilm();
-  }
-  function onTriggerClick(event) {
-    event.preventDefault();
-    openFilm();
-  }
-  function onModalClick(event) {
-    if (event.target === modal || event.target.closest("[data-film-close]")) closeFilm();
-    else if (event.target.closest("[data-film-toggle]")) isPlaying ? pauseFilm() : playFilm();
-    else if (event.target.closest("[data-film-replay]")) {
-      sceneIndex = 0;
-      elapsed = 0;
-      renderScene();
-      playFilm();
-    }
-  }
-  function onProgressInput() {
-    const seekPercentage = Number(progress.value);
-    const wasPlaying = isPlaying;
-    pauseFilm();
-    const total = seekPercentage / 100 * scenes.length * sceneDuration;
-    sceneIndex = Math.min(scenes.length - 1, Math.floor(total / sceneDuration));
-    elapsed = total >= scenes.length * sceneDuration ? sceneDuration : total % sceneDuration;
-    renderScene();
-    updateControls();
-    if (wasPlaying) playFilm();
-  }
-  function onKeydown(event) {
-    if (modal.hidden) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      closeFilm();
-    } else if (event.key === "Tab") {
-      const focusable = [...dialog.querySelectorAll("button, input")].filter(item => !item.disabled);
-      if (event.shiftKey && (document.activeElement === dialog || document.activeElement === focusable[0])) {
-        event.preventDefault();
-        focusable.at(-1).focus();
-      } else if (!event.shiftKey && (document.activeElement === dialog || document.activeElement === focusable.at(-1))) {
-        event.preventDefault();
-        focusable[0].focus();
-      }
+
+  function onMotionChange() {
+    if (motionPreference.matches) {
+      resumeBackgroundOnClose = false;
+      background.pause();
+    } else if (!dialog.open) {
+      playBackground();
     }
   }
 
-  trigger.setAttribute("href", "#storyFilmModal");
-  trigger.setAttribute("role", "button");
-  trigger.setAttribute("aria-haspopup", "dialog");
-  trigger.setAttribute("aria-controls", "storyFilmModal");
-  trigger.addEventListener("click", onTriggerClick);
-  trigger.addEventListener("keydown", event => {
-    if (event.key === " " || event.key === "Spacebar") {
-      event.preventDefault();
-      openFilm();
-    }
+  background.muted = true;
+  background.addEventListener("play", updateBackgroundControl);
+  background.addEventListener("pause", updateBackgroundControl);
+  background.addEventListener("playing", () => background.classList.add("is-ready"), { once: true });
+  background.addEventListener("error", () => {
+    background.classList.remove("is-ready");
+    toggle.hidden = true;
   });
-  modal.addEventListener("click", onModalClick);
-  modal.addEventListener("keydown", onKeydown);
-  progress.addEventListener("input", onProgressInput);
-  renderScene();
-  updateControls();
+  toggle.addEventListener("click", () => {
+    if (background.paused) playBackground();
+    else background.pause();
+  });
+
+  trigger.href = heroFilmSource;
+  trigger.setAttribute("aria-haspopup", "dialog");
+  trigger.setAttribute("aria-controls", dialog.id);
+  trigger.addEventListener("click", event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    resumeBackgroundOnClose = !background.paused;
+    background.pause();
+    dialog.showModal();
+    document.body.classList.add("story-film-open");
+    if (film.currentTime > 0) film.currentTime = 0;
+    film.play().catch(() => {});
+  });
+
+  dialog.querySelector(".story-film-close").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", event => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener("close", () => {
+    film.pause();
+    if (!dialog.isConnected) return;
+    document.body.classList.remove("story-film-open");
+    if (resumeBackgroundOnClose) playBackground();
+  });
+
+  updateBackgroundControl();
+  onMotionChange();
+  motionPreference.addEventListener("change", onMotionChange);
 
   return () => {
-    pauseFilm();
-    window.clearTimeout(closeTimer);
+    motionPreference.removeEventListener("change", onMotionChange);
+    background.pause();
+    film.pause();
+    if (dialog.open) dialog.close();
     document.body.classList.remove("story-film-open");
   };
 }
@@ -2868,6 +3052,28 @@ function currentRoute() {
   return main.dataset.staticPage || (location.hash.startsWith("#/") ? location.hash.slice(2).split("?")[0].replace(/\/$/, "") : "");
 }
 
+function publicPageMarkup(path) {
+  const [section, slug] = path.split("/");
+  if (!path) return homePage();
+  if (["destinations", "packages", "trekking", "weekend-trips"].includes(path)) return collectionPage(path);
+  if (section === "destination") return destinationDetail(slug);
+  if (section === "trip") return tripDetail(slug);
+  if (section === "legal" && Object.hasOwn(legalData, slug)) return legalPage(slug);
+  switch (path) {
+    case "about": return aboutPage();
+    case "contact": return contactPage();
+    case "planner": return plannerPage();
+    case "booking": return bookingPage();
+    case "departures": return currentDeparturesPage();
+    case "reviews": return reviewsPage();
+    case "gallery": return distinctGalleryPage();
+    case "community-photos": return communityPhotosPage();
+    case "blog": return blogPage();
+    case "blog/article": return articlePage();
+    case "faq": return faqPage();
+  }
+}
+
 function loadSitePageOverride(path) {
   const key = path || "home";
   if (path === "admin" || !cmsPages.some(page => page[0] === key) || sitePageOverrides.has(key) || sitePageRequests.has(key)) return;
@@ -2924,34 +3130,18 @@ function route() {
   const path = currentRoute();
   const parts = path.split("/");
   updateMobileAppNavigation(path);
-  let html;
+  let html = publicPageMarkup(path);
   let title = "TREKKING — Explore More. Experience Life.";
   let description = "Thoughtful journeys and mountain adventures across India.";
-  if (!path) html = homePage();
-  else if (["destinations", "packages", "trekking", "weekend-trips"].includes(path)) html = collectionPage(path);
-  else if (path === "trip-results") html = tripSearchResultsPage();
+  if (path === "trip-results") html = tripSearchResultsPage();
   else if (path === "trip-detail") {
     const selectedTrip = trips.find(trip => trip.slug === new URLSearchParams(location.search).get("trip"));
     html = selectedTrip ? tripDetail(selectedTrip.slug) : `${pageHero("Trip not found", "This journey is no longer available. Browse our current trips to find another route.")}<section class="page-content"><div class="container">${noResultsMarkup("Browse the current trip collection to find a journey that suits you.")}<div class="text-center mt-3"><a class="btn btn-primary-navy" href="tour-packages.html">Browse all journeys</a></div></div></section>`;
   }
-  else if (parts[0] === "destination") html = destinationDetail(parts[1]);
-  else if (parts[0] === "trip") html = tripDetail(parts[1]);
-  else if (path === "about") html = aboutPage();
-  else if (path === "contact") html = contactPage();
-  else if (path === "planner") html = plannerPage();
-  else if (path === "booking") html = bookingPage();
   else if (path === "admin" && main.dataset.staticPage === "admin") html = adminPage();
   else if (path === "confirmation" || path === "payment-success" || path === "payment-failed" || path === "payment") html = honestStatusPage(path === "payment" ? "confirmation" : path);
   else if (path === "reset-password") html = passwordResetPage();
-  else if (path === "departures") html = currentDeparturesPage();
-  else if (path === "reviews") html = reviewsPage();
-  else if (path === "gallery") html = distinctGalleryPage();
-  else if (path === "community-photos") html = communityPhotosPage();
-  else if (path === "blog") html = blogPage();
-  else if (path === "blog/article") html = articlePage();
-  else if (path === "faq") html = faqPage();
-  else if (parts[0] === "legal" && legalData[parts[1]]) html = legalPage(parts[1]);
-  else html = `<section class="section section-soft"><div class="container text-center py-5"><div class="error-code">404</div><h1 class="h2">Well, this is a scenic detour.</h1><p class="mx-auto" style="max-width:500px">We can't find the page you're looking for. Let's get you back on the trail.</p><a class="btn btn-primary-navy mt-3" href="#/">Take me home</a></div></section>`;
+  if (!html) html = `<section class="section section-soft"><div class="container text-center py-5"><div class="error-code">404</div><h1 class="h2">Well, this is a scenic detour.</h1><p class="mx-auto" style="max-width:500px">We can't find the page you're looking for. Let's get you back on the trail.</p><a class="btn btn-primary-navy mt-3" href="#/">Take me home</a></div></section>`;
   window.__trekkingPageTemplateHtml = html;
   const savedPageHtml = sitePageOverrides.get(path || "home");
   if (isCurrentSitePageOverride(path || "home", savedPageHtml)) html = savedPageHtml;
@@ -2967,6 +3157,8 @@ function route() {
   }
   storyFilmCleanup?.();
   storyFilmCleanup = null;
+  tripGuideSearch?.cleanup();
+  tripGuideSearch = null;
   blogPaginationCleanup?.();
   blogPaginationCleanup = null;
   main.innerHTML = html;
@@ -3152,6 +3344,7 @@ function route() {
   setupSectionNavigation(main);
   if (path === "blog") blogPaginationCleanup = setupBlogPagination(main);
   if (path === "faq") main.querySelector(".page-content")?.classList.add("faq-page");
+  if (path !== "admin") siteSearchHeadings(main);
   const cookieForm = document.querySelector("#cookiePreferences");
   if (cookieForm) {
     cookieForm.querySelector("#cookieAnalytics").checked = localStorage.getItem("trekking-cookie-analytics") === "true";
@@ -3210,6 +3403,14 @@ function route() {
       if (field && searchParams.has(name)) field.value = searchParams.get(name);
     });
     requestAnimationFrame(() => searchForm?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  } else if (location.hash && !location.hash.startsWith("#/")) {
+    const id = location.hash.slice(1);
+    const target = [...main.querySelectorAll("h2[id], h3[id], h4[id]")].find(element => encodeURIComponent(element.id) === id);
+    if (target) {
+      const answer = target.closest(".accordion-item")?.querySelector(".accordion-collapse");
+      if (answer && !answer.classList.contains("show")) window.bootstrap?.Collapse?.getOrCreateInstance(answer, { toggle: false }).show();
+      requestAnimationFrame(() => target.scrollIntoView({ block: "start", behavior: "instant" }));
+    }
   }
   if (path !== "admin") {
     loadSitePageOverride(path);
@@ -3875,6 +4076,7 @@ function initializeAiChat() {
   const history = [];
   const viewport = window.visualViewport;
   let returnFocus = toggle;
+  let pendingSiteSearch = null;
 
   function fitChatToViewport() {
     const { clientWidth, clientHeight } = document.documentElement;
@@ -3929,7 +4131,26 @@ function initializeAiChat() {
     messagesEl.append(bubble);
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
-  async function ask(question) {
+  function addSearchResults(matches) {
+    if (!matches.length) return;
+    const bubble = document.createElement("div");
+    bubble.className = "ai-chat-message ai-chat-reply ai-chat-search-results";
+    const label = document.createElement("strong");
+    label.textContent = "Related site results";
+    const list = document.createElement("ul");
+    matches.slice(0, 3).forEach(({ title, href }) => {
+      const link = document.createElement("a");
+      link.textContent = title;
+      link.href = href;
+      const item = document.createElement("li");
+      item.append(link);
+      list.append(item);
+    });
+    bubble.append(label, list);
+    messagesEl.append(bubble);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+  async function ask(question, siteSearch) {
     const text = question.trim();
     if (!text || form.dataset.sending === "true") return;
     history.push({ role: "user", content: text });
@@ -3939,12 +4160,20 @@ function initializeAiChat() {
     input.style.height = "auto";
     form.dataset.sending = "true";
     form.querySelector("button[type=submit]").disabled = true;
-    status.textContent = "Thinking…";
+    status.textContent = siteSearch ? "Checking the site…" : "Thinking…";
+    if (siteSearch) addSearchResults(siteSearch.matches);
     try {
+      const payload = { messages: history, recaptchaToken: activeRecaptchaToken };
+      if (siteSearch) {
+        payload.siteSearch = {
+          catalog: siteSearch.catalog,
+          matches: siteSearch.matches.map(({ title, type, excerpt, parent }) => ({ title, type, excerpt, parent }))
+        };
+      }
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history, recaptchaToken: activeRecaptchaToken })
+        body: JSON.stringify(payload)
       });
       let result;
       try { result = await response.json(); } catch { throw new Error("The AI assistant could not reach its chat service. Please try again shortly."); }
@@ -3954,7 +4183,7 @@ function initializeAiChat() {
       status.textContent = "";
     } catch (error) {
       history.pop();
-      const errorMessage = error.message || "I couldn’t reach the assistant. Please try again.";
+      const errorMessage = siteSearch ? "AI search is temporarily unavailable. You can still use the site search suggestions." : error.message || "I couldn’t reach the assistant. Please try again.";
       addMessage("assistant", errorMessage, "ai-chat-error");
     } finally {
       form.dataset.sending = "false";
@@ -3968,7 +4197,9 @@ function initializeAiChat() {
   close.addEventListener("click", () => setOpen(false));
   form.addEventListener("submit", event => {
     event.preventDefault();
-    ask(input.value);
+    const siteSearch = pendingSiteSearch;
+    pendingSiteSearch = null;
+    ask(input.value, siteSearch);
   });
   input.addEventListener("input", () => {
     input.style.height = "auto";
@@ -3981,9 +4212,10 @@ function initializeAiChat() {
     }
     if (event.key === "Escape") setOpen(false);
   });
-  function submitQuestion(question) {
+  function submitQuestion(question, siteSearch = null) {
     if (form.dataset.sending === "true") return false;
     input.value = question;
+    pendingSiteSearch = siteSearch;
     form.requestSubmit();
     return true;
   }
@@ -4002,7 +4234,7 @@ function initializeAiChat() {
     const source = event.target.elements.message;
     if (!source.value.trim()) return;
     setOpen(true, source);
-    if (submitQuestion(source.value)) event.target.reset();
+    submitQuestion(source.value, tripGuideSearch?.context(source.value));
   });
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && !panel.hidden) setOpen(false);

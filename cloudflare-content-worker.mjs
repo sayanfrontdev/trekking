@@ -3,6 +3,7 @@ import { handleAuthRequest, readCurrentUser } from "./functions/auth.mjs";
 import { ADMIN_EMAIL, handleSubmissionRequest } from "./functions/submissions.mjs";
 import { verifyRecaptcha } from "./functions/recaptcha.mjs";
 import { handleDestinationWeather } from "./functions/destination-weather.mjs";
+import { formatSiteSearchContext, siteSearchInstruction } from "./functions/site-search-context.mjs";
 import { onRequestGet as getBookingMapConfig } from "./functions/api/booking-map-config.js";
 
 const corsHeaders = {
@@ -58,6 +59,7 @@ async function handleChatRequest(request, env) {
 
   try {
     const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+    const searchContext = formatSiteSearchContext(body?.siteSearch);
     const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
       headers: {
@@ -65,10 +67,12 @@ async function handleChatRequest(request, env) {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: chatSystemPrompt }] },
-        contents: input.map(message => ({
+        systemInstruction: { parts: [{ text: chatSystemPrompt + (searchContext ? "\n" + siteSearchInstruction : "") }] },
+        contents: input.map((message, index) => ({
           role: message.role === "assistant" ? "model" : "user",
-          parts: [{ text: message.content }]
+          parts: searchContext && index === input.length - 1
+            ? [{ text: message.content }, { text: searchContext }]
+            : [{ text: message.content }]
         })),
         generationConfig: { temperature: 0.7, maxOutputTokens: 700 }
       }),

@@ -7,6 +7,7 @@ import { randomBytes, scrypt as scryptCallback, timingSafeEqual, createHmac, cre
 import { applicationDefault, cert, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { handleDestinationWeather } from "./functions/destination-weather.mjs";
+import { formatSiteSearchContext, siteSearchInstruction } from "./functions/site-search-context.mjs";
 
 const moduleUrl = typeof import.meta.url === "string" ? import.meta.url : "";
 const root = moduleUrl ? path.dirname(fileURLToPath(moduleUrl)) : process.cwd();
@@ -467,6 +468,7 @@ async function handleChat(request, response) {
 
   try {
     const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+    const searchContext = formatSiteSearchContext(body?.siteSearch);
     const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
       headers: {
@@ -475,11 +477,13 @@ async function handleChat(request, response) {
       },
       body: JSON.stringify({
         systemInstruction: {
-          parts: [{ text: "You are the TREKKING website assistant. Answer questions clearly and helpfully, including general questions, with a special focus on Himalayan travel and the journeys on this site. The site features Sandakphu, Darjeeling, Sikkim, Kashmir, and Himachal journeys. Visitors can submit booking and trip enquiries; these are requests, not confirmed bookings. Payments are available only where the site explicitly offers a configured deposit. Never invent live availability, route conditions, exact current prices, booking confirmations, or discount eligibility; tell the visitor to confirm those details with the trip team. Do not ask for passwords, payment card details, or other sensitive information." }]
+          parts: [{ text: "You are the TREKKING website assistant. Answer questions clearly and helpfully, including general questions, with a special focus on Himalayan travel and the journeys on this site. The site features Sandakphu, Darjeeling, Sikkim, Kashmir, and Himachal journeys. Visitors can submit booking and trip enquiries; these are requests, not confirmed bookings. Payments are available only where the site explicitly offers a configured deposit. Never invent live availability, route conditions, exact current prices, booking confirmations, or discount eligibility; tell the visitor to confirm those details with the trip team. Do not ask for passwords, payment card details, or other sensitive information." + (searchContext ? "\n" + siteSearchInstruction : "") }]
         },
-        contents: input.map(message => ({
+        contents: input.map((message, index) => ({
           role: message.role === "assistant" ? "model" : "user",
-          parts: [{ text: message.content }]
+          parts: searchContext && index === input.length - 1
+            ? [{ text: message.content }, { text: searchContext }]
+            : [{ text: message.content }]
         })),
         generationConfig: { temperature: 0.7, maxOutputTokens: 700 }
       }),
@@ -1011,11 +1015,31 @@ async function handleRequest(request, response) {
     if (!publicFile) throw new Error("not_found");
     const filePath = path.join(root, page);
     const content = await readFile(filePath);
-    response.writeHead(200, {
-      "Content-Type": mimeTypes[path.extname(filePath).toLowerCase()] || "application/octet-stream",
+    const extension = path.extname(filePath).toLowerCase();
+    const headers = {
+      "Content-Type": mimeTypes[extension] || "application/octet-stream",
       "Content-Length": content.length,
       "X-Content-Type-Options": "nosniff"
-    });
+    };
+    if (extension === ".mp4") {
+      headers["Accept-Ranges"] = "bytes";
+      const range = request.method === "GET" && /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? "");
+      if (range && (range[1] || range[2])) {
+        const start = range[1] ? Number(range[1]) : Math.max(0, content.length - Number(range[2]));
+        const end = range[1] && range[2] ? Math.min(Number(range[2]), content.length - 1) : content.length - 1;
+        if (start > end) {
+          response.writeHead(416, { "Accept-Ranges": "bytes", "Content-Range": `bytes */${content.length}` });
+          return response.end();
+        }
+        response.writeHead(206, {
+          ...headers,
+          "Content-Range": `bytes ${start}-${end}/${content.length}`,
+          "Content-Length": end - start + 1
+        });
+        return response.end(content.subarray(start, end + 1));
+      }
+    }
+    response.writeHead(200, headers);
     response.end(request.method === "HEAD" ? undefined : content);
   } catch {
     response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
