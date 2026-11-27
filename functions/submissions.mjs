@@ -1,6 +1,9 @@
 import { readCurrentUser } from "./auth.mjs";
 import { verifyRecaptcha } from "./recaptcha.mjs";
+<<<<<<< HEAD
 import { resolveJourneyEnquiry, validateJourneyEnquiry } from "./journey-enquiry.mjs";
+=======
+>>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
 
 export const ADMIN_EMAIL = "sayanmandal72011902@gmail.com";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -58,7 +61,11 @@ async function currentAdmin(request, env) {
   return { user };
 }
 
+<<<<<<< HEAD
 async function submitInquiry(request, env, type, isJourneyEnquiry = false) {
+=======
+async function submitInquiry(request, env, type) {
+>>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
   if (request.method !== "POST") return json({ error: "Use POST to submit this form." }, 405);
   if (!sameOrigin(request)) return json({ error: "This request could not be verified." }, 403);
   let body;
@@ -67,7 +74,11 @@ async function submitInquiry(request, env, type, isJourneyEnquiry = false) {
   if (!captcha.ok) return json({ error: captcha.error }, 400);
   const user = type === "booking" ? await readCurrentUser(request, env) : null;
   if (type === "booking" && !user) return json({ error: "Sign in before submitting a booking request." }, 401);
+<<<<<<< HEAD
   const name = type === "booking" ? user.name : clean(body.name, 120).trim();
+=======
+  const name = type === "booking" ? user.name : clean(body.name, 120);
+>>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
   const email = type === "booking" ? user.email : clean(body.email, 254).toLowerCase();
   if (name.length < 2 || !EMAIL_RE.test(email)) return json({ error: "Enter a valid name and email address." }, 400);
   const record = {
@@ -89,6 +100,7 @@ async function submitInquiry(request, env, type, isJourneyEnquiry = false) {
     interest: "",
     createdAt: new Date().toISOString()
   };
+<<<<<<< HEAD
   if (isJourneyEnquiry) {
     const enquiry = validateJourneyEnquiry(body);
     if (enquiry.error) return json({ error: enquiry.error }, 400);
@@ -98,6 +110,9 @@ async function submitInquiry(request, env, type, isJourneyEnquiry = false) {
     if (!target) return json({ error: "That journey or destination is no longer available." }, 400);
     Object.assign(record, enquiry.fields, target);
   } else if (type === "booking") {
+=======
+  if (type === "booking") {
+>>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
     record.trip = clean(body.trip, 160);
     record.tripName = Object.hasOwn(tripNames, record.trip) ? tripNames[record.trip] : "";
     record.date = clean(body.date, 40);
@@ -374,9 +389,15 @@ export async function handleSubmissionRequest(request, env) {
     if (!booking) return json({ error: "Booking request not found." }, 404);
     return json({ reference: booking.reference, status: booking.status, paymentStatus: booking.payment_status || "unpaid", trip: booking.trip_name || booking.trip });
   }
+<<<<<<< HEAD
   if (["/api/bookings", "/api/inquiries/planner", "/api/inquiries/contact", "/api/inquiries/journey"].includes(pathname)) {
     const type = pathname === "/api/bookings" ? "booking" : pathname.endsWith("planner") ? "planner" : "contact";
     try { return await submitInquiry(request, env, type, pathname === "/api/inquiries/journey"); }
+=======
+  if (["/api/bookings", "/api/inquiries/planner", "/api/inquiries/contact"].includes(pathname)) {
+    const type = pathname === "/api/bookings" ? "booking" : pathname.endsWith("planner") ? "planner" : "contact";
+    try { return await submitInquiry(request, env, type); }
+>>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
     catch (error) {
       console.error("D1 form submission failed", error);
       return json({ error: "We couldn’t save your request. Please try again." }, 500);

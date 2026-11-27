@@ -8,7 +8,10 @@ import { applicationDefault, cert, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { handleDestinationWeather } from "./functions/destination-weather.mjs";
 import { formatSiteSearchContext, siteSearchInstruction } from "./functions/site-search-context.mjs";
+<<<<<<< HEAD
 import { resolveJourneyEnquiry, validateJourneyEnquiry } from "./functions/journey-enquiry.mjs";
+=======
+>>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
 
 const moduleUrl = typeof import.meta.url === "string" ? import.meta.url : "";
 const root = moduleUrl ? path.dirname(fileURLToPath(moduleUrl)) : process.cwd();
@@ -532,7 +535,11 @@ async function handleSiteContent(request, response) {
   }
 }
 
+<<<<<<< HEAD
 async function handleInquiry(request, response, type, isJourneyEnquiry = false) {
+=======
+async function handleInquiry(request, response, type) {
+>>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
   if (request.method !== "POST") return sendJson(response, 405, { error: "Use POST to submit this form." });
   if (!sameOrigin(request)) return sendJson(response, 403, { error: "This request could not be verified." });
   if (!allowRequest(request)) return sendJson(response, 429, { error: "Please wait a moment before submitting again." });
@@ -540,8 +547,12 @@ async function handleInquiry(request, response, type, isJourneyEnquiry = false) 
   if (type === "booking" && !user) return sendJson(response, 401, { error: "Sign in before submitting a booking request." });
   let body;
   try { body = await readJson(request); } catch { return sendJson(response, 400, { error: "The form could not be read." }); }
+<<<<<<< HEAD
   if (!body || typeof body !== "object" || Array.isArray(body)) return sendJson(response, 400, { error: "The form could not be read." });
   const name = type === "booking" ? cleanText(user.name, 120) : cleanText(body.name, 120).trim();
+=======
+  const name = type === "booking" ? cleanText(user.name, 120) : cleanText(body.name, 120);
+>>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
   const email = type === "booking" ? cleanText(user.email, 254).toLowerCase() : cleanText(body.email, 254).toLowerCase();
   if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return sendJson(response, 400, { error: "Enter a valid name and email address." });
@@ -554,6 +565,7 @@ async function handleInquiry(request, response, type, isJourneyEnquiry = false) 
     phone: cleanText(body.phone, 40),
     message: cleanText(body.message, 2_000)
   };
+<<<<<<< HEAD
   if (isJourneyEnquiry) {
     const enquiry = validateJourneyEnquiry(body);
     if (enquiry.error) return sendJson(response, 400, { error: enquiry.error });
@@ -562,6 +574,9 @@ async function handleInquiry(request, response, type, isJourneyEnquiry = false) 
     if (!target) return sendJson(response, 400, { error: "That journey or destination is no longer available." });
     Object.assign(payload, enquiry.fields, target);
   } else if (type === "booking") {
+=======
+  if (type === "booking") {
+>>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
     payload.userId = user.id;
     payload.trip = cleanText(body.trip, 160);
     payload.tripName = Object.hasOwn(tripCatalog, payload.trip) ? tripCatalog[payload.trip] : "";
@@ -976,7 +991,10 @@ async function handleRequest(request, response) {
   if (url.pathname === "/api/bookings") return handleInquiry(request, response, "booking");
   if (url.pathname === "/api/inquiries/planner") return handleInquiry(request, response, "planner");
   if (url.pathname === "/api/inquiries/contact") return handleInquiry(request, response, "contact");
+<<<<<<< HEAD
   if (url.pathname === "/api/inquiries/journey") return handleInquiry(request, response, "contact", true);
+=======
+>>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
   if (url.pathname === "/api/newsletter") return handleNewsletterSignup(request, response);
   if (url.pathname === "/api/admin/inquiries") return handleAdminInquiries(request, response);
   if (url.pathname.startsWith("/api/admin/inquiries/")) {
