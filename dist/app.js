@@ -346,6 +346,8 @@ if (headerAuthActions && !headerAuthActions.querySelector("[data-open-auth]")) {
   authButton.type = "button";
   authButton.dataset.openAuth = "";
   authButton.setAttribute("aria-label", "Sign in or create an account");
+  authButton.setAttribute("aria-haspopup", "dialog");
+  authButton.setAttribute("aria-controls", "authPopup");
   authButton.title = "Sign in or create an account";
   authButton.innerHTML = `<i class="bi bi-person-circle" data-auth-guest-icon aria-hidden="true"></i><img class="auth-profile-image" data-auth-avatar alt="" hidden><span class="auth-header-label">Sign in</span>`;
   const menuButton = headerAuthActions.querySelector(".navbar-toggler");
@@ -696,7 +698,80 @@ function setupCookieConsent() {
   return { openSettings, close };
 }
 function authPopupTemplate() {
-  return `<div class="auth-popup" id="authPopup" hidden aria-hidden="true"><section class="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="authPopupTitle" tabindex="-1"><button class="auth-close" type="button" data-auth-close aria-label="Continue browsing"><i class="bi bi-x-lg" aria-hidden="true"></i></button><span class="eyebrow">A place for your plans</span><h2 id="authPopupTitle">Sign in or create an account</h2><p class="auth-intro">Save the journeys you’re considering and keep your trip enquiries together.</p><div class="auth-personal-greeting" hidden><p class="auth-welcome"></p><p class="auth-trek-quote"></p></div><div class="auth-tabs" role="tablist" aria-label="Account access"><button class="auth-tab active" id="authLoginTab" type="button" role="tab" aria-selected="true" aria-controls="authLoginPanel" data-auth-mode="login">Sign in</button><button class="auth-tab" id="authSignupTab" type="button" role="tab" aria-selected="false" aria-controls="authSignupPanel" data-auth-mode="signup">Create account</button></div><div class="auth-social-buttons"><button class="auth-social-button" type="button" data-auth-provider="Google"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.7c3.9-3.6 6-8.8 6-15Z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.7-5.1c-1.8 1.2-4 2-6.8 2-5.2 0-9.7-3.5-11.3-8.2H5.8v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.7 27.9a12 12 0 0 1 0-7.8v-5.3H5.8a20 20 0 0 0 0 18.4l6.9-5.3Z"/><path fill="#EA4335" d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6.1 29.5 4 24 4A20 20 0 0 0 5.8 14.8l6.9 5.3c1.6-4.7 6.1-8 11.3-8Z"/></svg><span>Continue with Google</span></button><button class="auth-social-button" type="button" data-auth-provider="Apple"><i class="bi bi-apple" aria-hidden="true"></i><span>Continue with Apple</span></button></div><div class="auth-divider"><span>or continue with email</span></div><p class="auth-service-note"><i class="bi bi-info-circle" aria-hidden="true"></i> Email accounts are ready. Google and Apple sign-in become available when their OAuth credentials are configured on the server.</p><form id="authLoginPanel" data-auth-panel="login" role="tabpanel" aria-labelledby="authLoginTab"><label class="form-label" for="authLoginEmail">Email address</label><input class="form-control" id="authLoginEmail" type="email" autocomplete="email" required><label class="form-label mt-3" for="authLoginPassword">Password</label><input class="form-control" id="authLoginPassword" type="password" autocomplete="current-password" required minlength="12"><button class="btn btn-primary-navy w-100 mt-4" type="submit">Sign in</button></form><form id="authSignupPanel" data-auth-panel="signup" role="tabpanel" aria-labelledby="authSignupTab" hidden><label class="form-label" for="authSignupName">Your name</label><input class="form-control" id="authSignupName" autocomplete="name" required><label class="form-label mt-3" for="authSignupEmail">Email address</label><input class="form-control" id="authSignupEmail" type="email" autocomplete="email" required><label class="form-label mt-3" for="authSignupPassword">Create a password</label><input class="form-control" id="authSignupPassword" type="password" autocomplete="new-password" required minlength="12" aria-describedby="authPasswordHelp"><small class="form-text" id="authPasswordHelp">Use at least 12 characters.</small><label class="form-label mt-3" for="authSignupConfirm">Confirm password</label><input class="form-control" id="authSignupConfirm" type="password" autocomplete="new-password" required minlength="12"><button class="btn btn-primary-navy w-100 mt-4" type="submit">Create account</button></form><p class="auth-form-status" id="authFormStatus" role="status" aria-live="polite"></p><button class="auth-guest-link" type="button" data-auth-close>Continue browsing as a guest</button></section></div>`;
+  return `<div class="auth-popup" id="authPopup" hidden aria-hidden="true">
+    <section class="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="authPopupTitle" tabindex="-1">
+      <header class="auth-panel-header">
+        <img class="auth-panel-logo" src="/images/logo.svg" alt="TREKKING" width="108" height="29">
+        <button class="auth-close" type="button" data-auth-close aria-label="Close account panel"><span aria-hidden="true">×</span></button>
+        <h2 id="authPopupTitle">Sign in</h2>
+      </header>
+      <div class="auth-panel-body">
+        <div class="auth-guest-view">
+          <div class="auth-social-buttons">
+            <button class="auth-social-button" type="button" data-auth-provider="Google"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.7c3.9-3.6 6-8.8 6-15Z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.7-5.1c-1.8 1.2-4 2-6.8 2-5.2 0-9.7-3.5-11.3-8.2H5.8v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.7 27.9a12 12 0 0 1 0-7.8v-5.3H5.8a20 20 0 0 0 0 18.4l6.9-5.3Z"/><path fill="#EA4335" d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6.1 29.5 4 24 4A20 20 0 0 0 5.8 14.8l6.9 5.3c1.6-4.7 6.1-8 11.3-8Z"/></svg><span>Continue with Google</span></button>
+            <button class="auth-social-button" type="button" data-auth-provider="Apple"><i class="bi bi-apple" aria-hidden="true"></i><span>Continue with Apple</span></button>
+          </div>
+          <div class="auth-divider"><span>or use email</span></div>
+          <div class="auth-tabs" role="tablist" aria-label="Email account access">
+            <button class="auth-tab active" id="authLoginTab" type="button" role="tab" aria-selected="true" aria-controls="authLoginPanel" data-auth-mode="login">Sign in</button>
+            <button class="auth-tab" id="authSignupTab" type="button" role="tab" aria-selected="false" aria-controls="authSignupPanel" data-auth-mode="signup" tabindex="-1">Create account</button>
+          </div>
+          <form id="authLoginPanel" data-auth-panel="login" role="tabpanel" aria-labelledby="authLoginTab">
+            <label class="form-label" for="authLoginEmail">Email address</label>
+            <input class="form-control" id="authLoginEmail" type="email" autocomplete="email" required>
+            <label class="form-label mt-3" for="authLoginPassword">Password</label>
+            <input class="form-control" id="authLoginPassword" type="password" autocomplete="current-password" required minlength="12">
+            <button class="auth-forgot-link" type="button" data-auth-forgot>Forgot password?</button>
+            <button class="btn btn-primary-navy w-100 mt-3" type="submit">Sign in</button>
+          </form>
+          <form id="authSignupPanel" data-auth-panel="signup" role="tabpanel" aria-labelledby="authSignupTab" hidden>
+            <label class="form-label" for="authSignupName">Your name</label>
+            <input class="form-control" id="authSignupName" autocomplete="name" required>
+            <label class="form-label mt-3" for="authSignupEmail">Email address</label>
+            <input class="form-control" id="authSignupEmail" type="email" autocomplete="email" required>
+            <label class="form-label mt-3" for="authSignupPassword">Create a password</label>
+            <input class="form-control" id="authSignupPassword" type="password" autocomplete="new-password" required minlength="12" aria-describedby="authPasswordHelp">
+            <small class="form-text" id="authPasswordHelp">Use at least 12 characters.</small>
+            <label class="form-label mt-3" for="authSignupConfirm">Confirm password</label>
+            <input class="form-control" id="authSignupConfirm" type="password" autocomplete="new-password" required minlength="12">
+            <button class="btn btn-primary-navy w-100 mt-3" type="submit">Create account</button>
+          </form>
+          <form id="authForgotPanel" data-auth-panel="forgot" aria-label="Request a password reset" hidden>
+            <label class="form-label" for="authForgotEmail">Email address</label>
+            <input class="form-control" id="authForgotEmail" type="email" autocomplete="email" required>
+            <button class="btn btn-primary-navy w-100 mt-3" type="submit">Send reset link</button>
+            <button class="auth-guest-link" type="button" data-auth-back-login>Back to sign in</button>
+          </form>
+          <button class="auth-guest-link" type="button" data-auth-close>Continue browsing as a guest</button>
+        </div>
+        <div class="auth-member-view" hidden>
+          <section class="auth-profile-photo" aria-label="Profile">
+            <div class="auth-profile-avatar">
+              <img class="auth-profile-photo-preview" data-profile-photo-preview alt="">
+              <button class="auth-profile-photo-edit" type="button" data-edit-profile-photo aria-label="Change profile photo"><span aria-hidden="true">✎</span></button>
+              <input id="authProfilePhotoFile" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+            </div>
+            <div class="auth-profile-identity">
+              <p class="auth-profile-name" data-auth-name></p>
+              <p class="auth-profile-email" data-auth-email></p>
+              <button class="auth-profile-photo-remove" type="button" data-remove-profile-photo hidden>Remove photo</button>
+              <p class="auth-profile-photo-status" data-profile-photo-status role="status"></p>
+            </div>
+          </section>
+          <section class="auth-account-requests" aria-labelledby="authRequestsTitle">
+            <div class="auth-account-requests-heading">
+              <h3 id="authRequestsTitle"><i class="bi bi-compass" aria-hidden="true"></i> Trip requests</h3>
+              <button class="auth-account-refresh" type="button" aria-label="Refresh notifications and trip requests">Refresh</button>
+            </div>
+            <p class="auth-account-loading" role="status">Loading your requests?</p>
+            <ul></ul>
+          </section>
+          <button class="auth-account-signout" type="button" data-auth-logout><i class="bi bi-box-arrow-right" aria-hidden="true"></i> Sign out</button>
+        </div>
+        <p class="auth-form-status" id="authFormStatus" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+  </div>`;
 }
 function enhancePasswordFields(root = document) {
   root.querySelectorAll('input[type="password"]').forEach(input => {
@@ -728,75 +803,33 @@ function setupAuthPopup() {
   const overlay = document.querySelector("#authPopup");
   enhancePasswordFields(overlay);
   const dialog = overlay.querySelector(".auth-dialog");
+  const panelBody = overlay.querySelector(".auth-panel-body");
+  const title = overlay.querySelector("#authPopupTitle");
+  const guestView = overlay.querySelector(".auth-guest-view");
+  const memberView = overlay.querySelector(".auth-member-view");
+  const tabs = [...overlay.querySelectorAll("[data-auth-mode]")];
+  const tabList = overlay.querySelector(".auth-tabs");
+  const providers = overlay.querySelector(".auth-social-buttons");
+  const divider = overlay.querySelector(".auth-divider");
   const status = overlay.querySelector("#authFormStatus");
-  const authServiceNote = overlay.querySelector(".auth-service-note");
-  if (authServiceNote) authServiceNote.textContent = "Email and password accounts are stored in Cloudflare D1. Google and Apple sign-in need their OAuth credentials configured in Cloudflare.";
   const sessionKey = "trekking-auth-prompt-seen";
   let returnFocus = null;
+  let closeTimer;
   let signedInUser = null;
   let authPopupOpenedAutomatically = false;
-  const trekkingQuotes = [
-    "{name}, let the next trail remind you how far curiosity can take you.",
-    "{name}, the best views often arrive one patient step at a time.",
-    "{name}, follow the path that gives you room to breathe.",
-    "{name}, every mountain morning is a fresh beginning.",
-    "{name}, take the long way when it leads you closer to wonder.",
-    "{name}, walk gently and let the landscape set the pace.",
-    "{name}, a quiet trail can make the world feel wide again.",
-    "{name}, keep your plans light and your sense of wonder close.",
-    "{name}, each bend in the trail holds a view you haven’t met yet.",
-    "{name}, the journey grows richer when you notice the small things.",
-    "{name}, step beyond the familiar and let the hills surprise you.",
-    "{name}, let the horizon be a reminder to keep exploring."
-  ];
-  function quoteForUser(user) {
-    const identity = String(user.id || user.email || user.name || "traveller").toLowerCase();
-    let hash = 2166136261;
-    for (const character of identity) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619) >>> 0;
-    const firstName = user.name?.trim().split(/\s+/)[0] || "traveller";
-    return trekkingQuotes[hash % trekkingQuotes.length].replace("{name}", firstName);
-  }
   function initialsAvatar(user) {
-    const initials = user.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "T";
+    const initials = (user.name || "").trim().split(/\s+/).slice(0, 2)
+      .map(part => part.match(/[\p{L}\p{N}]/u)?.[0] || "").join("").toUpperCase() || "T";
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" rx="40" fill="#022468"/><text x="40" y="42" text-anchor="middle" dominant-baseline="middle" fill="#fff" font-family="Arial,sans-serif" font-size="30" font-weight="700">${initials}</text></svg>`;
     return `data:image/svg+xml,${encodeURIComponent(svg)}`;
   }
-  const logoutButton = document.createElement("button");
-  logoutButton.className = "auth-guest-link";
-  logoutButton.type = "button";
-  logoutButton.dataset.authLogout = "";
-  logoutButton.textContent = "Sign out";
-  logoutButton.hidden = true;
-  status.insertAdjacentElement("afterend", logoutButton);
-  const loginPanel = overlay.querySelector('[data-auth-panel="login"]');
-  const forgotButton = document.createElement("button");
-  forgotButton.className = "auth-forgot-link";
-  forgotButton.type = "button";
-  forgotButton.dataset.authForgot = "";
-  forgotButton.textContent = "Forgot password?";
-  loginPanel.append(forgotButton);
-  const forgotPanel = document.createElement("form");
-  forgotPanel.id = "authForgotPanel";
-  forgotPanel.dataset.authPanel = "forgot";
-  forgotPanel.setAttribute("aria-label", "Request a password reset");
-  forgotPanel.hidden = true;
-  forgotPanel.innerHTML = `<label class="form-label" for="authForgotEmail">Email address</label><input class="form-control" id="authForgotEmail" type="email" autocomplete="email" required><button class="btn btn-primary-navy w-100 mt-4" type="submit">Send reset link</button><button class="auth-guest-link" type="button" data-auth-back-login>Back to sign in</button>`;
-  status.before(forgotPanel);
-  const accountRequests = document.createElement("section");
-  accountRequests.className = "auth-account-requests";
-  accountRequests.hidden = true;
-  accountRequests.setAttribute("aria-live", "polite");
-  accountRequests.innerHTML = `<div class="auth-account-requests-heading"><h3>Notifications and trip requests</h3><button class="auth-account-refresh" type="button" aria-label="Refresh notifications and trip requests">Refresh</button></div><p class="auth-account-loading" role="status">Loading your requests…</p><ul></ul>`;
-  status.insertAdjacentElement("afterend", accountRequests);
-
-  const profilePhoto = document.createElement("section");
-  profilePhoto.className = "auth-profile-photo";
-  profilePhoto.hidden = true;
-  profilePhoto.innerHTML = `<img class="auth-profile-photo-preview" data-profile-photo-preview alt="Your profile photo"><div class="auth-profile-photo-controls"><strong>Profile photo</strong><small>JPG, PNG, or WebP · up to 1 MB</small><div><label class="btn btn-outline-navy btn-sm" for="authProfilePhotoFile">Choose photo</label><button class="auth-profile-photo-remove" type="button" data-remove-profile-photo hidden>Remove</button></div><input class="visually-hidden" id="authProfilePhotoFile" type="file" accept="image/jpeg,image/png,image/webp"><span class="auth-profile-photo-status" data-profile-photo-status role="status" aria-live="polite"></span></div>`;
-  overlay.querySelector(".auth-personal-greeting").insertAdjacentElement("afterend", profilePhoto);
+  const accountRequests = memberView.querySelector(".auth-account-requests");
+  const profilePhoto = memberView.querySelector(".auth-profile-photo");
+  const profilePhotoEdit = profilePhoto.querySelector("[data-edit-profile-photo]");
   const profilePhotoInput = profilePhoto.querySelector("#authProfilePhotoFile");
   const profilePhotoStatus = profilePhoto.querySelector("[data-profile-photo-status]");
   const profilePhotoRemove = profilePhoto.querySelector("[data-remove-profile-photo]");
+  profilePhotoEdit.addEventListener("click", () => profilePhotoInput.click());
 
   async function removeProfilePhoto() {
     profilePhotoRemove.disabled = true;
@@ -826,6 +859,7 @@ function setupAuthPopup() {
     const upload = new FormData();
     upload.append("file", file);
     profilePhotoInput.disabled = true;
+    profilePhotoEdit.disabled = true;
     profilePhotoStatus.textContent = "Uploading photo…";
     try {
       const response = await fetch("/api/auth/profile-image", { method: "POST", body: upload });
@@ -838,6 +872,7 @@ function setupAuthPopup() {
       profilePhotoStatus.textContent = error.message || "The photo could not be uploaded.";
     } finally {
       profilePhotoInput.disabled = false;
+      profilePhotoEdit.disabled = false;
       profilePhotoInput.value = "";
     }
   });
@@ -857,7 +892,6 @@ function setupAuthPopup() {
     document.querySelector("#siteDecisionNotification")?.remove();
   }
   async function loadAccountRequests() {
-    accountRequests.hidden = !signedInUser;
     if (!signedInUser || accountRequestsLoading) return;
     accountRequestsLoading = true;
     const requestedEmail = signedInUser.email;
@@ -924,27 +958,25 @@ function setupAuthPopup() {
   accountRequests.querySelector(".auth-account-refresh").addEventListener("click", () => loadAccountRequests());
 
   function renderAccountState() {
+    const focusWasInGuestView = guestView.contains(document.activeElement);
+    guestView.hidden = Boolean(signedInUser);
+    memberView.hidden = !signedInUser;
     if (!signedInUser) {
       pendingDecisionStatuses.clear();
       document.querySelector("#siteDecisionNotification")?.remove();
-    }
-    overlay.querySelector("#authPopupTitle").textContent = signedInUser ? "Your account" : "Sign in or create an account";
-    overlay.querySelector(".auth-intro").textContent = signedInUser
-      ? "View your trip requests and manage your account."
-      : "Save the journeys you’re considering and keep your trip enquiries together.";
-    const personalGreeting = overlay.querySelector(".auth-personal-greeting");
-    personalGreeting.hidden = !signedInUser;
-    profilePhoto.hidden = !signedInUser;
-    if (signedInUser) {
+      accountRequests.querySelector("ul").replaceChildren();
+      accountRequests.querySelector(".auth-account-loading").textContent = "Loading your requests…";
+    } else {
+      title.textContent = "Your account";
+      status.textContent = "";
       const preview = profilePhoto.querySelector("[data-profile-photo-preview]");
-      preview.src = signedInUser.avatarUrl || initialsAvatar(signedInUser);
+      const fallbackAvatar = initialsAvatar(signedInUser);
+      preview.onerror = signedInUser.avatarUrl ? () => { preview.onerror = null; preview.src = fallbackAvatar; } : null;
+      preview.src = signedInUser.avatarUrl || fallbackAvatar;
+      profilePhoto.querySelector("[data-auth-name]").textContent = signedInUser.name || "Your profile";
+      profilePhoto.querySelector("[data-auth-email]").textContent = signedInUser.email || "";
       profilePhotoRemove.hidden = !signedInUser.avatarUrl?.startsWith("/api/auth/profile-image");
-    }
-    overlay.querySelector(".auth-tabs").hidden = Boolean(signedInUser);
-    if (signedInUser) {
-      const firstName = signedInUser.name?.trim().split(/\s+/)[0] || "traveller";
-      personalGreeting.querySelector(".auth-welcome").textContent = `Hi, ${firstName}!`;
-      personalGreeting.querySelector(".auth-trek-quote").textContent = `“${quoteForUser(signedInUser)}”`;
+      if (focusWasInGuestView && !overlay.hidden) dialog.focus({ preventScroll: true });
     }
     document.querySelectorAll("[data-open-auth]").forEach(button => {
       const label = signedInUser ? "" : "Sign in";
@@ -969,90 +1001,96 @@ function setupAuthPopup() {
       button.setAttribute("aria-label", signedInUser ? "Account profile" : "Sign in or create an account");
       button.title = signedInUser ? "Account profile" : "Sign in or create an account";
     });
-    overlay.querySelectorAll("[data-auth-panel]").forEach(panel => { panel.hidden = Boolean(signedInUser) || panel.dataset.authPanel !== "login"; });
-    overlay.querySelector(".auth-social-buttons").hidden = Boolean(signedInUser);
-    overlay.querySelector(".auth-divider").hidden = Boolean(signedInUser);
-    overlay.querySelector(".auth-service-note").hidden = Boolean(signedInUser);
-    overlay.querySelector("[data-auth-logout]").hidden = !signedInUser;
-    if (signedInUser) status.textContent = `Signed in as ${signedInUser.email}.`;
     loadAccountRequests();
     window.dispatchEvent(new CustomEvent("trekking-auth-state", { detail: { user: signedInUser } }));
     if (signedInUser && authPopupOpenedAutomatically) close();
   }
 
   function setMode(mode) {
-    overlay.querySelector(".auth-tabs").hidden = Boolean(signedInUser);
-    overlay.querySelector(".auth-social-buttons").hidden = Boolean(signedInUser);
-    overlay.querySelector(".auth-divider").hidden = Boolean(signedInUser);
-    overlay.querySelector(".auth-service-note").hidden = Boolean(signedInUser);
-    overlay.querySelectorAll("[data-auth-mode]").forEach(tab => {
+    const forgotPassword = mode === "forgot";
+    title.textContent = { login: "Sign in", signup: "Create account", forgot: "Reset password" }[mode];
+    tabList.hidden = forgotPassword;
+    providers.hidden = forgotPassword;
+    divider.hidden = forgotPassword;
+    tabs.forEach(tab => {
       const active = tab.dataset.authMode === mode;
       tab.classList.toggle("active", active);
       tab.setAttribute("aria-selected", String(active));
       tab.tabIndex = active ? 0 : -1;
     });
-    overlay.querySelectorAll("[data-auth-panel]").forEach(panel => {
-      panel.hidden = Boolean(signedInUser) || panel.dataset.authPanel !== mode;
+    guestView.querySelectorAll("[data-auth-panel]").forEach(panel => {
+      panel.hidden = panel.dataset.authPanel !== mode;
     });
-    status.textContent = signedInUser ? `Signed in as ${signedInUser.email}.` : "";
-    overlay.querySelector("[data-auth-logout]").hidden = !signedInUser;
-    if (signedInUser) return;
-    overlay.querySelector(mode === "login" ? "#authLoginEmail" : "#authSignupName").focus();
+    status.textContent = forgotPassword ? "Enter your account email and we’ll send a reset link if an account exists." : "";
+    panelBody.scrollTop = 0;
   }
-  function showForgotPassword() {
-    overlay.querySelector(".auth-tabs").hidden = true;
-    overlay.querySelector(".auth-social-buttons").hidden = true;
-    overlay.querySelector(".auth-divider").hidden = true;
-    overlay.querySelector(".auth-service-note").hidden = true;
-    overlay.querySelectorAll("[data-auth-panel]").forEach(panel => { panel.hidden = panel.dataset.authPanel !== "forgot"; });
-    status.textContent = "Enter your account email and we’ll send a reset link if an account exists.";
-    overlay.querySelector("#authForgotEmail").focus();
+  function positionPanel() {
+    const headerBottom = document.querySelector(".site-header")?.getBoundingClientRect().bottom || 0;
+    overlay.style.setProperty("--auth-header-bottom", `${Math.max(0, Math.ceil(headerBottom))}px`);
   }
+  window.addEventListener("resize", () => { if (!overlay.hidden) positionPanel(); });
+
   function close() {
+    if (!overlay.classList.contains("is-open")) return;
     overlay.classList.remove("is-open");
+    returnFocus?.focus({ preventScroll: true });
     overlay.setAttribute("aria-hidden", "true");
-    document.body.classList.remove("auth-popup-open");
     sessionStorage.setItem(sessionKey, "true");
     authPopupOpenedAutomatically = false;
-    window.setTimeout(() => { overlay.hidden = true; }, 220);
-    returnFocus?.focus();
+    closeTimer = window.setTimeout(() => {
+      overlay.hidden = true;
+      document.documentElement.classList.remove("auth-popup-open");
+    }, 220);
   }
-  function open(force = false) {
+  function open(force = false, trigger = document.activeElement) {
     if (!force && (signedInUser || sessionStorage.getItem(sessionKey) === "true")) return;
     const cookieDialog = document.querySelector("#cookieConsent");
-    if (cookieDialog && !cookieDialog.hidden) return;
-    returnFocus = document.activeElement;
+    if ((cookieDialog && !cookieDialog.hidden) || overlay.classList.contains("is-open")) return;
+    window.clearTimeout(closeTimer);
+    returnFocus = trigger;
+    document.documentElement.classList.add("auth-popup-open");
+    positionPanel();
     overlay.hidden = false;
     overlay.setAttribute("aria-hidden", "false");
-    document.body.classList.add("auth-popup-open");
     overlay.classList.add("is-open");
     authPopupOpenedAutomatically = !force;
-    setMode("login");
+    if (!signedInUser) setMode("login");
+    panelBody.scrollTop = 0;
+    dialog.focus({ preventScroll: true });
     if (signedInUser) loadAccountRequests();
   }
 
   overlay.addEventListener("click", async event => {
     const modeTab = event.target.closest("[data-auth-mode]");
     if (modeTab) setMode(modeTab.dataset.authMode);
-    else if (event.target.closest("[data-auth-forgot]")) showForgotPassword();
-    else if (event.target.closest("[data-auth-back-login]")) setMode("login");
+    else if (event.target.closest("[data-auth-forgot]")) {
+      setMode("forgot");
+      overlay.querySelector("#authForgotEmail").focus();
+    }
+    else if (event.target.closest("[data-auth-back-login]")) {
+      setMode("login");
+      overlay.querySelector("#authLoginEmail").focus();
+    }
     else if (event.target.closest("[data-auth-provider]")) {
       const provider = event.target.closest("[data-auth-provider]").dataset.authProvider.toLowerCase();
       try {
         const response = await fetch("/api/auth/providers");
         const result = await response.json();
         if (result.providers?.[provider]) location.assign(`/auth/${provider}`);
-        else status.textContent = `${provider === "google" ? "Google" : "Apple"} sign-in needs its OAuth credentials configured in Cloudflare.`;
+        else status.textContent = `${provider === "google" ? "Google" : "Apple"} sign-in is unavailable. Please use email and password.`;
       } catch {
         status.textContent = "Social sign-in is unavailable right now. Please try email and password.";
       }
     }
     else if (event.target.closest("[data-auth-logout]")) {
       try {
-        await fetch("/api/auth/logout", { method: "POST" });
+        const response = await fetch("/api/auth/logout", { method: "POST" });
+        if (!response.ok) throw new Error("Sign-out failed");
         signedInUser = null;
+        profilePhotoStatus.textContent = "";
         renderAccountState();
         setMode("login");
+        dialog.focus({ preventScroll: true });
       } catch {
         status.textContent = "Sign-out could not be completed. Please try again.";
       }
@@ -1107,7 +1145,6 @@ function setupAuthPopup() {
       if (!response.ok) throw new Error(result.error || "Account access failed.");
       signedInUser = result.user;
       renderAccountState();
-      setMode("login");
     } catch (error) {
       status.textContent = error.message || "Account access is temporarily unavailable.";
     } finally {
@@ -1115,12 +1152,13 @@ function setupAuthPopup() {
     }
   });
   overlay.addEventListener("keydown", event => {
-    if (overlay.hidden) return;
+    if (!overlay.classList.contains("is-open")) return;
     if (event.key === "Escape") {
       event.preventDefault();
       close();
     } else if (event.key === "Tab") {
-      const focusable = [...dialog.querySelectorAll("button:not([disabled]), input:not([disabled]), a[href]")].filter(element => !element.closest("[hidden]"));
+      const focusable = [...dialog.querySelectorAll("button:not([disabled]), input:not([disabled]), a[href]")]
+        .filter(element => element.tabIndex >= 0 && !element.closest("[hidden]"));
       if (event.shiftKey && (document.activeElement === dialog || document.activeElement === focusable[0])) {
         event.preventDefault();
         focusable.at(-1)?.focus();
@@ -1128,6 +1166,11 @@ function setupAuthPopup() {
         event.preventDefault();
         focusable[0]?.focus();
       }
+    } else if (tabs.includes(event.target) && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+      event.preventDefault();
+      const nextTab = event.key === "Home" ? tabs[0] : event.key === "End" ? tabs.at(-1) : tabs.find(tab => tab !== event.target);
+      setMode(nextTab.dataset.authMode);
+      nextTab.focus();
     }
   });
 
@@ -1139,9 +1182,10 @@ function setupAuthPopup() {
     if (signedInUser && !document.hidden) loadAccountRequests();
   }, 5_000);
   document.addEventListener("click", event => {
-    if (!event.target.closest("[data-open-auth]")) return;
+    const trigger = event.target.closest("[data-open-auth]");
+    if (!trigger) return;
     event.preventDefault();
-    open(true);
+    open(true, trigger);
   });
 
   if (localStorage.getItem("trekking-cookie-consent") === "saved") window.setTimeout(open, 300);
