@@ -815,7 +815,7 @@ function setupAuthPopup() {
   const sessionKey = "trekking-auth-prompt-seen";
   let returnFocus = null;
   let closeTimer;
-  let signedInUser = null;
+  let signedInUser;
   let authPopupOpenedAutomatically = false;
   function initialsAvatar(user) {
     const initials = (user.name || "").trim().split(/\s+/).slice(0, 2)
@@ -1177,7 +1177,8 @@ function setupAuthPopup() {
   });
 
   fetch("/api/auth/me").then(response => response.json()).then(result => {
-    signedInUser = result.user;
+    if (signedInUser !== undefined) return;
+    signedInUser = result.user || null;
     renderAccountState();
   }).catch(() => {});
   window.setInterval(() => {
@@ -1782,7 +1783,45 @@ function enhanceHomeHero() {
 
 function homePage() {
   return `<section class="hero home-hero"><div class="container hero-content"><div class="home-hero-intro"><span class="eyebrow">Small-group Himalayan journeys</span><h1>The mountains<br><em>feel like home.</em></h1><p class="hero-copy">Follow high ridgelines, wander tea country, and discover the Himalayas with people who call them home.</p><div class="hero-buttons"><a class="btn btn-primary-navy" href="#/packages">Find your next journey</a><a class="btn btn-quiet" href="#/about"><i class="bi bi-play-circle me-2" aria-hidden="true"></i>Watch the film</a></div></div>${homeDestinationSlider()}</div></section>
-  <div class="container hero-search-wrap"><form class="hero-search" id="tripSearch"><div class="search-field"><i class="bi bi-compass"></i><div class="w-100"><label for="searchDestination">Where to?</label><select id="searchDestination" name="destination"><option value="">All destinations</option>${destinations.map(d => `<option value="${d.slug}">${d.title}</option>`).join("")}</select></div></div><div class="search-field"><i class="bi bi-calendar3"></i><div class="w-100"><label for="searchMonth">When?</label><select id="searchMonth" name="season"><option value="">Any time</option><option value="oct-dec">October – December</option><option value="jan-mar">January – March</option><option value="apr-jun">April – June</option></select></div></div><div class="search-field"><i class="bi bi-people"></i><div class="w-100"><label for="searchStyle">Travel style</label><select id="searchStyle" name="style"><option value="">Any style</option><option value="Trekking">Trekking</option><option value="Weekend escape">Weekend escape</option><option value="Culture &amp; nature">Culture &amp; nature</option></select></div></div><button class="btn btn-primary-navy" type="submit">Find a journey <i class="bi bi-arrow-right ms-2"></i></button></form></div>
+  <div class="container hero-search-wrap">
+    <form class="hero-search" id="tripSearch">
+      <div class="search-field search-field-destination">
+        <i class="bi bi-compass" aria-hidden="true"></i>
+        <div class="w-100">
+          <label for="searchDestination">Where to?</label>
+          <select id="searchDestination" name="destination">
+            <option value="">All destinations</option>
+            ${destinations.map(destination => `<option value="${destination.slug}">${destination.title}</option>`).join("")}
+          </select>
+        </div>
+      </div>
+      <div class="search-field">
+        <i class="bi bi-calendar3" aria-hidden="true"></i>
+        <div class="w-100">
+          <label for="searchMonth">When?</label>
+          <select id="searchMonth" name="season">
+            <option value="">Any time</option>
+            <option value="oct-dec">October &ndash; December</option>
+            <option value="jan-mar">January &ndash; March</option>
+            <option value="apr-jun">April &ndash; June</option>
+          </select>
+        </div>
+      </div>
+      <div class="search-field">
+        <i class="bi bi-people" aria-hidden="true"></i>
+        <div class="w-100">
+          <label for="searchStyle">Travel style</label>
+          <select id="searchStyle" name="style">
+            <option value="">Any style</option>
+            <option value="Trekking">Trekking</option>
+            <option value="Weekend escape">Weekend escape</option>
+            <option value="Culture &amp; nature">Culture &amp; nature</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn btn-primary-navy" type="submit">Find a journey <i class="bi bi-arrow-right ms-2" aria-hidden="true"></i></button>
+    </form>
+  </div>
   <section class="section home-destinations"><div class="container"><div class="section-heading-row">${sectionHeading("Somewhere wonderful", "Find your kind of wild", "From high Himalayan ridgelines to tea-scented hill towns, there's a place that will feel like yours.")}<a class="text-link" href="#/destinations">All destinations <i class="bi bi-arrow-right"></i></a></div><div class="home-destination-grid">${destinations.slice(0, 4).map(d => `<a class="region-card" href="#/destination/${d.slug}">${image(d.image, d.title)}<div class="region-card-content"><span class="small">${d.sub}</span><h3>${d.title}</h3></div><i class="bi bi-arrow-up-right region-card-arrow"></i></a>`).join("")}</div></div></section>
   <section class="section section-soft"><div class="container"><div class="section-heading-row">${sectionHeading("The good stuff", "Journeys worth taking", "Made with local knowledge, generous breathing room and a little room for the unexpected.")}<a class="text-link" href="#/packages">View all trips <i class="bi bi-arrow-right"></i></a></div><div class="row g-4">${trips.slice(0, 3).map(t => `<div class="col-md-6 col-lg-4">${tripCard(t)}</div>`).join("")}</div></div></section>
   <section class="section"><div class="container"><div class="feature-split"><div class="feature-image">${image(photo("photo-1500530855697-b586d89ba3ee", 1000), "A peaceful sunrise over the mountains")}${image(photo("photo-1464822759023-fed622ff2c3b", 500), "A mountain trail at sunrise", "image-inset")}<div class="experience-badge"><strong>10+</strong><span>years outside</span></div></div><div class="feature-copy"><span class="eyebrow">Travel with intention</span><h2>More than a trip.<br>A feeling you take home.</h2><p>We believe the best journeys happen when you slow down, meet the people who call a place home, and leave enough space for wonder.</p><p>Our local trip leaders know the quiet trails, the family-run kitchens and the stories behind the view. We'll take care of the details, so you can be where your feet are.</p><div class="feature-list"><div><i class="bi bi-people"></i> Small, thoughtful groups</div><div><i class="bi bi-heart"></i> Locally rooted experiences</div><div><i class="bi bi-shield-check"></i> Considered trip planning</div><div><i class="bi bi-tree"></i> A lighter footprint</div></div><a class="btn btn-primary-navy" href="#/about">A little about us <i class="bi bi-arrow-up-right ms-2"></i></a></div></div><div class="stats-strip"><div class="stat-item"><strong>2,400+</strong><span>happy trail companions</span></div><div class="stat-item"><strong>38</strong><span>carefully made journeys</span></div><div class="stat-item"><strong>12</strong><span>local communities</span></div><div class="stat-item"><strong>4.9/5</strong><span>traveller love</span></div></div></div></section>
@@ -2162,7 +2201,7 @@ function setupPlannerWizard() {
 }
 
 function plannerPage() {
-  return `${pageHero("Your trip, your way", "A good journey starts with a conversation. Tell us what matters to you and we'll help shape the right kind of escape.", photo("photo-1464822759023-fed622ff2c3b"))}<section class="page-content"><div class="container"><div class="trip-planner content-panel"><div class="step-indicator"><span class="active"></span><span></span><span></span></div><h2 class="h3">Let's start with the big picture.</h2><p class="small mb-4">No need to have it all figured out. This is just a helpful starting point.</p><form id="plannerForm"><div class="row g-3"><div class="col-md-6"><label for="plannerPlace" class="form-label">Where would you love to go?</label><select class="form-select" id="plannerPlace" required><option value="">Choose a place</option>${destinations.map(d => `<option>${d.title}</option>`).join("")}<option>Open to ideas</option></select></div><div class="col-md-6"><label for="plannerStyle" class="form-label">What feels like your kind of trip?</label><select class="form-select" id="plannerStyle" required><option value="">Choose a travel style</option><option>Trekking & walking</option><option>Culture & nature</option><option>Weekend escape</option><option>A bit of everything</option></select></div><div class="col-md-6"><label for="plannerDates" class="form-label">When are you thinking?</label><input class="form-control" id="plannerDates" placeholder="A month or rough dates"></div><div class="col-md-6"><label for="plannerPeople" class="form-label">How many people?</label><select class="form-select" id="plannerPeople"><option>Just me</option><option>2 people</option><option>3–5 people</option><option>6+ people</option></select></div><div class="col-12"><label for="plannerDream" class="form-label">Anything else we should know?</label><textarea class="form-control" id="plannerDream" rows="3" placeholder="A pace you love, a special occasion, a place you've always wanted to see..."></textarea></div><div class="col-md-6"><label for="plannerEmail" class="form-label">Your email</label><input type="email" class="form-control" id="plannerEmail" required placeholder="you@example.com"></div><div class="col-md-6"><label for="plannerName" class="form-label">Your name</label><input class="form-control" id="plannerName" required placeholder="Name"></div><div class="col-12 mt-3"><div class="alert alert-light border small mb-3" role="status">Submitting saves a trip enquiry for the TREKKING team.</div><button class="btn btn-primary-navy" type="submit">Start the conversation <i class="bi bi-arrow-right ms-2"></i></button></div></div></form></div></div></section>`;
+  return `${pageHero("Your trip, your way", "A good journey starts with a conversation. Tell us what matters to you and we'll help shape the right kind of escape.", photo("photo-1464822759023-fed622ff2c3b"))}<section class="page-content"><div class="container"><div class="trip-planner content-panel"><div class="step-indicator"><span class="active"></span><span></span><span></span></div><h2 class="h3">Let's start with the big picture.</h2><p class="small mb-4">No need to have it all figured out. This is just a helpful starting point.</p><form id="plannerForm"><div class="row g-3"><div class="col-md-6"><label for="plannerPlace" class="form-label">Where would you love to go?</label><select class="form-select" id="plannerPlace" required><option value="">Choose a place</option>${destinations.map(d => `<option>${d.title}</option>`).join("")}<option>Open to ideas</option></select></div><div class="col-md-6"><label for="plannerStyle" class="form-label">What feels like your kind of trip?</label><select class="form-select" id="plannerStyle" required><option value="">Choose a travel style</option><option>Trekking & walking</option><option>Culture & nature</option><option>Weekend escape</option><option>A bit of everything</option></select></div><div class="col-md-6"><label for="plannerDates" class="form-label">When are you thinking?</label><input class="form-control" id="plannerDates" placeholder="A month or rough dates"></div><div class="col-md-6"><label for="plannerPeople" class="form-label">How many people?</label><select class="form-select" id="plannerPeople"><option>Just me</option><option>2 people</option><option>3–5 people</option><option>6+ people</option></select></div><div class="col-12"><label for="plannerDream" class="form-label">Anything else we should know?</label><textarea class="form-control" id="plannerDream" rows="3" placeholder="A pace you love, a special occasion, a place you've always wanted to see..."></textarea></div><div class="col-md-6"><label for="plannerEmail" class="form-label">Your email</label><input type="email" class="form-control" id="plannerEmail" autocomplete="email" required placeholder="you@example.com"></div><div class="col-md-6"><label for="plannerName" class="form-label">Your name</label><input class="form-control" id="plannerName" autocomplete="name" required placeholder="Name"></div><div class="col-12 mt-3"><div class="alert alert-light border small mb-3" role="status">Submitting saves a trip enquiry for the TREKKING team.</div><button class="btn btn-primary-navy" type="submit">Start the conversation <i class="bi bi-arrow-right ms-2"></i></button></div></div></form></div></div></section>`;
 }
 function bookingPage() {
   return `${pageHero("A few details, then the daydreaming", "Send us your booking request. We'll check availability and confirm the trip details with you before anything is final.", photo("photo-1470770841072-f978cf4d019e"))}<section class="page-content"><div class="container"><div class="row g-5"><div class="col-lg-7"><form class="content-panel" id="bookingForm"><h2 class="h3 mb-4">Booking details</h2><div class="row g-3"><div class="col-12"><label class="form-label" for="bookingTrip">Choose a journey</label><select class="form-select" id="bookingTrip" required>${trips.map(t => `<option value="${t.slug}">${t.title}</option>`).join("")}</select></div><div class="col-md-6"><label class="form-label" for="bookingName">Full name</label><input class="form-control" id="bookingName" required autocomplete="name"></div><div class="col-md-6"><label class="form-label" for="bookingEmail">Email address</label><input class="form-control" id="bookingEmail" required type="email" autocomplete="email"></div><div class="col-md-6"><label class="form-label" for="bookingDate">Preferred departure</label><select class="form-select" id="bookingDate"><option>Nov 18, 2026</option><option>Dec 09, 2026</option><option>Jan 20, 2027</option><option>Flexible dates</option></select></div><div class="col-md-6"><label class="form-label" for="bookingGuests">Travellers</label><select class="form-select" id="bookingGuests"><option>1 traveller</option><option>2 travellers</option><option>3 travellers</option><option>4+ travellers</option></select></div><div class="col-12"><label class="form-label" for="bookingNotes">Anything we should know?</label><textarea class="form-control" id="bookingNotes" rows="3"></textarea></div><div class="col-12"><button class="btn btn-primary-navy" type="submit">Request to book <i class="bi bi-arrow-right ms-2"></i></button><p class="small mt-3 mb-0">Your request will be saved for the trip team. It is not confirmed until availability and payment terms are agreed.</p></div></div></form></div><aside class="col-lg-5"><div class="sidebar-card"><h3>What happens next?</h3><p>1. We check availability for your preferred departure.</p><p>2. We send confirmed trip details, inclusions and terms.</p><p>3. Your booking is final only after you confirm and complete the agreed payment.</p><a href="#/legal/cancellation">Read cancellation information <i class="bi bi-arrow-right"></i></a></div></aside></div></div></section>`;
@@ -2634,6 +2673,50 @@ function applyStoredSiteAssets(root = document) {
   });
 }
 
+const accountEmailFields = 'input[type="email"], input[name="email"], input[autocomplete~="email"]';
+const accountContactFields = `${accountEmailFields}, input[name="name"], input[autocomplete~="name"], input#plannerName`;
+const accountFieldValues = new WeakMap();
+let formAccount = null;
+
+function isAccountAutofilled(field) {
+  return accountFieldValues.get(field) === field.value;
+}
+
+function prefillAccountFields(root) {
+  for (const field of root.querySelectorAll(accountContactFields)) {
+    if (!field.form || field.form.matches("#bookingForm, [data-auth-panel]") || field.matches(":disabled, [readonly]")) continue;
+    if (field.type !== "email" && field.type !== "text") continue;
+    // A null entry records an edit, including a field the visitor intentionally cleared.
+    const previousFill = accountFieldValues.get(field);
+    if (previousFill === null || (field.value && field.value !== previousFill)) continue;
+    const key = field.matches(accountEmailFields) ? "email" : "name";
+    const value = formAccount?.[key] || "";
+    field.value = value;
+    if (value) accountFieldValues.set(field, field.value);
+    else accountFieldValues.delete(field);
+  }
+}
+
+window.addEventListener("trekking-auth-state", event => {
+  formAccount = event.detail?.user || null;
+  prefillAccountFields(main);
+  prefillAccountFields(footer);
+});
+
+document.addEventListener("input", event => {
+  const field = event.target;
+  if (field instanceof HTMLInputElement && field.matches(accountContactFields)) accountFieldValues.set(field, null);
+});
+document.addEventListener("reset", event => {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement)) return;
+  window.setTimeout(() => {
+    if (event.defaultPrevented || !form.isConnected) return;
+    form.querySelectorAll(accountContactFields).forEach(field => accountFieldValues.delete(field));
+    prefillAccountFields(form);
+  }, 0);
+});
+
 async function loadSiteContent() {
   try {
     const response = await fetch(`${siteContentApiBase}/api/site-content`, { cache: "no-store" });
@@ -2653,9 +2736,11 @@ async function loadSiteContent() {
       if (select) syncBookingTripOptions(select);
       bookingMap?.update(trips, destinations);
     } else if (main.dataset.staticPage !== "admin") {
-      const hasFormInput = [...main.querySelectorAll("input, textarea, select")].some(field =>
-        field.matches("#journeyEnquiryForm input[type='checkbox']") ? field.checked : field.value
-      );
+      const hasFormInput = [...main.querySelectorAll("input, textarea, select")].some(field => {
+        if (accountFieldValues.get(field) === null) return true;
+        if (isAccountAutofilled(field)) return false;
+        return field.matches("#journeyEnquiryForm input[type='checkbox']") ? field.checked : field.value;
+      });
       if (!hasFormInput) route();
     }
     applyStoredSiteAssets(document);
@@ -3378,6 +3463,8 @@ function loadSitePageOverride(path) {
         key: fieldKey(field),
         occurrence: fields.slice(0, index).filter(candidate => fieldKey(candidate) === fieldKey(field)).length,
         value: field.type === "file" ? undefined : field.value,
+        accountAutofilled: isAccountAutofilled(field),
+        accountEdited: accountFieldValues.get(field) === null,
         checked: field.type === "checkbox" || field.type === "radio" ? field.checked : undefined,
         selected: field.tagName === "SELECT" && field.multiple ? [...field.options].map(option => option.selected) : undefined
       }));
@@ -3387,12 +3474,15 @@ function loadSitePageOverride(path) {
         const matches = nextFields.filter(field => fieldKey(field) === saved.key);
         const field = matches[saved.occurrence];
         if (!field) return;
-        if (saved.value !== undefined && (field.id !== "bookingTrip" || [...field.options].some(option => option.value === saved.value))) {
+        if (!saved.accountAutofilled && saved.value !== undefined && (field.id !== "bookingTrip" || [...field.options].some(option => option.value === saved.value))) {
           field.value = saved.value;
+          if (saved.accountEdited) accountFieldValues.set(field, null);
+          else accountFieldValues.delete(field);
         }
         if (saved.checked !== undefined) field.checked = saved.checked;
         if (saved.selected) saved.selected.forEach((selected, index) => { if (field.options[index]) field.options[index].selected = selected; });
       });
+      prefillAccountFields(main);
     }
   }).catch(() => {}).finally(() => sitePageRequests.delete(key));
 }
@@ -3668,6 +3758,7 @@ function route() {
   if (path === "blog/article") addArticleStructuredData();
   applyStoredSiteAssets(document);
   rewritePageLinks(document);
+  prefillAccountFields(main);
   renderFooter();
   if (document.querySelector(".reviews-swiper") && window.Swiper) {
     new Swiper(".reviews-swiper", {
@@ -3717,6 +3808,7 @@ function renderFooter() {
   }
   rewritePageLinks(footer);
   applyStoredSiteAssets(footer);
+  prefillAccountFields(footer);
   updateActiveNavigation(currentRoute());
 }
 function addArticleStructuredData() {
