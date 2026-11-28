@@ -102,6 +102,52 @@ async function handleChatRequest(request, env) {
   }
 }
 
+function restrictedAdminPage(status) {
+  const needsSignIn = status === 401;
+  const message = needsSignIn
+    ? "Sign in with the authorized Google account to continue."
+    : `Choose <strong>${ADMIN_EMAIL}</strong> to continue to the admin dashboard.`;
+  const action = needsSignIn ? "Sign in with Google" : "Choose a different Google account";
+  return `<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Admin access restricted | TREKKING</title>
+    <script>
+      let theme;
+      try { theme = localStorage.getItem("trekking-theme"); } catch {}
+      if (theme !== "light" && theme !== "dark") {
+        theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      document.documentElement.dataset.theme = theme;
+    </script>
+    <link rel="icon" type="image/svg+xml" href="/images/favicon.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="admin-access-page">
+      <section class="content-panel admin-access-card" aria-labelledby="admin-access-title">
+        <div class="admin-access-copy">
+          <img class="admin-access-logo" src="/images/logo.svg" alt="TREKKING" width="154" height="41">
+          <h1 id="admin-access-title">Admin access restricted</h1>
+          <p>${message}</p>
+          <div class="admin-access-actions">
+            <a class="btn-primary-navy" href="/auth/google?return_to=%2Fadmin">${action}</a>
+            <a class="admin-access-return" href="/">Return to the site</a>
+          </div>
+        </div>
+        <img class="admin-access-photo" src="/images/sandakphu-ridge.jpg" alt="">
+      </section>
+    </main>
+  </body>
+</html>`;
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -177,11 +223,7 @@ export default {
       const user = await readCurrentUser(request, env);
       const status = !user ? 401 : user.email.toLowerCase() !== ADMIN_EMAIL || !user.emailVerified ? 403 : 200;
       if (status !== 200) {
-        const message = status === 401
-          ? "Sign in with the authorized Google account to continue."
-          : `Admin access is restricted to ${ADMIN_EMAIL}. Choose that Google account to continue.`;
-        const body = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Admin access restricted</title><body style="font:16px system-ui;max-width:620px;margin:12vh auto;padding:24px;color:#10213a"><h1>Admin access restricted</h1><p>${message}</p><p><a href="/auth/google?return_to=%2Fadmin">${status === 401 ? "Sign in with Google" : "Choose a different Google account"}</a></p><p><a href="/">Return to the site</a></p></body></html>`;
-        return new Response(request.method === "HEAD" ? null : body, {
+        return new Response(request.method === "HEAD" ? null : restrictedAdminPage(status), {
           status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" }
         });
       }
