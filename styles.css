@@ -734,7 +734,7 @@ body.has-ai-chat .back-to-top { bottom: 90px; }
 .faq-page .accordion-button:not(.collapsed) { color: var(--navy); background: color-mix(in srgb, var(--navy) 6%, var(--surface)); box-shadow: none; }
 .faq-page .accordion-body { padding: 10px 20px 19px; color: var(--muted) !important; font-size: 12px; line-height: 1.8; }
 .faq-page aside { padding-top: 34px; }
-.trip-planner { max-width: 820px; margin: auto; }
+.trip-planner { max-width: 820px; margin: auto; } 
 .step-indicator { display: flex; gap: 10px; margin-bottom: 25px; }
 .step-indicator span { flex: 1; height: 4px; border-radius: 4px; background: var(--line); }
 .step-indicator span.active { background: var(--navy); }
