@@ -1028,7 +1028,9 @@ function setupAuthPopup() {
     const headerBottom = document.querySelector(".site-header")?.getBoundingClientRect().bottom || 0;
     overlay.style.setProperty("--auth-header-bottom", `${Math.max(0, Math.ceil(headerBottom))}px`);
   }
-  window.addEventListener("resize", () => { if (!overlay.hidden) positionPanel(); });
+  window.addEventListener("resize", () => {
+    if (!overlay.hidden) requestAnimationFrame(positionPanel);
+  });
 
   function close() {
     if (!overlay.classList.contains("is-open")) return;
