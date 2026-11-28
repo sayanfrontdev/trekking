@@ -1235,9 +1235,17 @@ html[data-theme="dark"] .site-header .navbar .navbar-nav > li > .nav-link.dropdo
 .admin-status { min-height: 1.5em; color: var(--muted); font-size: 13px; }
 .admin-status.text-danger { color: var(--danger-text) !important; }
 .admin-status.text-success { color: var(--success-text) !important; }
-.admin-submission-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.admin-destination-tabs { display: flex; flex-wrap: wrap; gap: 0 12px; border-bottom: 1px solid var(--line); }
+.admin-destination-tab { padding: 10px 8px; border: 0; border-bottom: 2px solid transparent; color: var(--muted); background: none; font-size: 13px; font-weight: 700; }
+.admin-destination-tab:hover, .admin-destination-tab[aria-selected="true"] { color: var(--navy); }
+.admin-destination-tab[aria-selected="true"] { border-bottom-color: var(--brand); }
+.admin-submission-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0; }
+.admin-submission-filters { display: flex; flex-wrap: wrap; gap: 8px; }
 .admin-submission-filter { padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); background: var(--surface); font-size: 13px; font-weight: 700; }
-.admin-submission-filter:hover, .admin-submission-filter.is-active { border-color: var(--brand); color: var(--navy); background: var(--surface-soft); }
+.admin-submission-filter:hover, .admin-submission-filter[aria-pressed="true"] { border-color: var(--brand); color: var(--navy); background: var(--surface-soft); }
+.admin-submission-sort { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 13px; font-weight: 700; }
+.admin-submission-sort label { margin: 0; white-space: nowrap; }
+.admin-submission-sort .form-select { width: auto; max-width: 100%; }
 .admin-submissions { display: grid; gap: 14px; }
 .admin-photo-review { margin-top: 48px; padding-top: 28px; border-top: 1px solid var(--line); }
 .cms-section-editor-list { display: grid; gap: 16px; margin: 18px 0 12px; }
@@ -1297,9 +1305,6 @@ html[data-theme="dark"] .site-header .navbar .navbar-nav > li > .nav-link.dropdo
 .community-photo-status { margin: 0 0 12px; color: var(--navy); font-size: 12px; font-weight: 700; }
 .community-photo-status.is-rejected { color: var(--danger-text); }
 .community-photo-delete { margin-top: 3px; }
-.admin-submission-group-heading { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 2px 8px; border-bottom: 1px solid var(--line); }
-.admin-submission-group-heading h2 { margin: 0; font-size: 16px; font-weight: 800; }
-.admin-submission-group-heading > span { display: inline-grid; min-width: 28px; height: 28px; place-items: center; border-radius: 999px; color: var(--navy); background: var(--surface-soft); font-size: 12px; font-weight: 800; }
 .admin-submission-card { padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .admin-submission-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; }
 .admin-form-type { display: inline-flex; align-items: center; padding: 5px 9px; border-radius: 6px; color: #173c68; background: #e8f0fb; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }

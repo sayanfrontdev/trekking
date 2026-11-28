@@ -2440,7 +2440,43 @@ async function resolveBookingStatus(kind) {
   }
 }
 function adminPage() {
-  return `<section class="section section-soft"><div class="container py-4 py-lg-5"><div class="content-panel admin-dashboard"><div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4"><div><span class="eyebrow">Private workspace</span><h1 class="h2 mt-2 mb-2">Submitted forms</h1><p class="mb-0">Review booking requests, enquiries, and traveller photo submissions.</p></div><div class="admin-refresh-controls"><span class="admin-refresh-countdown" data-admin-countdown aria-label="Automatic refresh countdown"><i class="bi bi-clock" aria-hidden="true"></i> <span>5</span>s</span><button class="btn btn-outline-navy" type="button" data-admin-refresh><i class="bi bi-arrow-clockwise me-2"></i>Refresh</button></div></div><p class="admin-status" role="status" aria-live="polite" data-admin-status>Checking access…</p><div class="admin-submissions" data-admin-submissions></div><section class="admin-photo-review"><div class="admin-photo-review-heading"><div><span class="eyebrow">Community gallery</span><h2 class="h4 mt-2">Traveller photos awaiting approval</h2></div><span class="admin-photo-pending-count" data-admin-photo-count>0</span></div><p class="admin-status" role="status" aria-live="polite" data-admin-photo-status>Loading photo submissions…</p><div class="admin-photo-submissions" data-admin-photo-submissions></div></section><section class="admin-photo-review mt-5" aria-labelledby="site-content-heading"><div class="admin-photo-review-heading"><div><span class="eyebrow">Website content</span><h2 class="h4 mt-2" id="site-content-heading">Manage page content</h2></div></div><p>Click outlined text to edit copy. Open “Edit images and buttons / links” in each section to change image URLs, alt text, button text, or link destinations.</p><div class="d-flex flex-wrap gap-2 mb-3"><label class="visually-hidden" for="cms-page-select">Select a page</label><select class="form-select" id="cms-page-select" data-cms-page style="max-width:360px">${cmsPages.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select><button class="btn btn-outline-navy" type="button" data-cms-load>Load page</button><button class="btn btn-primary-navy" type="button" data-cms-save>Save page</button><button class="btn btn-outline-navy" type="button" data-cms-import>Import all current pages</button></div><p class="admin-status" role="status" aria-live="polite" data-cms-status>Select a page to edit its content.</p><div class="cms-section-editor-list" data-cms-sections aria-describedby="cms-page-help"></div><small id="cms-page-help">Click any outlined text to edit it. Use Save page when finished. Existing interactive attributes and form IDs are preserved.</small><iframe title="Page template loader" data-cms-frame hidden></iframe></section></div></div></section>`;
+  return `<section class="section section-soft"><div class="container py-4 py-lg-5"><div class="content-panel admin-dashboard">
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
+      <div><span class="eyebrow">Private workspace</span><h1 class="h2 mt-2 mb-2">Submitted forms</h1><p class="mb-0">Review booking requests, enquiries, and traveller photo submissions.</p></div>
+      <div class="admin-refresh-controls"><span class="admin-refresh-countdown" data-admin-countdown aria-label="Submission live-update connection status"></span><button class="btn btn-outline-navy" type="button" data-admin-refresh><i class="bi bi-arrow-clockwise me-2"></i>Refresh</button></div>
+    </div>
+    <div data-admin-controls hidden>
+      <div class="admin-destination-tabs" role="tablist" aria-label="Destinations" data-admin-destinations></div>
+      <div class="admin-submission-toolbar">
+        <div class="admin-submission-filters" role="group" aria-label="Filter submitted forms by type" data-admin-types></div>
+        <div class="admin-submission-sort">
+          <label for="admin-sort">Sort by</label>
+          <select class="form-select form-select-sm" id="admin-sort">
+            <option value="newest">Date added (newest first)</option>
+            <option value="oldest">Date added (oldest first)</option>
+            <option value="name-asc">Name (A–Z)</option>
+            <option value="name-desc">Name (Z–A)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <p class="admin-status" role="status" aria-live="polite" data-admin-status>Checking access…</p>
+    <div class="admin-submissions" id="admin-submission-results" data-admin-submissions></div>
+    <section class="admin-photo-review">
+      <div class="admin-photo-review-heading"><div><span class="eyebrow">Community gallery</span><h2 class="h4 mt-2">Traveller photos awaiting approval</h2></div><span class="admin-photo-pending-count" data-admin-photo-count>0</span></div>
+      <p class="admin-status" role="status" aria-live="polite" data-admin-photo-status>Loading photo submissions…</p>
+      <div class="admin-photo-submissions" data-admin-photo-submissions></div>
+    </section>
+    <section class="admin-photo-review mt-5" aria-labelledby="site-content-heading">
+      <div class="admin-photo-review-heading"><div><span class="eyebrow">Website content</span><h2 class="h4 mt-2" id="site-content-heading">Manage page content</h2></div></div>
+      <p>Click outlined text to edit copy. Open “Edit images and buttons / links” in each section to change image URLs, alt text, button text, or link destinations.</p>
+      <div class="d-flex flex-wrap gap-2 mb-3"><label class="visually-hidden" for="cms-page-select">Select a page</label><select class="form-select" id="cms-page-select" data-cms-page style="max-width:360px">${cmsPages.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select><button class="btn btn-outline-navy" type="button" data-cms-load>Load page</button><button class="btn btn-primary-navy" type="button" data-cms-save>Save page</button><button class="btn btn-outline-navy" type="button" data-cms-import>Import all current pages</button></div>
+      <p class="admin-status" role="status" aria-live="polite" data-cms-status>Select a page to edit its content.</p>
+      <div class="cms-section-editor-list" data-cms-sections aria-describedby="cms-page-help"></div>
+      <small id="cms-page-help">Click any outlined text to edit it. Use Save page when finished. Existing interactive attributes and form IDs are preserved.</small>
+      <iframe title="Page template loader" data-cms-frame hidden></iframe>
+    </section>
+  </div></div></section>`;
 }
 function currentDeparturesPage() {
   return `${pageHero("Explore current journey options", "Live departure dates and availability are not published here. Review the routes below, then confirm dates, conditions, inclusions, and pricing before booking.", photo("photo-1483728642387-6c3bdd6c93e5"))}<section class="page-content"><div class="container"><div class="content-panel mb-4"><h2 class="h4">Availability is confirmed by enquiry</h2><p class="mb-0">Mountain access and travel arrangements can change with conditions. Ask for a current itinerary and written quote for the dates you have in mind.</p></div><div class="row g-4">${trips.map(trip => `<div class="col-md-6 col-lg-4">${tripCard(trip)}</div>`).join("")}</div></div></section>`;
@@ -2577,6 +2613,7 @@ async function loadSiteContent() {
       if (!hasFormInput) route();
     }
     applyStoredSiteAssets(document);
+    window.dispatchEvent(new Event("trekking-site-content"));
   } catch { /* Keep the bundled page content available if the content API is unreachable. */ }
 }
 
@@ -2671,24 +2708,103 @@ function setupBookingAccess() {
 function setupAdminDashboard() {
   const status = main.querySelector("[data-admin-status]");
   const submissions = main.querySelector("[data-admin-submissions]");
+  const controls = main.querySelector("[data-admin-controls]");
+  const destinationTabs = main.querySelector("[data-admin-destinations]");
+  const typeFilters = main.querySelector("[data-admin-types]");
+  const sort = main.querySelector("#admin-sort");
   const refresh = main.querySelector("[data-admin-refresh]");
   const liveIndicator = main.querySelector("[data-admin-countdown]");
-  if (!status || !submissions || !refresh || !liveIndicator) return;
+  if (!status || !submissions || !controls || !destinationTabs || !typeFilters || !sort || !refresh || !liveIndicator) return;
   const photoStatus = main.querySelector("[data-admin-photo-status]");
   const photoSubmissions = main.querySelector("[data-admin-photo-submissions]");
   const photoCount = main.querySelector("[data-admin-photo-count]");
-  liveIndicator.setAttribute("aria-label", "Submission live-update connection status");
   liveIndicator.innerHTML = `<i class="bi bi-broadcast" aria-hidden="true"></i><span data-admin-live-state>Connecting live updates…</span>`;
   const liveState = liveIndicator.querySelector("[data-admin-live-state]");
 
   const typeLabels = { booking: "Booking request", planner: "Trip plan", contact: "Contact message", newsletter: "Newsletter signup" };
-  const filters = document.createElement("div");
-  filters.className = "admin-submission-filters";
-  filters.setAttribute("role", "group");
-  filters.setAttribute("aria-label", "Filter submitted forms by type");
-  status.before(filters);
-  let activeFilter = "all";
+  const typeOptions = [
+    ["all", "All forms"], ["booking", "Bookings"], ["planner", "Trip plans"],
+    ["contact", "Contact messages"], ["newsletter", "Newsletter signups"]
+  ];
+  const typeButtons = new Map();
+  const destinationButtons = new Map();
+  const nameOrder = new Intl.Collator(undefined, { sensitivity: "base" });
+  let activeType = "all";
+  let activeDestination = "";
   let currentInquiries = [];
+
+  for (const [type] of typeOptions) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "admin-submission-filter";
+    button.addEventListener("click", () => {
+      activeType = type;
+      render();
+    });
+    typeFilters.append(button);
+    typeButtons.set(type, button);
+  }
+
+  const buildDestinationTabs = () => {
+    const options = [["", "All destinations"], ...destinations.map(({ slug, title }) => [slug, title]), [null, "No destination"]];
+    if (!options.some(([slug]) => slug === activeDestination)) activeDestination = "";
+    destinationTabs.replaceChildren();
+    destinationButtons.clear();
+    options.forEach(([slug, label], index) => {
+      const button = document.createElement("button");
+      button.className = "admin-destination-tab";
+      button.type = "button";
+      button.id = `admin-destination-tab-${index}`;
+      button.setAttribute("role", "tab");
+      button.setAttribute("aria-controls", submissions.id);
+      button.addEventListener("click", () => {
+        activeDestination = slug;
+        render();
+      });
+      destinationTabs.append(button);
+      destinationButtons.set(slug, { button, label });
+    });
+  };
+  destinationTabs.addEventListener("keydown", event => {
+    const tabs = [...destinationTabs.children];
+    const index = tabs.indexOf(event.target);
+    const next = {
+      ArrowLeft: (index - 1 + tabs.length) % tabs.length,
+      ArrowRight: (index + 1) % tabs.length,
+      Home: 0,
+      End: tabs.length - 1
+    }[event.key];
+    if (index < 0 || next === undefined) return;
+    event.preventDefault();
+    tabs[next].click();
+    tabs[next].focus();
+  });
+  sort.addEventListener("change", () => render());
+
+  const inquiryDestinations = inquiry => {
+    const place = String(inquiry.place || "").trim().toLowerCase();
+    const destination = place && destinations.find(({ slug, title }) => slug === place || title.toLowerCase() === place);
+    if (destination) return [destination.slug];
+    const trip = trips.find(item => item.slug === inquiry.trip || item.title === inquiry.tripName);
+    return Array.isArray(trip?.destinations) ? trip.destinations.filter(slug => destinationButtons.has(slug)) : [];
+  };
+  const compareDates = (left, right, newestFirst) => {
+    const leftDate = Date.parse(left.createdAt);
+    const rightDate = Date.parse(right.createdAt);
+    if (Number.isNaN(leftDate)) return Number.isNaN(rightDate) ? 0 : 1;
+    if (Number.isNaN(rightDate)) return -1;
+    return newestFirst ? rightDate - leftDate : leftDate - rightDate;
+  };
+  const compareInquiries = (left, right) => {
+    if (sort.value === "name-asc" || sort.value === "name-desc") {
+      const leftName = String(left.name || "").trim();
+      const rightName = String(right.name || "").trim();
+      if (Boolean(leftName) !== Boolean(rightName)) return leftName ? -1 : 1;
+      const difference = nameOrder.compare(leftName, rightName);
+      if (difference) return sort.value === "name-asc" ? difference : -difference;
+    }
+    return compareDates(left, right, sort.value !== "oldest");
+  };
 
   const addDetail = (list, label, value) => {
     if (value === undefined || value === null || String(value).trim() === "") return;
@@ -2739,59 +2855,36 @@ function setupAdminDashboard() {
     } catch (error) { photoStatus.textContent = error.message || "Photo submissions could not be loaded."; }
   };
 
-  const render = inquiries => {
-    currentInquiries = inquiries;
-    const definitions = [
-      { id: "all", label: "All forms" },
-      { id: "booking", label: "Bookings" },
-      { id: "planner", label: "Trip plans" },
-      { id: "contact", label: "Contact messages" },
-      { id: "newsletter", label: "Newsletter signups" }
-    ];
-    filters.replaceChildren();
-    definitions.forEach(definition => {
-      const count = definition.id === "all"
-        ? inquiries.length
-        : inquiries.filter(item => item.type === definition.id).length;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = `admin-submission-filter${activeFilter === definition.id ? " is-active" : ""}`;
-      button.setAttribute("aria-pressed", String(activeFilter === definition.id));
-      button.textContent = `${definition.label} (${count})`;
-      button.addEventListener("click", () => {
-        activeFilter = definition.id;
-        render(currentInquiries);
-      });
-      filters.append(button);
-    });
-
+  const render = () => {
+    const records = currentInquiries.map(inquiry => ({ inquiry, slugs: inquiryDestinations(inquiry) }));
+    const matchesDestination = ({ slugs }, selected) => selected === "" || (selected === null ? slugs.length === 0 : slugs.includes(selected));
+    const matchesType = ({ inquiry }, selected) => selected === "all" || inquiry.type === selected;
+    const matchingType = records.filter(record => matchesType(record, activeType));
+    for (const [slug, { button, label }] of destinationButtons) {
+      const count = matchingType.filter(record => matchesDestination(record, slug)).length;
+      const selected = slug === activeDestination;
+      button.textContent = `${label} (${count})`;
+      button.setAttribute("aria-selected", String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      if (selected) submissions.setAttribute("aria-labelledby", button.id);
+    }
+    const matchingDestination = records.filter(record => matchesDestination(record, activeDestination));
+    for (const [type, label] of typeOptions) {
+      const count = matchingDestination.filter(record => matchesType(record, type)).length;
+      const button = typeButtons.get(type);
+      button.setAttribute("aria-pressed", String(type === activeType));
+      button.textContent = `${label} (${count})`;
+    }
     submissions.replaceChildren();
-    const visibleInquiries = activeFilter === "all"
-      ? inquiries.slice()
-      : inquiries.filter(item => item.type === activeFilter);
-    const typeOrder = { booking: 0, planner: 1, contact: 2, newsletter: 3 };
-    visibleInquiries.sort((left, right) => (typeOrder[left.type] ?? 99) - (typeOrder[right.type] ?? 99)
-      || String(right.createdAt || "").localeCompare(String(left.createdAt || "")));
+    const visibleInquiries = matchingDestination
+      .filter(record => matchesType(record, activeType))
+      .sort((left, right) => compareInquiries(left.inquiry, right.inquiry));
     if (!visibleInquiries.length) {
-      status.textContent = inquiries.length ? "No forms in this category." : "No submitted forms yet.";
+      status.textContent = currentInquiries.length ? "No submitted forms match these filters." : "No submitted forms yet.";
       return;
     }
-    status.textContent = activeFilter === "all"
-      ? `${inquiries.length} submitted form${inquiries.length === 1 ? "" : "s"}.`
-      : `Showing ${visibleInquiries.length} ${typeLabels[activeFilter].toLowerCase()}${visibleInquiries.length === 1 ? "" : "s"}.`;
-    let previousType = "";
-    for (const inquiry of visibleInquiries) {
-      if (inquiry.type !== previousType) {
-        previousType = inquiry.type;
-        const groupHeading = document.createElement("div");
-        groupHeading.className = "admin-submission-group-heading";
-        const groupTitle = document.createElement("h2");
-        groupTitle.textContent = `${typeLabels[inquiry.type] || "Other form"}s`;
-        const countLabel = document.createElement("span");
-        countLabel.textContent = String(visibleInquiries.filter(item => item.type === inquiry.type).length);
-        groupHeading.append(groupTitle, countLabel);
-        submissions.append(groupHeading);
-      }
+    status.textContent = `Showing ${visibleInquiries.length} submitted form${visibleInquiries.length === 1 ? "" : "s"}.`;
+    for (const { inquiry, slugs } of visibleInquiries) {
       const card = document.createElement("article");
       card.className = "admin-submission-card";
       const header = document.createElement("div");
@@ -2815,7 +2908,10 @@ function setupAdminDashboard() {
       addDetail(details, "Name", inquiry.name);
       addDetail(details, "Email", inquiry.email);
       addDetail(details, "Phone", inquiry.phone);
-      if (inquiry.type === "contact") addDetail(details, "Destination", inquiry.place);
+      if (inquiry.type === "contact" || inquiry.type === "booking") {
+        const places = inquiry.place || slugs.map(slug => destinationButtons.get(slug)?.label).join(", ");
+        addDetail(details, "Destination", places);
+      }
       addDetail(details, "Preferred month", inquiry.date || inquiry.dates);
       addDetail(details, "Travellers", inquiry.guests || inquiry.people);
       addDetail(details, "Travel style", inquiry.style);
@@ -2834,9 +2930,10 @@ function setupAdminDashboard() {
           status.textContent = `Saving ${nextStatus} decision…`;
           try {
             const result = await postLocalRequest(`/api/admin/inquiries/${encodeURIComponent(inquiry.reference)}`, { status: nextStatus }, "PATCH");
-            inquiry.status = result.status;
-            inquiry.reviewedAt = result.reviewedAt;
-            render(inquiries);
+            if (controls.hidden) return;
+            const updated = currentInquiries.find(item => item.reference === inquiry.reference);
+            if (updated) Object.assign(updated, { status: result.status, reviewedAt: result.reviewedAt });
+            render();
             status.textContent = result.notificationMessage || `Saved decision: ${result.status}.`;
           } catch (error) {
             status.textContent = error.message || "The review decision could not be saved.";
@@ -2862,8 +2959,15 @@ function setupAdminDashboard() {
     try {
       const response = await fetch("/api/admin/inquiries", { cache: "no-store" });
       const result = await response.json();
-      if (response.status === 401) {
+      if (response.status === 401 || response.status === 403) {
+        controls.hidden = true;
+        currentInquiries = [];
+        submissions.removeAttribute("role");
+        submissions.removeAttribute("aria-labelledby");
+        submissions.removeAttribute("tabindex");
         submissions.replaceChildren();
+      }
+      if (response.status === 401) {
         status.textContent = result.error || "Sign in with your admin account to view submissions.";
         const signIn = document.createElement("button");
         signIn.className = "btn btn-primary-navy mt-2";
@@ -2874,7 +2978,11 @@ function setupAdminDashboard() {
         return;
       }
       if (!response.ok) throw new Error(result.error || "Submitted forms could not be loaded.");
-      render(Array.isArray(result.inquiries) ? result.inquiries : []);
+      currentInquiries = Array.isArray(result.inquiries) ? result.inquiries : [];
+      submissions.setAttribute("role", "tabpanel");
+      submissions.tabIndex = 0;
+      render();
+      controls.hidden = false;
     } catch (error) {
       status.textContent = error.message || "Submitted forms could not be loaded.";
     } finally {
@@ -2882,6 +2990,12 @@ function setupAdminDashboard() {
       refresh.disabled = false;
     }
   };
+  buildDestinationTabs();
+  window.addEventListener("trekking-site-content", () => {
+    if (!controls.isConnected) return;
+    buildDestinationTabs();
+    if (!controls.hidden) render();
+  }, { once: true });
   refresh.addEventListener("click", load);
   window.addEventListener("trekking-auth-state", load);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
