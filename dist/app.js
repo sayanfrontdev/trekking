@@ -707,11 +707,11 @@ function authPopupTemplate() {
       </header>
       <div class="auth-panel-body">
         <div class="auth-guest-view">
-          <div class="auth-social-buttons">
+          <div class="auth-social-buttons" hidden>
             <button class="auth-social-button" type="button" data-auth-provider="Google"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.7c3.9-3.6 6-8.8 6-15Z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.7-5.1c-1.8 1.2-4 2-6.8 2-5.2 0-9.7-3.5-11.3-8.2H5.8v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.7 27.9a12 12 0 0 1 0-7.8v-5.3H5.8a20 20 0 0 0 0 18.4l6.9-5.3Z"/><path fill="#EA4335" d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6.1 29.5 4 24 4A20 20 0 0 0 5.8 14.8l6.9 5.3c1.6-4.7 6.1-8 11.3-8Z"/></svg><span>Continue with Google</span></button>
             <button class="auth-social-button" type="button" data-auth-provider="Apple"><i class="bi bi-apple" aria-hidden="true"></i><span>Continue with Apple</span></button>
           </div>
-          <div class="auth-divider"><span>or use email</span></div>
+          <div class="auth-divider" hidden><span>or use email</span></div>
           <div class="auth-tabs" role="tablist" aria-label="Email account access">
             <button class="auth-tab active" id="authLoginTab" type="button" role="tab" aria-selected="true" aria-controls="authLoginPanel" data-auth-mode="login">Sign in</button>
             <button class="auth-tab" id="authSignupTab" type="button" role="tab" aria-selected="false" aria-controls="authSignupPanel" data-auth-mode="signup" tabindex="-1">Create account</button>
@@ -754,9 +754,32 @@ function authPopupTemplate() {
             <div class="auth-profile-identity">
               <p class="auth-profile-name" data-auth-name></p>
               <p class="auth-profile-email" data-auth-email></p>
+              <p class="auth-profile-verification" data-auth-email-verified hidden><i class="bi bi-patch-check-fill" aria-hidden="true"></i> Email verified</p>
               <button class="auth-profile-photo-remove" type="button" data-remove-profile-photo hidden>Remove photo</button>
               <p class="auth-profile-photo-status" data-profile-photo-status role="status"></p>
             </div>
+          </section>
+          <section class="auth-account-phone" aria-labelledby="authPhoneTitle">
+            <div class="auth-account-phone-heading">
+              <h3 id="authPhoneTitle"><i class="bi bi-phone" aria-hidden="true"></i> Phone number</h3>
+              <button class="auth-account-refresh" type="button" data-phone-edit aria-expanded="false" aria-controls="authPhoneSendForm authPhoneCodeForm">Add number</button>
+            </div>
+            <p class="auth-phone-summary" data-phone-summary></p>
+            <form id="authPhoneSendForm" data-phone-send hidden>
+              <label class="form-label" for="authPhoneInput">Mobile number</label>
+              <input class="form-control" id="authPhoneInput" type="tel" autocomplete="tel" placeholder="+91 98765 43210" maxlength="40" required>
+              <button class="btn btn-primary-navy" type="submit">Send code by SMS</button>
+            </form>
+            <form id="authPhoneCodeForm" data-phone-verify hidden>
+              <label class="form-label" for="authPhoneCode">Verification code</label>
+              <input class="form-control" id="authPhoneCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4,10}" maxlength="10" required>
+              <button class="btn btn-primary-navy" type="submit">Verify number</button>
+              <div class="auth-phone-actions">
+                <button class="auth-account-refresh" type="button" data-phone-resend>Resend code</button>
+                <button class="auth-account-refresh" type="button" data-phone-change>Use a different number</button>
+              </div>
+            </form>
+            <p class="auth-phone-status" data-phone-status role="status"></p>
           </section>
           <section class="auth-account-requests" aria-labelledby="authRequestsTitle">
             <div class="auth-account-requests-heading">
@@ -798,6 +821,161 @@ function enhancePasswordFields(root = document) {
     wrapper.append(toggle);
   });
 }
+function setupAccountPhoneVerification(section, getVisitorCountry, onVerified) {
+  const edit = section.querySelector("[data-phone-edit]");
+  const summary = section.querySelector("[data-phone-summary]");
+  const sendForm = section.querySelector("[data-phone-send]");
+  const verifyForm = section.querySelector("[data-phone-verify]");
+  const phoneInput = sendForm.querySelector("#authPhoneInput");
+  const codeInput = verifyForm.querySelector("#authPhoneCode");
+  const resend = section.querySelector("[data-phone-resend]");
+  const changeNumber = section.querySelector("[data-phone-change]");
+  const status = section.querySelector("[data-phone-status]");
+  const formButtons = [sendForm, verifyForm].map(form => form.querySelector('button[type="submit"]'));
+  let account;
+  let pendingRequest;
+  let challengeId;
+  let verificationPhone;
+  let resendTimer;
+  let canResend = true;
+  let phonePicker;
+  let phonePickerLoading;
+
+  function updateButtons() {
+    edit.disabled = !account?.phoneVerificationAvailable || Boolean(pendingRequest);
+    changeNumber.disabled = Boolean(pendingRequest);
+    if (phonePicker) phonePicker.setDisabled(Boolean(pendingRequest));
+    else phoneInput.readOnly = Boolean(pendingRequest);
+    codeInput.readOnly = Boolean(pendingRequest);
+    formButtons.forEach(button => { button.disabled = Boolean(pendingRequest); });
+    resend.disabled = !canResend || Boolean(pendingRequest);
+  }
+
+  function showForm(form) {
+    sendForm.hidden = form !== sendForm;
+    verifyForm.hidden = form !== verifyForm;
+    edit.setAttribute("aria-expanded", String(Boolean(form)));
+    edit.textContent = form ? "Cancel" : account?.phone ? "Change number" : "Add number";
+  }
+
+  async function submit(action, payload, onSuccess) {
+    if (!account?.phoneVerificationAvailable || pendingRequest) return;
+    const request = Symbol();
+    pendingRequest = request;
+    updateButtons();
+    status.textContent = action === "send" ? "Sending text message…" : "Checking code…";
+    let result;
+    try {
+      result = await postLocalRequest(`/api/auth/phone/${action}`, payload);
+      if (pendingRequest !== request) return;
+    } catch (error) {
+      if (pendingRequest === request) status.textContent = error.message;
+      return;
+    } finally {
+      if (pendingRequest === request) {
+        pendingRequest = null;
+        updateButtons();
+      }
+    }
+    onSuccess(result);
+  }
+
+  function preparePhonePicker() {
+    phonePickerLoading ||= import("./phone-input.js")
+      .then(({ createPhoneInput }) => createPhoneInput(phoneInput, getVisitorCountry))
+      .then(picker => {
+        phonePicker = picker;
+        updateButtons();
+      })
+      .catch(() => {});
+    return phonePickerLoading;
+  }
+
+  function sendCode(phone) {
+    return submit("send", { phone }, result => {
+      challengeId = result.challengeId;
+      verificationPhone = phone;
+      canResend = false;
+      updateButtons();
+      clearTimeout(resendTimer);
+      resendTimer = setTimeout(() => {
+        canResend = true;
+        updateButtons();
+      }, result.resendAfterSeconds * 1000);
+      codeInput.value = "";
+      showForm(verifyForm);
+      status.textContent = "Enter the code we sent by text. You can resend it after one minute.";
+      codeInput.focus();
+    });
+  }
+
+  function editNumber(resetCountry = false) {
+    const accountId = account?.id;
+    if (resetCountry) phoneInput.value = "";
+    codeInput.value = "";
+    status.textContent = "";
+    showForm(sendForm);
+    phoneInput.focus();
+    preparePhonePicker().then(() => {
+      if (resetCountry && account?.id === accountId && !sendForm.hidden && !phoneInput.value) {
+        phonePicker?.reset(account?.phone);
+      }
+    });
+  }
+
+  edit.addEventListener("click", () => {
+    if (sendForm.hidden && verifyForm.hidden) {
+      editNumber(true);
+    } else {
+      status.textContent = "";
+      showForm(null);
+    }
+  });
+  changeNumber.addEventListener("click", () => editNumber());
+  sendForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    await preparePhonePicker();
+    if (!sendForm.hidden) sendCode(phonePicker?.getNumber() || phoneInput.value);
+  });
+  resend.addEventListener("click", () => sendCode(verificationPhone));
+  verifyForm.addEventListener("submit", event => {
+    event.preventDefault();
+    submit("verify", { challengeId, code: codeInput.value }, result => {
+      challengeId = null;
+      verificationPhone = null;
+      phoneInput.value = "";
+      codeInput.value = "";
+      showForm(null);
+      onVerified(result.phone);
+      status.textContent = "Phone number verified.";
+      edit.focus();
+    });
+  });
+
+  return user => {
+    const changedAccount = user?.id !== account?.id;
+    account = user;
+    if (changedAccount) {
+      pendingRequest = null;
+      challengeId = null;
+      verificationPhone = null;
+      clearTimeout(resendTimer);
+      canResend = true;
+      phoneInput.value = "";
+      codeInput.value = "";
+      status.textContent = "";
+      showForm(null);
+    }
+    if (sendForm.hidden && verifyForm.hidden) showForm(null);
+    summary.textContent = account?.phone
+      ? `${account.phone} · Verified`
+      : account?.phoneVerificationAvailable
+        ? "Optional. Verify a number to fill it in on forms."
+        : "Text verification is currently unavailable.";
+    updateButtons();
+  };
+}
+
 function setupAuthPopup() {
   if (!document.querySelector("#authPopup")) document.body.insertAdjacentHTML("beforeend", authPopupTemplate());
   const overlay = document.querySelector("#authPopup");
@@ -810,13 +988,20 @@ function setupAuthPopup() {
   const tabs = [...overlay.querySelectorAll("[data-auth-mode]")];
   const tabList = overlay.querySelector(".auth-tabs");
   const providers = overlay.querySelector(".auth-social-buttons");
+  const providerButtons = [...providers.querySelectorAll("[data-auth-provider]")];
   const divider = overlay.querySelector(".auth-divider");
   const status = overlay.querySelector("#authFormStatus");
   const sessionKey = "trekking-auth-prompt-seen";
   let returnFocus = null;
   let closeTimer;
   let signedInUser;
+  let visitorCountry;
+  let enabledProviders = {};
   let authPopupOpenedAutomatically = false;
+  const setPhoneAccount = setupAccountPhoneVerification(memberView.querySelector(".auth-account-phone"), () => visitorCountry, phone => {
+    signedInUser = { ...signedInUser, phone };
+    renderAccountState();
+  });
   function initialsAvatar(user) {
     const initials = (user.name || "").trim().split(/\s+/).slice(0, 2)
       .map(part => part.match(/[\p{L}\p{N}]/u)?.[0] || "").join("").toUpperCase() || "T";
@@ -975,6 +1160,7 @@ function setupAuthPopup() {
       preview.src = signedInUser.avatarUrl || fallbackAvatar;
       profilePhoto.querySelector("[data-auth-name]").textContent = signedInUser.name || "Your profile";
       profilePhoto.querySelector("[data-auth-email]").textContent = signedInUser.email || "";
+      profilePhoto.querySelector("[data-auth-email-verified]").hidden = !signedInUser.emailVerified;
       profilePhotoRemove.hidden = !signedInUser.avatarUrl?.startsWith("/api/auth/profile-image");
       if (focusWasInGuestView && !overlay.hidden) dialog.focus({ preventScroll: true });
     }
@@ -1002,16 +1188,24 @@ function setupAuthPopup() {
       button.title = signedInUser ? "Account profile" : "Sign in or create an account";
     });
     loadAccountRequests();
+    setPhoneAccount(signedInUser);
     window.dispatchEvent(new CustomEvent("trekking-auth-state", { detail: { user: signedInUser } }));
     if (signedInUser && authPopupOpenedAutomatically) close();
+  }
+
+  function updateProviderVisibility() {
+    providerButtons.forEach(button => {
+      button.hidden = !enabledProviders[button.dataset.authProvider.toLowerCase()];
+    });
+    providers.hidden = tabList.hidden || providerButtons.every(button => button.hidden);
+    divider.hidden = providers.hidden;
   }
 
   function setMode(mode) {
     const forgotPassword = mode === "forgot";
     title.textContent = { login: "Sign in", signup: "Create account", forgot: "Reset password" }[mode];
     tabList.hidden = forgotPassword;
-    providers.hidden = forgotPassword;
-    divider.hidden = forgotPassword;
+    updateProviderVisibility();
     tabs.forEach(tab => {
       const active = tab.dataset.authMode === mode;
       tab.classList.toggle("active", active);
@@ -1075,14 +1269,7 @@ function setupAuthPopup() {
     }
     else if (event.target.closest("[data-auth-provider]")) {
       const provider = event.target.closest("[data-auth-provider]").dataset.authProvider.toLowerCase();
-      try {
-        const response = await fetch("/api/auth/providers");
-        const result = await response.json();
-        if (result.providers?.[provider]) location.assign(`/auth/${provider}`);
-        else status.textContent = `${provider === "google" ? "Google" : "Apple"} sign-in is unavailable. Please use email and password.`;
-      } catch {
-        status.textContent = "Social sign-in is unavailable right now. Please try email and password.";
-      }
+      if (enabledProviders[provider]) location.assign(`/auth/${provider}`);
     }
     else if (event.target.closest("[data-auth-logout]")) {
       try {
@@ -1176,7 +1363,12 @@ function setupAuthPopup() {
     }
   });
 
+  fetch("/api/auth/providers").then(response => response.ok ? response.json() : null).then(result => {
+    enabledProviders = result?.providers || {};
+    updateProviderVisibility();
+  }).catch(() => {});
   fetch("/api/auth/me").then(response => response.json()).then(result => {
+    visitorCountry = result.phoneCountry;
     if (signedInUser !== undefined) return;
     signedInUser = result.user || null;
     renderAccountState();
@@ -2674,7 +2866,8 @@ function applyStoredSiteAssets(root = document) {
 }
 
 const accountEmailFields = 'input[type="email"], input[name="email"], input[autocomplete~="email"]';
-const accountContactFields = `${accountEmailFields}, input[name="name"], input[autocomplete~="name"], input#plannerName`;
+const accountPhoneFields = 'input[type="tel"], input[name="phone"], input[autocomplete~="tel"]';
+const accountContactFields = `${accountEmailFields}, ${accountPhoneFields}, input[name="name"], input[autocomplete~="name"], input#plannerName`;
 const accountFieldValues = new WeakMap();
 let formAccount = null;
 
@@ -2684,12 +2877,12 @@ function isAccountAutofilled(field) {
 
 function prefillAccountFields(root) {
   for (const field of root.querySelectorAll(accountContactFields)) {
-    if (!field.form || field.form.matches("#bookingForm, [data-auth-panel]") || field.matches(":disabled, [readonly]")) continue;
-    if (field.type !== "email" && field.type !== "text") continue;
+    if (!field.form || field.form.matches("#bookingForm, [data-auth-panel], [data-phone-send]") || field.matches(":disabled, [readonly]")) continue;
+    if (!["email", "text", "tel"].includes(field.type)) continue;
     // A null entry records an edit, including a field the visitor intentionally cleared.
     const previousFill = accountFieldValues.get(field);
     if (previousFill === null || (field.value && field.value !== previousFill)) continue;
-    const key = field.matches(accountEmailFields) ? "email" : "name";
+    const key = field.matches(accountEmailFields) ? "email" : field.matches(accountPhoneFields) ? "phone" : "name";
     const value = formAccount?.[key] || "";
     field.value = value;
     if (value) accountFieldValues.set(field, field.value);

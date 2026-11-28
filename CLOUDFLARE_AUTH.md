@@ -32,7 +32,7 @@ When re-enabled, the checkbox will be required for account login, signup, passwo
 
 ## Google sign-in
 
-Google remains the identity provider; the Worker exchanges and verifies Google sign-in, while D1 stores the resulting account and session. Add this exact redirect URI to the Google OAuth web client:
+Google verifies the user's identity and email. The Worker checks the signed token and D1 stores the account and session. In Google Auth Platform, open **Clients** and select or create a **Web application** client. Add this exact authorized redirect URI. [Google OpenID Connect setup](https://developers.google.com/identity/openid-connect/openid-connect#setredirecturi)
 
 `https://trekking.trekking-india.workers.dev/auth/google/callback`
 
@@ -45,15 +45,42 @@ npx wrangler secret put GOOGLE_CLIENT_SECRET
 
 ## Apple sign-in
 
-Configure the Apple Services ID return URL as:
+In Apple Developer, open **Certificates, Identifiers & Profiles**. Create a **Services ID** linked to your primary App ID with **Sign in with Apple** enabled. Register the domain `trekking.trekking-india.workers.dev` and this return URL on the Services ID. [Apple web setup](https://developer.apple.com/help/account/capabilities/configure-sign-in-with-apple-for-the-web)
 
 `https://trekking.trekking-india.workers.dev/auth/apple/callback`
 
-Add `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, and the complete `.p8` private key as `APPLE_PRIVATE_KEY` with `npx wrangler secret put` for each name.
+Create a **Sign in with Apple** key associated with the same primary App ID and download the `.p8` file. Add these values to the `trekking` Worker's secrets. [Apple private key setup](https://developer.apple.com/help/account/capabilities/create-a-sign-in-with-apple-private-key/)
+
+| Cloudflare secret | Apple Developer value |
+| --- | --- |
+| `APPLE_CLIENT_ID` | Services ID identifier |
+| `APPLE_TEAM_ID` | Developer Team ID |
+| `APPLE_KEY_ID` | Key ID of the Sign in with Apple key |
+| `APPLE_PRIVATE_KEY` | Complete contents of the downloaded `.p8` file |
+
+For Node hosting, set `APPLE_PRIVATE_KEY_PATH` to the private key file and `APPLE_REDIRECT_URI` to the HTTPS callback registered for that host. The account panel displays **Email verified** after verified Google or Apple sign-in. [Apple callback requirements](https://developer.apple.com/documentation/signinwithapplerestapi/request-an-authorization-to-the-sign-in-with-apple-server.)
 
 ## Password reset email
 
 Resend sends password-reset email and acceptance/rejection messages for every submitted form. Configure `RESEND_API_KEY` and `EMAIL_FROM` as Worker secrets. Without these, bookirng and trip-planner users still receive the in-site notification while signed in, but email delivery is unavailable; contact form users require email delivery to receive the decision.
+
+## Optional phone verification
+
+Signed-in users can add or change their phone number under **Your account → Phone number**. Trekking saves the number after Twilio Verify approves the SMS code. The verified number then fills empty phone fields on contact and trip enquiry forms. Users can edit the number on an individual form.
+
+1. On a Twilio trial, open **Identity → Verify → Overview → Try out Verify**, send a test SMS, and find the Service SID (`VA…`) in the **Request** URL after `/Services/`. Use the trial service to test with a verified recipient. After upgrading, you can create a **Trekking** service under **Identity → Verify → Services** and use its SID. [Twilio Verify trial](https://www.twilio.com/docs/usage/trials/try-out-verify)
+2. From **API keys & auth tokens**, create a **Standard** key in the **United States (US1)** region and save its SID (`SK…`) and secret when Twilio displays them. [Create an API key](https://www.twilio.com/docs/iam/api-keys/keys-in-console)
+3. For public SMS delivery, Twilio requires an upgraded account and an approved Primary Compliance Profile. [Verify quickstarts](https://www.twilio.com/docs/verify/quickstarts)
+
+Add the three values as secrets on the `trekking` Worker under **Settings → Variables and Secrets** or use Wrangler. Each command prompts for the value. Use the same variable names in the local `.env` file when testing with `npm run dev`. [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+
+```powershell
+npx wrangler secret put TWILIO_VERIFY_SERVICE_SID --config wrangler.toml
+npx wrangler secret put TWILIO_API_KEY_SID --config wrangler.toml
+npx wrangler secret put TWILIO_API_KEY_SECRET --config wrangler.toml
+```
+
+Apply migration `0014_auth_phone_profiles.sql` with `npm run migrate:d1:seed`, then deploy with `npm run deploy:cloudflare`. With the service connected, sign in to Trekking, choose **Add number**, enter the trial recipient with its country code, and verify the text code.
 
 ## Existing Firebase accounts
 

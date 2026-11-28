@@ -10,7 +10,7 @@ await mkdir(output, { recursive: true });
 for (const entry of await readdir(root, { withFileTypes: true })) {
   if (entry.isFile() && /\.(?:html|css|js)$/i.test(entry.name)) {
     await cp(path.join(root, entry.name), path.join(output, entry.name));
-  } else if (entry.isDirectory() && entry.name === "images") {
+  } else if (entry.isDirectory() && ["images", "vendor"].includes(entry.name)) {
     await cp(path.join(root, entry.name), path.join(output, entry.name), { recursive: true });
   }
 }

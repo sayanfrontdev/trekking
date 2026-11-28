@@ -3,12 +3,14 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { randomBytes, scrypt as scryptCallback, timingSafeEqual, createHmac, createHash, createSign, createPublicKey, verify as verifySignature } from "node:crypto";
+import { randomBytes, scrypt as scryptCallback, timingSafeEqual, createHmac, createHash, createSign } from "node:crypto";
 import { applicationDefault, cert, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { handleDestinationWeather } from "./functions/destination-weather.mjs";
 import { formatSiteSearchContext, siteSearchInstruction } from "./functions/site-search-context.mjs";
 import { resolveJourneyEnquiry, validateJourneyEnquiry } from "./functions/journey-enquiry.mjs";
+import { PhoneVerificationError, phoneVerificationReady, sendPhoneCode, verifyPhoneCode } from "./functions/phone-verification.mjs";
+import { oauthCookieName, oauthDisplayName, oauthStateCookie, verifyOAuthIdentity } from "./functions/oauth-identity.mjs";
 
 const moduleUrl = typeof import.meta.url === "string" ? import.meta.url : "";
 const root = moduleUrl ? path.dirname(fileURLToPath(moduleUrl)) : process.cwd();
@@ -192,7 +194,14 @@ async function currentUser(request) {
   const session = store.sessions.find(item => item.tokenHash === tokenHash);
   if (!session || session.expiresAt <= Date.now()) return null;
   const user = store.users.find(item => item.id === session.userId);
-  return user ? { id: user.id, name: user.name, email: user.email, avatarUrl: user.avatarUrl || null, emailVerified: Boolean(session.emailVerified) } : null;
+  return user ? publicAccount(user, Boolean(session.emailVerified)) : null;
+}
+
+function publicAccount(user, emailVerified) {
+  return {
+    id: user.id, name: user.name, email: user.email, avatarUrl: user.avatarUrl || null, emailVerified,
+    phone: user.phoneProfile?.phone || null, phoneVerificationAvailable: phoneVerificationReady(process.env)
+  };
 }
 
 function googleAvatarUrl(value) {
@@ -208,16 +217,15 @@ function sameOrigin(request) {
   try { return new URL(origin).host === request.headers.host; } catch { return false; }
 }
 
-function allowAuthRequest(request) {
+function allowAuthRequest(request, key = request.socket.remoteAddress || "unknown", windowMs = 60_000, limit = 8) {
   const now = Date.now();
-  const key = request.socket.remoteAddress || "unknown";
   const entry = authRequestCounts.get(key);
-  if (!entry || now - entry.startedAt >= 60_000) {
+  if (!entry || now - entry.startedAt >= windowMs) {
     authRequestCounts.set(key, { startedAt: now, count: 1 });
     return true;
   }
   entry.count += 1;
-  return entry.count <= 8;
+  return entry.count <= limit;
 }
 
 async function createSession(user, response, emailVerified = false) {
@@ -229,7 +237,7 @@ async function createSession(user, response, emailVerified = false) {
     store.sessions.push({ tokenHash, userId: user.id, expiresAt, emailVerified });
   });
   setSessionCookie(response, token);
-  return { id: user.id, name: user.name, email: user.email, avatarUrl: user.avatarUrl || null, emailVerified };
+  return publicAccount(user, emailVerified);
 }
 
 function oauthProviderReady(provider) {
@@ -270,26 +278,26 @@ function sendOAuthError(response, status, message) {
 
 async function oauthLogin(provider, claims, name, response) {
   const email = cleanText(claims.email, 254).toLowerCase();
-  const verified = claims.email_verified === true || claims.email_verified === "true";
-  if (!verified || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !claims.sub) {
-    return sendOAuthError(response, 401, "The provider did not return a verified email address.");
-  }
   let user;
   try {
-    await updateStore(store => {
-      user = store.users.find(item => item.email === email);
-      if (!user) {
-        user = { id: randomBytes(12).toString("hex"), name: cleanText(name, 120) || email.split("@")[0], email, createdAt: new Date().toISOString() };
-        store.users.push(user);
+    user = await updateStore(store => {
+      let account = store.users.find(item => item.providers?.[provider] === claims.sub)
+        || store.users.find(item => item.email === email);
+      if (account?.providers?.[provider] && account.providers[provider] !== claims.sub) return null;
+      if (!account) {
+        account = { id: randomBytes(12).toString("hex"), name: cleanText(name, 120) || email.split("@")[0], email, createdAt: new Date().toISOString() };
+        store.users.push(account);
       }
-      if (provider === "google") user.avatarUrl = googleAvatarUrl(claims.picture) || user.avatarUrl || "";
-      user.providers ||= {};
-      user.providers[provider] = claims.sub;
+      if (provider === "google") account.avatarUrl = googleAvatarUrl(claims.picture) || account.avatarUrl || "";
+      account.providers ||= {};
+      account.providers[provider] = claims.sub;
+      return account;
     });
   } catch (error) {
     console.error("Social account storage failed:", error.code || error.name || "Error");
     return sendOAuthError(response, 500, "Your account could not be saved.");
   }
+  if (!user) return sendOAuthError(response, 409, "That email is already linked to a different social account.");
   await createSession(user, response, true);
   response.writeHead(303, { Location: "/", "Cache-Control": "no-store" });
   response.end();
@@ -299,18 +307,23 @@ async function beginOAuth(provider, response) {
   if (!oauthProviderReady(provider)) return sendOAuthError(response, 503, `${provider === "google" ? "Google" : "Apple"} sign-in credentials are not configured on the server.`);
   const { state, nonce } = await createOAuthState(provider);
   const google = provider === "google";
+  const callback = google ? process.env.GOOGLE_REDIRECT_URI : process.env.APPLE_REDIRECT_URI;
   const endpoint = google ? "https://accounts.google.com/o/oauth2/v2/auth" : "https://appleid.apple.com/auth/authorize";
   const params = new URLSearchParams({
     client_id: google ? process.env.GOOGLE_CLIENT_ID : process.env.APPLE_CLIENT_ID,
-    redirect_uri: google ? process.env.GOOGLE_REDIRECT_URI : process.env.APPLE_REDIRECT_URI,
+    redirect_uri: callback,
     response_type: "code",
     response_mode: google ? "query" : "form_post",
-    scope: google ? "openid email profile" : "openid email name",
+    scope: google ? "openid email profile" : "email name",
     state,
     nonce
   });
   if (google) params.set("access_type", "online");
-  response.writeHead(302, { Location: `${endpoint}?${params}`, "Cache-Control": "no-store" });
+  response.writeHead(302, {
+    Location: `${endpoint}?${params}`,
+    "Set-Cookie": oauthStateCookie(provider, state, new URL(callback).protocol === "https:"),
+    "Cache-Control": "no-store"
+  });
   response.end();
 }
 
@@ -337,50 +350,27 @@ async function exchangeCode(provider, code, redirectUri) {
     clientSecret = `${unsigned}.${signer.sign({ key: privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
   }
   const form = new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: clientId, client_secret: clientSecret });
-  const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form, signal: AbortSignal.timeout(20_000) });
+  const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form, redirect: "error", signal: AbortSignal.timeout(15_000) });
   const result = await response.json();
   if (!response.ok || !result.id_token) throw new Error("oauth_token_exchange_failed");
   return result.id_token;
 }
 
-async function readVerifiedIdentityToken(provider, token) {
-  if (provider === "google") {
-    const response = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(token)}`, { signal: AbortSignal.timeout(15_000) });
-    if (!response.ok) throw new Error("google_token_invalid");
-    return response.json();
-  }
-  const [encodedHeader, encodedPayload, encodedSignature] = token.split(".");
-  if (!encodedHeader || !encodedPayload || !encodedSignature) throw new Error("apple_token_invalid");
-  const header = JSON.parse(Buffer.from(encodedHeader, "base64url").toString("utf8"));
-  const claims = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8"));
-  const response = await fetch("https://appleid.apple.com/auth/keys", { signal: AbortSignal.timeout(15_000) });
-  const { keys } = await response.json();
-  const jwk = keys?.find(key => key.kid === header.kid && key.alg === header.alg);
-  if (!jwk || header.alg !== "RS256") throw new Error("apple_key_missing");
-  const publicKey = createPublicKey({ key: jwk, format: "jwk" });
-  const valid = verifySignature("RSA-SHA256", Buffer.from(`${encodedHeader}.${encodedPayload}`), publicKey, Buffer.from(encodedSignature, "base64url"));
-  if (!valid) throw new Error("apple_signature_invalid");
-  return claims;
-}
-
 async function finishOAuth(provider, request, response, params) {
   const state = params.get("state") || "";
+  if (!state || state !== parseCookies(request)[oauthCookieName(provider)]) {
+    return sendOAuthError(response, 400, "The sign-in session expired or was cancelled. Please try again.");
+  }
   const flow = await consumeOAuthState(state);
   if (!flow || flow.provider !== provider || flow.expiresAt < Date.now() || params.has("error")) return sendOAuthError(response, 400, "The sign-in session expired or was cancelled. Please try again.");
   const code = params.get("code");
   if (!code || !oauthProviderReady(provider)) return sendOAuthError(response, 400, "The provider response was incomplete.");
   try {
     const token = await exchangeCode(provider, code, provider === "google" ? process.env.GOOGLE_REDIRECT_URI : process.env.APPLE_REDIRECT_URI);
-    const claims = await readVerifiedIdentityToken(provider, token);
     const expectedAudience = provider === "google" ? process.env.GOOGLE_CLIENT_ID : process.env.APPLE_CLIENT_ID;
-    const issuerOk = provider === "google"
-      ? ["accounts.google.com", "https://accounts.google.com"].includes(claims.iss)
-      : claims.iss === "https://appleid.apple.com";
-    const expectedNonce = provider === "apple" ? createHash("sha256").update(flow.nonce).digest("hex") : flow.nonce;
-    if (claims.aud !== expectedAudience || !issuerOk || Number(claims.exp) * 1000 <= Date.now() || claims.nonce !== expectedNonce) {
-      return sendOAuthError(response, 401, "The identity response could not be verified.");
-    }
-    return oauthLogin(provider, claims, claims.name || claims.email?.split("@")[0], response);
+    const claims = await verifyOAuthIdentity(provider, token, expectedAudience, flow.nonce);
+    if (!claims) return sendOAuthError(response, 401, "The identity response could not be verified.");
+    return oauthLogin(provider, claims, oauthDisplayName(provider, claims, params), response);
   } catch (error) {
     console.error(`${provider} sign-in failed:`, error.name || "Error");
     return sendOAuthError(response, 502, "The identity provider could not complete sign-in. Please try email and password.");
@@ -604,11 +594,44 @@ async function handleNewsletterSignup(request, response) {
   return sendJson(response, alreadySubscribed ? 200 : 201, { status: "subscribed", alreadySubscribed });
 }
 
+async function handlePhoneVerification(request, response, action) {
+  if (request.method !== "POST") return sendJson(response, 405, { error: "Use POST for phone verification." });
+  const user = await currentUser(request);
+  if (!user) return sendJson(response, 401, { error: "Sign in to verify your phone number." });
+  if (!phoneVerificationReady(process.env)) return sendJson(response, 503, { error: "Text verification is currently unavailable." });
+  let body;
+  try { body = await readJson(request, 2_000); } catch { return sendJson(response, 400, { error: "The verification request could not be read." }); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return sendJson(response, 400, { error: "The verification request could not be read." });
+  }
+  const update = change => updateStore(store => {
+    const account = store.users.find(item => item.id === user.id);
+    if (!account) throw new PhoneVerificationError(401, "Sign in to verify your phone number.");
+    const profile = account.phoneProfile ||= {};
+    change(profile);
+    return profile;
+  });
+  const hour = 60 * 60_000;
+  const ip = request.socket.remoteAddress || "unknown";
+  try {
+    if (action === "phone/send") {
+      const allowSend = phone => allowAuthRequest(request, `phone-send-ip:${ip}`, hour, 15)
+        && allowAuthRequest(request, `phone-send-number:${createHash("sha256").update(phone).digest("hex")}`, hour, 5);
+      return sendJson(response, 200, await sendPhoneCode(process.env, body, update, allowSend));
+    }
+    return sendJson(response, 200, await verifyPhoneCode(process.env, body, update));
+  } catch (error) {
+    if (error instanceof PhoneVerificationError) return sendJson(response, error.status, { error: error.message });
+    throw error;
+  }
+}
+
 async function handleAuth(request, response, action) {
   if (!sameOrigin(request)) return sendJson(response, 403, { error: "This request could not be verified." });
   if (action === "me" && request.method === "GET") {
     return sendJson(response, 200, { user: await currentUser(request) });
   }
+  if (action === "phone/send" || action === "phone/verify") return handlePhoneVerification(request, response, action);
   if (!allowAuthRequest(request)) return sendJson(response, 429, { error: "Too many sign-in attempts. Please wait one minute." });
   if (action === "forgot-password" && request.method === "POST") return handleForgotPassword(request, response);
   if (action === "reset-password" && request.method === "POST") return handleResetPassword(request, response);
@@ -1019,7 +1042,8 @@ async function handleRequest(request, response) {
 
   const page = pathname === "/" ? "/index.html" : /^\/[a-z0-9-]+$/i.test(pathname) ? `${pathname}.html` : pathname;
   const publicFile = /^\/[a-z0-9-]+\.html$/i.test(page)
-    || ["/app.js", "/booking-map.js", "/booking-destinations.js", "/styles.css", "/images/IMAGE-CREDITS.md"].includes(page)
+    || ["/app.js", "/booking-map.js", "/booking-destinations.js", "/phone-input.js", "/styles.css", "/images/IMAGE-CREDITS.md"].includes(page)
+    || /^\/vendor\/intl-tel-input\/(?:css\/intlTelInput\.min\.css|js\/intlTelInputWithUtils\.js|img\/flags(?:@2x)?\.webp)$/.test(page)
     || /^\/images\/[a-z0-9_.-]+\.(?:jpe?g|png|svg|webp|ico|mp4)$/i.test(page);
   try {
     if (!publicFile) throw new Error("not_found");
