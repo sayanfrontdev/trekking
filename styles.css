@@ -406,6 +406,10 @@ body.cookie-consent-open { overflow: hidden; }
 .journey-card-bottom small { color: var(--muted); font-size: 10px; }
 .journey-card-bottom strong { color: var(--ink); font-size: 15px; }
 .journey-card-bottom .text-link { font-size: 11px; }
+<<<<<<< HEAD
+=======
+<<<<<<< HEAD
+>>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
 .journey-enquiry-details { margin: 1rem 0; }
 .journey-enquiry-details > div {
   display: grid;
@@ -416,6 +420,11 @@ body.cookie-consent-open { overflow: hidden; }
 }
 .journey-enquiry-details dt { color: var(--muted); font-weight: 600; }
 .journey-enquiry-details dd { margin: 0; font-weight: 700; text-align: end; }
+<<<<<<< HEAD
+=======
+=======
+>>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
+>>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
 .tag { display: inline-block; padding: 5px 9px; border-radius: 30px; color: var(--navy); background: color-mix(in srgb, var(--navy) 9%, var(--surface)); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
 .feature-split { display: grid; grid-template-columns: 1fr 1fr; gap: 75px; align-items: center; }
 .feature-image { position: relative; min-height: 480px; }
