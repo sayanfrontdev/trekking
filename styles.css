@@ -1568,8 +1568,8 @@ select:disabled { cursor: default; }
   }
 }
 
-@media (min-width: 768px) and (min-height: 540px) and (hover: hover) and (pointer: fine) and (forced-colors: none) {
-  @supports (appearance: base-select) and (position-try-fallbacks: flip-block) and selector(::picker(select)) {
+@media (forced-colors: none) {
+  @supports (appearance: base-select) and selector(::picker(select)) {
     select:not([multiple], .select-picker-dismissing):is(:not([size]), [size="1"]),
     select:not([multiple], .select-picker-dismissing):is(:not([size]), [size="1"])::picker(select) {
       appearance: base-select;
@@ -1634,6 +1634,16 @@ select:disabled { cursor: default; }
     select:not([multiple]):is(:not([size]), [size="1"]) option:not(:disabled):is(:hover, :focus-visible) {
       color: var(--navy);
       background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+    }
+
+    @media (max-width: 767.98px), (max-height: 539.98px), (pointer: coarse) {
+      select:not([multiple]):is(:not([size]), [size="1"])::picker(select) {
+        max-block-size: min(18rem, max(7rem, calc(50dvh - 3rem)));
+      }
+
+      select:not([multiple]):is(:not([size]), [size="1"]) option {
+        min-block-size: 44px;
+      }
     }
   }
 }
