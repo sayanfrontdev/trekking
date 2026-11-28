@@ -1062,14 +1062,18 @@ html[data-theme="dark"] .site-header .navbar .navbar-nav > li > .nav-link.dropdo
   background: rgba(255,255,255,.12);
   color: #fff;
 }
-.home-hero-slider-actions button:hover { background: rgba(255,255,255,.23); }
-.home-hero-playback { position: relative; }
+.home-hero-slider-actions .home-hero-next:hover { background: rgba(255,255,255,.23); }
+.home-hero-playback {
+  position: relative;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
 .home-hero-playback::after {
   position: absolute;
   inset: 0;
   padding: 2px;
   border-radius: inherit;
-  background: conic-gradient(#ffe1c9 var(--slide-progress, 0%), rgba(255,255,255,.19) 0);
+  background: conic-gradient(var(--slide-progress-color, #ffe1c9) var(--slide-progress, 0%), var(--slide-track-color, rgba(255,255,255,.19)) 0);
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
@@ -1078,6 +1082,15 @@ html[data-theme="dark"] .site-header .navbar .navbar-nav > li > .nav-link.dropdo
   pointer-events: none;
 }
 .home-hero-slider :focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+@media (hover: hover) {
+  .home-hero-slider-actions .home-hero-playback:hover {
+    --slide-progress-color: #0a0f16;
+    --slide-track-color: rgba(10,15,22,.24);
+    background-color: #ffe1c9;
+    color: #0a0f16;
+    outline-color: #0a0f16;
+  }
+}
 .home-hero-feature:hover, .home-hero-feature:focus-visible {
   background: rgba(10,15,22,.85);
   color: #fff;

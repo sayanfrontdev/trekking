@@ -3410,7 +3410,6 @@ function route() {
     const destinationTrack = main.querySelector(".home-hero-track");
     const sliderActions = main.querySelector(".home-hero-slider-actions");
     if (destinationTrack?.children.length > 1 && sliderActions) {
-      const slider = destinationTrack.parentElement;
       const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
       const playback = sliderActions.querySelector(".home-hero-playback");
       const slideDuration = 5000;
@@ -3451,7 +3450,7 @@ function route() {
         const now = performance.now();
         const delta = now - lastTick;
         lastTick = now;
-        if (!playing || document.hidden || slider.matches(":hover, :focus-within")) return;
+        if (!playing || document.hidden || destinationTrack.matches(":hover, :focus-within")) return;
         elapsed += Math.min(delta, 100);
         if (elapsed >= slideDuration) advance();
         else updateProgress();
