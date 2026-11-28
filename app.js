@@ -36,15 +36,7 @@ function loadRecaptchaApi() {
   });
   return recaptchaApiPromise;
 }
-<<<<<<< HEAD
 const captchaFormSelector = 'form[data-auth-panel],#plannerForm,#bookingForm,#journeyEnquiryForm,form[data-message],form[data-ai-chat-form],#passwordResetForm';
-=======
-<<<<<<< HEAD
-const captchaFormSelector = 'form[data-auth-panel],#plannerForm,#bookingForm,#journeyEnquiryForm,form[data-message],form[data-ai-chat-form],#passwordResetForm';
-=======
-const captchaFormSelector = 'form[data-auth-panel],#plannerForm,#bookingForm,form[data-message],form[data-ai-chat-form],#passwordResetForm';
->>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
 function mountRecaptchas(root = document) {
   if (!RECAPTCHA_ENABLED) return;
   root.querySelectorAll?.(captchaFormSelector).forEach(form => {
@@ -427,10 +419,6 @@ function pageFile(path) {
   })[path] || `${path.replaceAll("/", "-")}.html`;
   return `/${filename.replace(/\.html$/i, "")}`;
 }
-<<<<<<< HEAD
-=======
-<<<<<<< HEAD
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
 function updateMobileAppNavigation(path, enquiry) {
   const [section, detail] = path.split("/");
   const bookingStatus = ["confirmation", "payment", "payment-success", "payment-failed"].includes(path);
@@ -439,19 +427,6 @@ function updateMobileAppNavigation(path, enquiry) {
   const activeTab = bookingStatus ? "booking" : journey || explores ? "destinations" : path;
   document.body.classList.toggle("app-home", !path);
   document.body.classList.toggle("app-form-screen", ["booking", "planner", "contact", "journey-enquiry", "reset-password", "admin"].includes(path) || bookingStatus);
-<<<<<<< HEAD
-=======
-=======
-function updateMobileAppNavigation(path) {
-  const [section, detail] = path.split("/");
-  const bookingStatus = ["confirmation", "payment", "payment-success", "payment-failed"].includes(path);
-  const journey = section === "trip" || path === "trip-detail";
-  const explores = ["destination", "destinations", "packages", "trip-results", "trekking", "weekend-trips", "departures", "blog", "gallery", "community-photos"].includes(section);
-  const activeTab = bookingStatus ? "booking" : journey || explores ? "destinations" : path;
-  document.body.classList.toggle("app-home", !path);
-  document.body.classList.toggle("app-form-screen", ["booking", "planner", "contact", "reset-password", "admin"].includes(path) || bookingStatus);
->>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
   document.querySelectorAll("[data-app-tab]").forEach(tab => {
     const selected = tab.dataset.appTab === activeTab;
     tab.classList.toggle("is-active", selected);
@@ -464,14 +439,7 @@ function updateMobileAppNavigation(path) {
     confirmation: "Booking status",
     payment: "Booking status",
     "trip-detail": "Journey details",
-<<<<<<< HEAD
     "journey-enquiry": "Send an enquiry",
-=======
-<<<<<<< HEAD
-    "journey-enquiry": "Send an enquiry",
-=======
->>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
     "trip-results": "Trip results"
   };
   const title = section === "destination"
@@ -479,31 +447,13 @@ function updateMobileAppNavigation(path) {
     : routeTitles[path] || cmsPages.find(([key]) => key === path)?.[1];
   const backPath = bookingStatus ? "booking"
     : journey || path === "trip-results" ? "packages"
-<<<<<<< HEAD
     : section === "destination" || path === "journey-enquiry" ? "destinations"
-=======
-<<<<<<< HEAD
-    : section === "destination" || path === "journey-enquiry" ? "destinations"
-=======
-    : section === "destination" ? "destinations"
->>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
     : path === "blog/article" ? "blog"
     : path === "community-photos" ? "gallery"
     : "";
   const back = document.querySelector(".app-back");
-<<<<<<< HEAD
   back.href = enquiry?.href || pageFile(backPath);
   back.setAttribute("aria-label", `Back to ${enquiry?.item.title || cmsPages.find(([key]) => key === backPath)?.[1] || "Home"}`);
-=======
-<<<<<<< HEAD
-  back.href = enquiry?.href || pageFile(backPath);
-  back.setAttribute("aria-label", `Back to ${enquiry?.item.title || cmsPages.find(([key]) => key === backPath)?.[1] || "Home"}`);
-=======
-  back.href = pageFile(backPath);
-  back.setAttribute("aria-label", `Back to ${cmsPages.find(([key]) => key === backPath)?.[1] || "Home"}`);
->>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
   document.querySelector(".app-screen-title").textContent = title || "Trekking";
 }
 function seoImageFor(path, trip) {
@@ -1424,10 +1374,6 @@ function tripDetailHref(slug) {
   const existingTripPages = ["sandakphu", "sikkim", "darjeeling", "kashmir", "himachal", "weekend"];
   return existingTripPages.includes(slug) ? routeHref(`trip/${slug}`) : `trip-detail.html?trip=${encodeURIComponent(slug)}`;
 }
-<<<<<<< HEAD
-=======
-<<<<<<< HEAD
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
 const journeyEnquiryHref = (kind, slug) => `${routeHref("journey-enquiry")}?${new URLSearchParams({ [kind]: slug })}`;
 function escapeEnquiryHtml(value) {
   const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -1459,14 +1405,6 @@ function updateJourneyEnquiryLinks(root, destination) {
 function tripCard(trip) {
   const detailHref = tripDetailHref(trip.slug);
   return `<article class="journey-card"><a class="journey-card-image" href="${detailHref}">${image(trip.image, trip.title)}<span class="journey-badge">${trip.badge}</span></a><div class="journey-card-body"><div class="journey-card-meta"><span><i class="bi bi-geo-alt"></i>${trip.region}</span><span>${trip.category}</span></div><h3><a href="${detailHref}">${trip.title}</a></h3><p>${trip.description}</p><div class="journey-card-bottom"><div><small>Current dates and price</small><br><strong>Confirm by enquiry</strong></div><a class="text-link" href="${journeyEnquiryHref("trip", trip.slug)}" aria-label="Ask us about ${escapeEnquiryHtml(trip.title)}">Ask us <i class="bi bi-arrow-right"></i></a></div></div></article>`;
-<<<<<<< HEAD
-=======
-=======
-function tripCard(trip) {
-  const detailHref = tripDetailHref(trip.slug);
-  return `<article class="journey-card"><a class="journey-card-image" href="${detailHref}">${image(trip.image, trip.title)}<span class="journey-badge">${trip.badge}</span></a><div class="journey-card-body"><div class="journey-card-meta"><span><i class="bi bi-geo-alt"></i>${trip.region}</span><span>${trip.category}</span></div><h3><a href="${detailHref}">${trip.title}</a></h3><p>${trip.description}</p><div class="journey-card-bottom"><div><small>Current dates and price</small><br><strong>Confirm by enquiry</strong></div><a class="text-link" href="contact.html">Ask us <i class="bi bi-arrow-right"></i></a></div></div></article>`;
->>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
 }
 function noResultsMarkup(message, hidden = false) {
   return `<div class="content-panel no-results-message text-center py-5" role="status"${hidden ? " hidden" : ""}><span class="no-results-icon"><i class="bi bi-search" aria-hidden="true"></i></span><h2 class="h4">No results found</h2><p class="mb-0">${message}</p></div>`;
@@ -1963,15 +1901,7 @@ function destinationDetail(slug) {
 }
 function tripDetail(slug) {
   const trip = trips.find(t => t.slug === slug) || trips[0];
-<<<<<<< HEAD
   return `${pageHero(trip.title, trip.description, trip.image, [{ label: "Tour packages", href: "#/packages" }])}<section class="section"><div class="container"><div class="row g-5"><div class="col-lg-8"><span class="tag">${trip.category}</span><h2 class="mt-3">The long way is the lovely way.</h2><p>Come experience the hills at a human pace. This thoughtfully planned journey makes room for local stories, easy moments and time to take it all in. Our trip leaders are on hand to make the days feel seamless, while keeping the experience genuinely local.</p><h3 class="mt-4">The journey, at a glance</h3><div class="row g-3 my-2"><div class="col-6 col-md-3"><div class="content-panel"><small>Duration</small><br><strong>${trip.days}</strong></div></div><div class="col-6 col-md-3"><div class="content-panel"><small>Pace</small><br><strong>${trip.level}</strong></div></div><div class="col-6 col-md-3"><div class="content-panel"><small>Group size</small><br><strong>6–10 people</strong></div></div><div class="col-6 col-md-3"><div class="content-panel"><small>Region</small><br><strong>${trip.region}</strong></div></div></div><h3 class="mt-4">A few things to know</h3><ul><li>Local trip leader and thoughtfully planned daily route</li><li>Handpicked stays and select meals, as detailed in your confirmation</li><li>Small group setting with time to explore independently</li><li>Trip-specific packing and arrival notes shared before departure</li></ul><div class="accordion mt-4" id="tripFaq"><div class="accordion-item"><h3 class="accordion-header"><button class="accordion-button" data-bs-toggle="collapse" data-bs-target="#tripFaqOne">What should I bring?</button></h3><div id="tripFaqOne" class="accordion-collapse collapse show" data-bs-parent="#tripFaq"><div class="accordion-body small>We send a practical packing list based on the season and route before your trip. Good walking shoes and layers are a great place to start.</div></div></div><div class="accordion-item"><h3 class="accordion-header"><button class="accordion-button collapsed" data-bs-toggle="collapse" data-bs-target="#tripFaqTwo">Can I join solo?</button></h3><div id="tripFaqTwo" class="accordion-collapse collapse" data-bs-parent="#tripFaq"><div class="accordion-body small">Absolutely. Many travellers join on their own and meet their group along the way.</div></div></div></div></div><div class="col-lg-4"><div class="sidebar-card" style="top:120px"><span class="tag">Small groups</span><h3 class="mt-3">${trip.title}</h3><p class="small">Starting from</p><div class="h3">${trip.price} <small class="fs-6">/ person</small></div><hr><p><i class="bi bi-calendar3 me-2"></i>Next departure: Nov 18, 2026</p><p><i class="bi bi-check-circle me-2"></i>Flexible date options</p><a class="btn btn-primary-navy w-100 mt-2" href="#/booking">Check availability <i class="bi bi-arrow-right ms-2"></i></a><a class="btn btn-outline-navy w-100 mt-2" href="${journeyEnquiryHref("trip", trip.slug)}">Ask us a question</a><small class="d-block mt-3">Trip details and terms confirmed before booking.</small></div></div></div></div></section>`;
-=======
-<<<<<<< HEAD
-  return `${pageHero(trip.title, trip.description, trip.image, [{ label: "Tour packages", href: "#/packages" }])}<section class="section"><div class="container"><div class="row g-5"><div class="col-lg-8"><span class="tag">${trip.category}</span><h2 class="mt-3">The long way is the lovely way.</h2><p>Come experience the hills at a human pace. This thoughtfully planned journey makes room for local stories, easy moments and time to take it all in. Our trip leaders are on hand to make the days feel seamless, while keeping the experience genuinely local.</p><h3 class="mt-4">The journey, at a glance</h3><div class="row g-3 my-2"><div class="col-6 col-md-3"><div class="content-panel"><small>Duration</small><br><strong>${trip.days}</strong></div></div><div class="col-6 col-md-3"><div class="content-panel"><small>Pace</small><br><strong>${trip.level}</strong></div></div><div class="col-6 col-md-3"><div class="content-panel"><small>Group size</small><br><strong>6–10 people</strong></div></div><div class="col-6 col-md-3"><div class="content-panel"><small>Region</small><br><strong>${trip.region}</strong></div></div></div><h3 class="mt-4">A few things to know</h3><ul><li>Local trip leader and thoughtfully planned daily route</li><li>Handpicked stays and select meals, as detailed in your confirmation</li><li>Small group setting with time to explore independently</li><li>Trip-specific packing and arrival notes shared before departure</li></ul><div class="accordion mt-4" id="tripFaq"><div class="accordion-item"><h3 class="accordion-header"><button class="accordion-button" data-bs-toggle="collapse" data-bs-target="#tripFaqOne">What should I bring?</button></h3><div id="tripFaqOne" class="accordion-collapse collapse show" data-bs-parent="#tripFaq"><div class="accordion-body small>We send a practical packing list based on the season and route before your trip. Good walking shoes and layers are a great place to start.</div></div></div><div class="accordion-item"><h3 class="accordion-header"><button class="accordion-button collapsed" data-bs-toggle="collapse" data-bs-target="#tripFaqTwo">Can I join solo?</button></h3><div id="tripFaqTwo" class="accordion-collapse collapse" data-bs-parent="#tripFaq"><div class="accordion-body small">Absolutely. Many travellers join on their own and meet their group along the way.</div></div></div></div></div><div class="col-lg-4"><div class="sidebar-card" style="top:120px"><span class="tag">Small groups</span><h3 class="mt-3">${trip.title}</h3><p class="small">Starting from</p><div class="h3">${trip.price} <small class="fs-6">/ person</small></div><hr><p><i class="bi bi-calendar3 me-2"></i>Next departure: Nov 18, 2026</p><p><i class="bi bi-check-circle me-2"></i>Flexible date options</p><a class="btn btn-primary-navy w-100 mt-2" href="#/booking">Check availability <i class="bi bi-arrow-right ms-2"></i></a><a class="btn btn-outline-navy w-100 mt-2" href="${journeyEnquiryHref("trip", trip.slug)}">Ask us a question</a><small class="d-block mt-3">Trip details and terms confirmed before booking.</small></div></div></div></div></section>`;
-=======
-  return `${pageHero(trip.title, trip.description, trip.image, [{ label: "Tour packages", href: "#/packages" }])}<section class="section"><div class="container"><div class="row g-5"><div class="col-lg-8"><span class="tag">${trip.category}</span><h2 class="mt-3">The long way is the lovely way.</h2><p>Come experience the hills at a human pace. This thoughtfully planned journey makes room for local stories, easy moments and time to take it all in. Our trip leaders are on hand to make the days feel seamless, while keeping the experience genuinely local.</p><h3 class="mt-4">The journey, at a glance</h3><div class="row g-3 my-2"><div class="col-6 col-md-3"><div class="content-panel"><small>Duration</small><br><strong>${trip.days}</strong></div></div><div class="col-6 col-md-3"><div class="content-panel"><small>Pace</small><br><strong>${trip.level}</strong></div></div><div class="col-6 col-md-3"><div class="content-panel"><small>Group size</small><br><strong>6–10 people</strong></div></div><div class="col-6 col-md-3"><div class="content-panel"><small>Region</small><br><strong>${trip.region}</strong></div></div></div><h3 class="mt-4">A few things to know</h3><ul><li>Local trip leader and thoughtfully planned daily route</li><li>Handpicked stays and select meals, as detailed in your confirmation</li><li>Small group setting with time to explore independently</li><li>Trip-specific packing and arrival notes shared before departure</li></ul><div class="accordion mt-4" id="tripFaq"><div class="accordion-item"><h3 class="accordion-header"><button class="accordion-button" data-bs-toggle="collapse" data-bs-target="#tripFaqOne">What should I bring?</button></h3><div id="tripFaqOne" class="accordion-collapse collapse show" data-bs-parent="#tripFaq"><div class="accordion-body small>We send a practical packing list based on the season and route before your trip. Good walking shoes and layers are a great place to start.</div></div></div><div class="accordion-item"><h3 class="accordion-header"><button class="accordion-button collapsed" data-bs-toggle="collapse" data-bs-target="#tripFaqTwo">Can I join solo?</button></h3><div id="tripFaqTwo" class="accordion-collapse collapse" data-bs-parent="#tripFaq"><div class="accordion-body small">Absolutely. Many travellers join on their own and meet their group along the way.</div></div></div></div></div><div class="col-lg-4"><div class="sidebar-card" style="top:120px"><span class="tag">Small groups</span><h3 class="mt-3">${trip.title}</h3><p class="small">Starting from</p><div class="h3">${trip.price} <small class="fs-6">/ person</small></div><hr><p><i class="bi bi-calendar3 me-2"></i>Next departure: Nov 18, 2026</p><p><i class="bi bi-check-circle me-2"></i>Flexible date options</p><a class="btn btn-primary-navy w-100 mt-2" href="#/booking">Check availability <i class="bi bi-arrow-right ms-2"></i></a><a class="btn btn-outline-navy w-100 mt-2" href="#/contact">Ask us a question</a><small class="d-block mt-3">Trip details and terms confirmed before booking.</small></div></div></div></div></section>`;
->>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
 }
 function finalizeTripDetail(root, trip) {
   root.querySelector(".col-lg-8 > .row.g-3.my-2")?.classList.add("trip-planning-cards");
@@ -1988,15 +1918,7 @@ function finalizeTripDetail(root, trip) {
   const faq = root.querySelector("#tripFaq");
   if (faq) faq.outerHTML = `<section class="content-panel mt-4"><h3 class="h5">Before you confirm</h3><p class="mb-0">Request the current itinerary, route effort, accessibility details, accommodation, transport, inclusions, and total price in writing. Conditions and availability can change.</p></section>`;
   const aside = root.querySelector(".col-lg-4");
-<<<<<<< HEAD
   if (aside) aside.innerHTML = `<div class="content-panel"><span class="tag">${trip.category}</span><h2 class="h4 mt-3">Details to request</h2><ul class="mb-4"><li>Current dates and route access</li><li>Written inclusions and total price</li><li>Transport, accommodation, and meal details</li><li>Walking effort and accessibility information</li></ul><a class="btn btn-primary-navy w-100" href="${routeHref("booking")}?trip=${encodeURIComponent(trip.slug)}">Request this journey</a><a class="btn btn-outline-navy w-100 mt-2" href="${journeyEnquiryHref("trip", trip.slug)}">Ask a question</a></div>`;
-=======
-<<<<<<< HEAD
-  if (aside) aside.innerHTML = `<div class="content-panel"><span class="tag">${trip.category}</span><h2 class="h4 mt-3">Details to request</h2><ul class="mb-4"><li>Current dates and route access</li><li>Written inclusions and total price</li><li>Transport, accommodation, and meal details</li><li>Walking effort and accessibility information</li></ul><a class="btn btn-primary-navy w-100" href="${routeHref("booking")}?trip=${encodeURIComponent(trip.slug)}">Request this journey</a><a class="btn btn-outline-navy w-100 mt-2" href="${journeyEnquiryHref("trip", trip.slug)}">Ask a question</a></div>`;
-=======
-  if (aside) aside.innerHTML = `<div class="content-panel"><span class="tag">${trip.category}</span><h2 class="h4 mt-3">Details to request</h2><ul class="mb-4"><li>Current dates and route access</li><li>Written inclusions and total price</li><li>Transport, accommodation, and meal details</li><li>Walking effort and accessibility information</li></ul><a class="btn btn-primary-navy w-100" href="${routeHref("booking")}?trip=${encodeURIComponent(trip.slug)}">Request this journey</a><a class="btn btn-outline-navy w-100 mt-2" href="contact.html">Ask a question</a></div>`;
->>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
 }
 function blogPage() {
   const featured = articles[0];
@@ -2033,10 +1955,6 @@ function faqAnswer(question) {
   if (question.includes("accommodation")) return "Accommodation differs by route. Ask which stays, room arrangements, meals, and accessibility features are included in the written itinerary.";
   return "Weather, access, and local guidance can change. Confirm the latest route conditions with the provider shortly before travel and follow local safety advice.";
 }
-<<<<<<< HEAD
-=======
-<<<<<<< HEAD
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
 function requestedJourneyEnquiry() {
   const selections = [...new URLSearchParams(location.search)].filter(([kind]) => kind === "trip" || kind === "destination");
   if (selections.length !== 1) return null;
@@ -2125,11 +2043,6 @@ function journeyEnquiryPage(enquiry) {
   </section>`;
 }
 
-<<<<<<< HEAD
-=======
-=======
->>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
 function contactPage() {
   return `${pageHero("Let's talk about the trip", "A question, an idea or just not sure where to start? Send a note for the TREKKING team to review.", photo("photo-1470770841072-f978cf4d019e"))}<section class="page-content"><div class="container"><div class="row g-5"><div class="col-lg-5"><span class="eyebrow">Say hello</span><h2 class="mt-3">We're good listeners.</h2><p class="mt-3">Share what you're dreaming about. We'll help you figure out the rest, one thoughtful step at a time.</p><div class="sidebar-card mt-4"><h3>Reach our team</h3><p><i class="bi bi-telephone me-2"></i><a href="tel:+911234567890">+91 12345 67890</a></p><p><i class="bi bi-envelope me-2"></i><a href="mailto:hello@trekking.example">hello@trekking.example</a></p><p><i class="bi bi-whatsapp me-2"></i>WhatsApp: +91 12345 67890</p><p><i class="bi bi-geo-alt me-2"></i>Office address — add your business address</p><small>Replace contact placeholders with your verified business details.</small></div></div><div class="col-lg-7"><form class="content-panel" data-message="Thanks for reaching out. We'll be in touch soon."><div class="row g-3"><div class="col-md-6"><label class="form-label" for="contactName">Your name</label><input id="contactName" class="form-control" required autocomplete="name" placeholder="Name"></div><div class="col-md-6"><label class="form-label" for="contactEmail">Email address</label><input id="contactEmail" class="form-control" type="email" required autocomplete="email" placeholder="you@example.com"></div><div class="col-md-6"><label class="form-label" for="contactPhone">Phone (optional)</label><input id="contactPhone" class="form-control" type="tel" autocomplete="tel" placeholder="+91"></div><div class="col-md-6"><label class="form-label" for="contactInterest">What are you interested in?</label><select id="contactInterest" class="form-select"><option>Help me choose</option><option>Trekking</option><option>Weekend trip</option><option>Custom journey</option><option>Existing booking</option></select></div><div class="col-12"><label class="form-label" for="contactMessage">Your message</label><textarea id="contactMessage" class="form-control" rows="5" required placeholder="Tell us what you have in mind..."></textarea></div><div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="privacyAgree" required><label class="form-check-label small" for="privacyAgree">I agree to the <a href="#/legal/privacy">Privacy Policy</a> and consent to being contacted about this enquiry.</label></div></div><div class="col-12"><button class="btn btn-primary-navy" type="submit">Send your note <i class="bi bi-arrow-up-right ms-2"></i></button><p class="form-hint small mt-3 mb-0" role="status">Your message will be saved for the trip team.</p></div></div></form></div></div></div></section>`;
 }
@@ -2658,19 +2571,9 @@ async function loadSiteContent() {
       if (select) syncBookingTripOptions(select);
       bookingMap?.update(trips, destinations);
     } else if (main.dataset.staticPage !== "admin") {
-<<<<<<< HEAD
       const hasFormInput = [...main.querySelectorAll("input, textarea, select")].some(field =>
         field.matches("#journeyEnquiryForm input[type='checkbox']") ? field.checked : field.value
       );
-=======
-<<<<<<< HEAD
-      const hasFormInput = [...main.querySelectorAll("input, textarea, select")].some(field =>
-        field.matches("#journeyEnquiryForm input[type='checkbox']") ? field.checked : field.value
-      );
-=======
-      const hasFormInput = [...main.querySelectorAll("input, textarea, select")].some(field => field.value);
->>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
       if (!hasFormInput) route();
     }
     applyStoredSiteAssets(document);
@@ -2912,14 +2815,7 @@ function setupAdminDashboard() {
       addDetail(details, "Name", inquiry.name);
       addDetail(details, "Email", inquiry.email);
       addDetail(details, "Phone", inquiry.phone);
-<<<<<<< HEAD
       if (inquiry.type === "contact") addDetail(details, "Destination", inquiry.place);
-=======
-<<<<<<< HEAD
-      if (inquiry.type === "contact") addDetail(details, "Destination", inquiry.place);
-=======
->>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
       addDetail(details, "Preferred month", inquiry.date || inquiry.dates);
       addDetail(details, "Travellers", inquiry.guests || inquiry.people);
       addDetail(details, "Travel style", inquiry.style);
@@ -3353,29 +3249,13 @@ function route() {
   }
   const path = currentRoute();
   const parts = path.split("/");
-<<<<<<< HEAD
   const enquiry = path === "journey-enquiry" ? requestedJourneyEnquiry() : null;
   updateMobileAppNavigation(path, enquiry);
-=======
-<<<<<<< HEAD
-  const enquiry = path === "journey-enquiry" ? requestedJourneyEnquiry() : null;
-  updateMobileAppNavigation(path, enquiry);
-=======
-  updateMobileAppNavigation(path);
->>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
   let html = publicPageMarkup(path);
   let title = "TREKKING — Explore More. Experience Life.";
   let description = "Thoughtful journeys and mountain adventures across India.";
   if (path === "trip-results") html = tripSearchResultsPage();
-<<<<<<< HEAD
   else if (path === "journey-enquiry") html = journeyEnquiryPage(enquiry);
-=======
-<<<<<<< HEAD
-  else if (path === "journey-enquiry") html = journeyEnquiryPage(enquiry);
-=======
->>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
   else if (path === "trip-detail") {
     const selectedTrip = trips.find(trip => trip.slug === new URLSearchParams(location.search).get("trip"));
     html = selectedTrip ? tripDetail(selectedTrip.slug) : `${pageHero("Trip not found", "This journey is no longer available. Browse our current trips to find another route.")}<section class="page-content"><div class="container">${noResultsMarkup("Browse the current trip collection to find a journey that suits you.")}<div class="text-center mt-3"><a class="btn btn-primary-navy" href="tour-packages.html">Browse all journeys</a></div></div></section>`;
@@ -3583,16 +3463,8 @@ function route() {
   if (homepageStats) homepageStats.outerHTML = statsMarkup();
   animateStats(main);
   rewritePageLinks(main);
-<<<<<<< HEAD
   const detailDestination = parts[0] === "destination" ? destinations.find(item => item.slug === parts[1]) : null;
   updateJourneyEnquiryLinks(main, detailDestination);
-=======
-<<<<<<< HEAD
-  const detailDestination = parts[0] === "destination" ? destinations.find(item => item.slug === parts[1]) : null;
-  updateJourneyEnquiryLinks(main, detailDestination);
-=======
->>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
   setupSectionNavigation(main);
   if (path === "blog") blogPaginationCleanup = setupBlogPagination(main);
   if (path === "faq") main.querySelector(".page-content")?.classList.add("faq-page");
@@ -3606,14 +3478,7 @@ function route() {
   document.querySelector('meta[name="description"]').setAttribute("content", description);
   const canonical = new URL(pageFile(path), location.href);
   if (path === "trip-detail" && detailTrip) canonical.searchParams.set("trip", detailTrip.slug);
-<<<<<<< HEAD
   if (enquiry) canonical.searchParams.set(enquiry.kind, enquiry.item.slug);
-=======
-<<<<<<< HEAD
-  if (enquiry) canonical.searchParams.set(enquiry.kind, enquiry.item.slug);
-=======
->>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
   const canonicalUrl = canonical.href;
   document.querySelector('link[rel="canonical"]').setAttribute("href", canonicalUrl);
   const ogUrl = document.querySelector('meta[property="og:url"]');
@@ -4024,10 +3889,6 @@ async function postLocalRequest(endpoint, payload, method = "POST") {
   if (!response.ok || !result) throw new Error(result?.error || "The request could not be saved.");
   return result;
 }
-<<<<<<< HEAD
-=======
-<<<<<<< HEAD
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
 
 async function submitJourneyEnquiry(form) {
   if (form.dataset.state || !form.reportValidity()) return;
@@ -4083,11 +3944,6 @@ async function submitJourneyEnquiry(form) {
   }
 }
 
-<<<<<<< HEAD
-=======
-=======
->>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
 let razorpayScriptPromise;
 async function startRazorpayCheckout(reference) {
   if (!razorpayScriptPromise) {
@@ -4142,20 +3998,11 @@ document.addEventListener("submit", async event => {
     location.href = `trip-results.html${search ? `?${search}` : ""}`;
     return;
   }
-<<<<<<< HEAD
-=======
-<<<<<<< HEAD
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
   if (form.id === "journeyEnquiryForm") {
     event.preventDefault();
     await submitJourneyEnquiry(form);
     return;
   }
-<<<<<<< HEAD
-=======
-=======
->>>>>>> 4d05a0017a0728c3ab04ddc353adec2879fc353c
->>>>>>> a35d7ce7a2d088d6614e4095b5c0c416ae5a1312
   if (form.id === "plannerForm") {
     event.preventDefault();
     if (Number(form.dataset.currentStep) < 2) {
