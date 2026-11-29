@@ -11,6 +11,7 @@ import { formatSiteSearchContext, siteSearchInstruction } from "./functions/site
 import { resolveJourneyEnquiry, validateJourneyEnquiry } from "./functions/journey-enquiry.mjs";
 import { PhoneVerificationError, phoneVerificationReady, sendPhoneCode, verifyPhoneCode } from "./functions/phone-verification.mjs";
 import { exchangeOAuthIdentity, OAuthExchangeError, oauthCookieName, oauthDisplayName, oauthStateCookie } from "./functions/oauth-identity.mjs";
+import { galleryPreviewSize, galleryReactionResponse, galleryReactionSummaries } from "./functions/gallery-reactions.mjs";
 
 const moduleUrl = typeof import.meta.url === "string" ? import.meta.url : "";
 const root = moduleUrl ? path.dirname(fileURLToPath(moduleUrl)) : process.cwd();
@@ -51,6 +52,7 @@ const storeCollections = {
   users: "users",
   sessions: "sessions",
   passwordResets: "passwordResets",
+  galleryReactions: "galleryReactions",
   bookings: "bookings",
   inquiries: "inquiries",
   payments: "payments"
@@ -59,6 +61,7 @@ const storeKeyFields = {
   users: "id",
   sessions: "tokenHash",
   passwordResets: "tokenHash",
+  galleryReactions: "id",
   bookings: "id",
   inquiries: "id",
   payments: "orderId"
@@ -976,6 +979,54 @@ async function handleBookingStatus(request, response, reference) {
   return sendJson(response, 200, { reference: booking.id, status: booking.status, paymentStatus: booking.paymentStatus || "unpaid", trip: booking.tripName || booking.trip, tripSlug: booking.trip, canPay });
 }
 
+async function readGalleryReactionRows(photos) {
+  const store = await readStore();
+  const names = new Map(store.users.map(user => [user.id, user.name]));
+  return (store.galleryReactions || [])
+    .filter(row => photos.includes(row.photo) && names.has(row.userId))
+    .map(row => ({ ...row, name: names.get(row.userId) }))
+    .sort((first, second) => second.createdAt.localeCompare(first.createdAt) || second.id.localeCompare(first.id));
+}
+
+async function handleGalleryReactions(request, response, url) {
+  const result = await galleryReactionResponse({
+    method: request.method,
+    params: url.searchParams,
+    sameOrigin: sameOrigin(request),
+    readUser: () => currentUser(request),
+    readBody: () => readJson(request, 4096),
+    allowComment: userId => allowAuthRequest(request, `gallery-comment:${userId}`, 60_000, 8),
+    storage: {
+      async summary(photos, userId) {
+        const rows = await readGalleryReactionRows(photos);
+        const ranked = photos.flatMap(photo => ["like", "comment"].flatMap(kind => {
+          const matches = rows.filter(row => row.photo === photo && row.kind === kind);
+          const selected = matches.some(row => row.userId === userId);
+          return matches.slice(0, galleryPreviewSize).map(row => ({ ...row, total: matches.length, selected }));
+        }));
+        return galleryReactionSummaries(photos, ranked);
+      },
+      async list(photo, kind, limit, offset) {
+        const rows = await readGalleryReactionRows([photo]);
+        return rows.filter(row => row.kind === kind).slice(offset, offset + limit);
+      },
+      change(userId, { photo, liked, body, commentId }) {
+        return updateStore(store => {
+          const rows = store.galleryReactions ||= [];
+          const kind = typeof liked === "boolean" ? "like" : "comment";
+          const id = kind === "like" ? crypto.randomUUID() : `${userId}:${commentId}`;
+          const existing = kind === "like"
+            ? rows.findIndex(row => row.photo === photo && row.userId === userId && row.kind === kind)
+            : rows.findIndex(row => row.id === id);
+          if (liked === false && existing >= 0) rows.splice(existing, 1);
+          if (liked !== false && existing < 0) rows.push({ id, photo, kind, userId, body, createdAt: new Date().toISOString() });
+        });
+      }
+    }
+  });
+  return sendJson(response, result.status, result.body);
+}
+
 async function handleRequest(request, response) {
   const url = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
   if (url.pathname === "/api/booking-map-config" && request.method === "GET") {
@@ -988,6 +1039,7 @@ async function handleRequest(request, response) {
   }
   if (url.pathname.startsWith("/auth/")) return handleOAuthRequest(request, response, url);
   if (url.pathname === "/api/chat") return handleChat(request, response);
+  if (url.pathname === "/api/gallery-reactions") return handleGalleryReactions(request, response, url);
   if (url.pathname === "/api/site-content") return handleSiteContent(request, response);
   if (url.pathname === "/api/bookings") return handleInquiry(request, response, "booking");
   if (url.pathname === "/api/inquiries/planner") return handleInquiry(request, response, "planner");

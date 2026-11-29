@@ -2942,11 +2942,319 @@ function setupGalleryFilterScrollbar(row) {
   return () => observer.disconnect();
 }
 
+function galleryPhotoKey(card) {
+  const url = new URL(card.querySelector("img").src);
+  const asset = url.pathname.match(/^\/(?:images|api\/site-assets)\/([^/]+)$/);
+  return asset?.[1] || `${url.origin === location.origin ? "" : url.origin}${url.pathname}${url.search}`;
+}
+
+function setupGalleryReactions(root, cards, tiles, modal, closeViewer) {
+  const endpoint = "/api/gallery-reactions";
+  const controller = new AbortController();
+  const summaries = new Map();
+  const pending = new Set();
+  const compact = new Intl.NumberFormat(undefined, { notation: "compact" });
+  const photoKeys = cards.map(galleryPhotoKey);
+  const keys = [...new Set(photoKeys)];
+  const bars = [];
+  let signedIn = false;
+  let unavailable = false;
+  let refreshId = 0;
+  let detailId = 0;
+  let active;
+  let kind = "comment";
+  let next = null;
+  let draft;
+
+  root.insertAdjacentHTML("beforeend", `<dialog class="gallery-reaction-dialog" aria-labelledby="galleryReactionTitle">
+    <header><div><h2 id="galleryReactionTitle">Photo activity</h2><p data-reaction-title></p></div><button class="gallery-reaction-close" type="button" aria-label="Close photo activity"><i class="bi bi-x-lg" aria-hidden="true"></i></button></header>
+    <div class="gallery-reaction-tabs" role="group" aria-label="Photo activity">
+      <button type="button" data-reaction-tab="comment" aria-pressed="true">Comments</button>
+      <button type="button" data-reaction-tab="like" aria-pressed="false">Likes</button>
+    </div>
+    <div class="gallery-reaction-feed"><p data-reaction-empty role="status"></p><ul data-reaction-list></ul><button class="gallery-reaction-more" type="button" hidden>Show more</button></div>
+    <form class="gallery-comment-form" hidden><label for="galleryComment">Public comment</label><textarea id="galleryComment" rows="2" maxlength="500" required></textarea><button class="btn btn-primary-navy" type="submit">Post comment</button></form>
+    <button class="btn btn-outline-navy gallery-reaction-sign-in" type="button" hidden>Sign in to comment</button>
+    <p class="gallery-reaction-status" role="status"></p>
+  </dialog><p class="visually-hidden" data-gallery-reaction-status role="status"></p>`);
+  const dialog = root.querySelector(".gallery-reaction-dialog");
+  const list = dialog.querySelector("[data-reaction-list]");
+  const empty = dialog.querySelector("[data-reaction-empty]");
+  const more = dialog.querySelector(".gallery-reaction-more");
+  const form = dialog.querySelector(".gallery-comment-form");
+  const field = form.querySelector("textarea");
+  const signIn = dialog.querySelector(".gallery-reaction-sign-in");
+  const status = dialog.querySelector(".gallery-reaction-status");
+  const galleryStatus = root.querySelector("[data-gallery-reaction-status]");
+  const tabs = [...dialog.querySelectorAll("[data-reaction-tab]")];
+
+  async function request(params, change) {
+    const response = await fetch(params ? `${endpoint}?${params}` : endpoint, {
+      cache: "no-store", signal: controller.signal,
+      ...(change && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) })
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result) {
+      throw Object.assign(new Error(result?.error || "Gallery reactions are temporarily unavailable."), { status: response.status });
+    }
+    return result;
+  }
+
+  function paint({ bar, like, comment }) {
+    const summary = summaries.get(bar.dataset.photo);
+    for (const [name, button] of [["like", like], ["comment", comment]]) {
+      const reaction = summary?.[name];
+      const count = reaction?.count || 0;
+      button.querySelector("span").textContent = summary ? compact.format(count) : "–";
+      button.setAttribute("aria-label", `${name === "like" ? "Like photo" : "View comments"}${summary ? `, ${count} ${name}${count === 1 ? "" : "s"}` : ""}`);
+      const preview = bar.querySelector(`[data-gallery-preview="${name}"]`);
+      if (preview.dataset.error) continue;
+      const names = reaction?.names || [];
+      const others = count - names.length;
+      preview.textContent = summary
+        ? names.length
+          ? `${name === "like" ? "Liked by" : "Comments by"} ${names.join(", ")}${others > 0 ? ` +${others} more` : ""}`
+          : `No ${name}s yet`
+        : unavailable ? "Reactions are temporarily unavailable" : "Loading reactions…";
+    }
+    like.setAttribute("aria-pressed", String(Boolean(summary?.like.selected)));
+    like.setAttribute("aria-disabled", String(pending.has(bar.dataset.photo)));
+    like.firstElementChild.className = `bi ${summary?.like.selected ? "bi-heart-fill" : "bi-heart"}`;
+  }
+
+  function paintPanel() {
+    if (!dialog.open) return;
+    const summary = summaries.get(active.photo);
+    for (const tab of tabs) {
+      const tabKind = tab.dataset.reactionTab;
+      tab.setAttribute("aria-pressed", String(tabKind === kind));
+      const label = tabKind === "like" ? "Likes" : "Comments";
+      tab.textContent = summary ? `${label} ${summary[tabKind].count}` : label;
+    }
+    form.hidden = kind !== "comment" || !signedIn;
+    signIn.hidden = kind !== "comment" || signedIn;
+  }
+
+  function paintAll() {
+    bars.forEach(paint);
+    paintPanel();
+  }
+
+  async function refresh() {
+    const id = ++refreshId;
+    try {
+      const batches = [];
+      for (let index = 0; index < keys.length; index += 20) {
+        batches.push(request(new URLSearchParams(keys.slice(index, index + 20).map(photo => ["photo", photo]))));
+      }
+      const results = await Promise.all(batches);
+      if (id !== refreshId || controller.signal.aborted) return;
+      signedIn = results[0].signedIn;
+      unavailable = false;
+      for (const { photos } of results) {
+        for (const [photo, summary] of Object.entries(photos)) if (!pending.has(photo)) summaries.set(photo, summary);
+      }
+    } catch {
+      if (id !== refreshId || controller.signal.aborted) return;
+      unavailable = true;
+    }
+    paintAll();
+  }
+
+  async function save(photo, change) {
+    pending.add(photo);
+    const version = refreshId;
+    paintAll();
+    try {
+      const result = await request(null, { photo, ...change });
+      if (version === refreshId) summaries.set(photo, result.photos[photo]);
+    } finally {
+      pending.delete(photo);
+      if (version !== refreshId && !controller.signal.aborted) refresh();
+      paintAll();
+    }
+  }
+
+  function openSignIn(index, trigger) {
+    if (dialog.open) dialog.close();
+    if (!modal.hidden) {
+      closeViewer();
+      trigger = cards[index];
+    }
+    authPopupController?.open(true, trigger);
+  }
+
+  async function toggleLike(controls) {
+    const { bar, like } = controls;
+    const photo = bar.dataset.photo;
+    if (pending.has(photo)) return;
+    const summary = summaries.get(photo);
+    if (!summary) return;
+    if (!signedIn) return openSignIn(Number(bar.dataset.index), like);
+    const preview = bar.querySelector('[data-gallery-preview="like"]');
+    delete preview.dataset.error;
+    galleryStatus.textContent = "";
+    const liked = !summary.like.selected;
+    if (matchMedia("(hover: none)").matches) bar.dataset.showPreview = "like";
+    try {
+      await save(photo, { liked });
+      if (liked && bar.dataset.photo === photo && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        like.firstElementChild.animate?.([
+          { transform: "scale(.75)" }, { transform: "scale(1.5) rotate(-12deg)", offset: .45 }, { transform: "scale(1)" }
+        ], { duration: 375, easing: "cubic-bezier(.2, .75, .3, 1)" });
+      }
+      galleryStatus.textContent = liked ? "Photo liked." : "Like removed.";
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (error.status === 401) return openSignIn(Number(bar.dataset.index), like);
+      preview.dataset.error = "true";
+      preview.textContent = galleryStatus.textContent = error.message;
+    }
+  }
+
+  async function loadEntries(where = 0) {
+    const id = ++detailId;
+    const currentKind = kind;
+    if (!where) list.replaceChildren();
+    more.hidden = true;
+    empty.textContent = "Loading…";
+    try {
+      const result = await request(new URLSearchParams({ photo: active.photo, kind, offset: where }));
+      if (id !== detailId || !dialog.open) return;
+      for (const entry of result.entries) {
+        const item = document.createElement("li");
+        const name = document.createElement("strong");
+        name.textContent = entry.name;
+        item.append(name);
+        if (currentKind === "comment") {
+          const body = document.createElement("p");
+          body.textContent = entry.body;
+          item.append(body);
+        }
+        list.append(item);
+      }
+      next = result.next;
+      more.hidden = next === null;
+      empty.textContent = list.children.length ? "" : `No ${currentKind}s yet.`;
+    } catch (error) {
+      if (id !== detailId || !dialog.open || controller.signal.aborted) return;
+      empty.textContent = error.message;
+      more.hidden = !where;
+    }
+  }
+
+  function openActivity({ bar, comment }) {
+    const index = Number(bar.dataset.index);
+    active = { photo: photoKeys[index], index, trigger: comment };
+    kind = "comment";
+    draft = null;
+    form.reset();
+    status.textContent = "";
+    dialog.querySelector("[data-reaction-title]").textContent = cards[index].querySelector(".gallery-card-title").textContent;
+    dialog.showModal();
+    document.body.classList.add("gallery-reaction-open");
+    paintPanel();
+    loadEntries();
+  }
+
+  function addBar(container, index) {
+    const bar = document.createElement("div");
+    bar.className = "gallery-reaction-bar";
+    const id = `galleryReactionPreview${bars.length}`;
+    bar.innerHTML = `<button type="button" class="gallery-reaction-button" data-gallery-like aria-pressed="false" aria-describedby="${id}Like"><i class="bi bi-heart" aria-hidden="true"></i><span></span></button>
+      <button type="button" class="gallery-reaction-button" data-gallery-comment aria-haspopup="dialog" aria-describedby="${id}Comment"><i class="bi bi-chat" aria-hidden="true"></i><span></span></button>
+      <span class="gallery-reaction-preview" data-gallery-preview="like" id="${id}Like" role="tooltip"></span>
+      <span class="gallery-reaction-preview" data-gallery-preview="comment" id="${id}Comment" role="tooltip"></span>`;
+    const controls = { bar, like: bar.querySelector("[data-gallery-like]"), comment: bar.querySelector("[data-gallery-comment]") };
+    controls.like.addEventListener("click", () => toggleLike(controls));
+    controls.comment.addEventListener("click", () => openActivity(controls));
+    bars.push(controls);
+    container.append(bar);
+    if (index !== undefined) setPhoto(controls, index);
+    return controls;
+  }
+
+  function setPhoto(controls, index) {
+    controls.bar.dataset.index = index;
+    controls.bar.dataset.photo = photoKeys[index];
+    delete controls.bar.dataset.showPreview;
+    delete controls.bar.querySelector('[data-gallery-preview="like"]').dataset.error;
+    paint(controls);
+  }
+
+  tiles.forEach((tile, index) => addBar(tile, index));
+  const viewerBar = addBar(modal.querySelector(".gallery-lightbox-footer"));
+  dialog.querySelector(".gallery-reaction-close").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    detailId += 1;
+    document.body.classList.remove("gallery-reaction-open");
+  });
+  tabs.forEach(tab => tab.addEventListener("click", () => {
+    if (kind === tab.dataset.reactionTab) return;
+    kind = tab.dataset.reactionTab;
+    status.textContent = "";
+    paintPanel();
+    loadEntries();
+  }));
+  more.addEventListener("click", () => loadEntries(next));
+  signIn.addEventListener("click", () => openSignIn(active.index, active.trigger));
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const { photo, index, trigger } = active;
+    const comment = field.value.trim();
+    if (!comment || pending.has(photo)) return;
+    if (draft?.comment !== comment) draft = { comment, commentId: crypto.randomUUID() };
+    const submit = form.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    status.textContent = "Posting…";
+    try {
+      await save(photo, draft);
+      if (dialog.open && active.photo === photo) {
+        draft = null;
+        form.reset();
+        status.textContent = "Comment posted.";
+        if (kind === "comment") loadEntries();
+      }
+    } catch (error) {
+      if (!dialog.open || active.photo !== photo || controller.signal.aborted) return;
+      if (error.status === 401) openSignIn(index, trigger);
+      else status.textContent = error.message;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+  window.addEventListener("trekking-auth-state", event => {
+    signedIn = Boolean(event.detail.user);
+    paintPanel();
+    refresh();
+  }, { signal: controller.signal });
+  document.addEventListener("pointerdown", event => {
+    for (const { bar } of bars) if (!bar.contains(event.target)) delete bar.dataset.showPreview;
+  }, { signal: controller.signal });
+  refresh();
+  return {
+    show: index => setPhoto(viewerBar, index),
+    cleanup() {
+      controller.abort();
+      if (dialog.open) dialog.close();
+      document.body.classList.remove("gallery-reaction-open");
+    }
+  };
+}
+
 function setupGalleryLightbox(root) {
   const modal = root.querySelector("#galleryLightbox");
   const thumbs = [...root.querySelectorAll("[data-gallery-index]")];
   if (!modal || !thumbs.length) return;
   const grid = root.querySelector("#galleryPhotoGrid");
+  const tiles = thumbs.map(card => {
+    const tile = document.createElement("div");
+    tile.className = "gallery-tile";
+    card.before(tile);
+    tile.append(card);
+    return tile;
+  });
   const filters = [...root.querySelectorAll("[data-gallery-filter]")];
   const cleanupScrollbar = setupGalleryFilterScrollbar(root.querySelector(".gallery-filters"));
   const resultCount = root.querySelector("[data-gallery-result]");
@@ -2966,7 +3274,7 @@ function setupGalleryLightbox(root) {
 
   function updateGrid() {
     const visible = new Set(matching.slice(0, shown));
-    thumbs.forEach(thumb => { thumb.hidden = !visible.has(thumb); });
+    thumbs.forEach((thumb, index) => { tiles[index].hidden = thumb.hidden = !visible.has(thumb); });
     loadMore.hidden = visible.size >= matching.length;
     resultCount.textContent = visible.size < matching.length
       ? `Showing ${visible.size} of ${matching.length} photos`
@@ -2997,6 +3305,7 @@ function setupGalleryLightbox(root) {
     location.textContent = card.dataset.galleryRegion;
     count.textContent = `${current + 1} / ${viewing.length}`;
     previous.disabled = next.disabled = viewing.length < 2;
+    reactions.show(thumbs.indexOf(card));
   };
   const close = () => {
     modal.hidden = true;
@@ -3004,6 +3313,7 @@ function setupGalleryLightbox(root) {
     document.body.classList.remove("gallery-lightbox-open");
     returnFocus?.focus({ preventScroll: true });
   };
+  const reactions = setupGalleryReactions(root, thumbs, tiles, modal, close);
   const open = (card, collection, trigger) => {
     returnFocus = trigger;
     viewing = collection;
@@ -3037,6 +3347,7 @@ function setupGalleryLightbox(root) {
   updateGrid();
   return () => {
     cleanupScrollbar?.();
+    reactions.cleanup();
     document.body.classList.remove("gallery-lightbox-open");
   };
 }

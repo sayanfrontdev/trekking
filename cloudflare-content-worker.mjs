@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { handleAuthRequest, readCurrentUser } from "./functions/auth.mjs";
+import { handleGalleryReactionRequest } from "./functions/gallery-reactions.mjs";
 import { ADMIN_EMAIL, handleSubmissionRequest } from "./functions/submissions.mjs";
 import { verifyRecaptcha } from "./functions/recaptcha.mjs";
 import { handleDestinationWeather } from "./functions/destination-weather.mjs";
@@ -158,6 +159,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/api/booking-map-config" && request.method === "GET") return getBookingMapConfig({ env });
     if (url.pathname === "/api/destination-weather") return handleDestinationWeather(request.method, url);
+    if (url.pathname === "/api/gallery-reactions") return handleGalleryReactionRequest(request, env, url);
     const authResponse = await handleAuthRequest(request, env);
     if (authResponse) return authResponse;
     const submissionResponse = await handleSubmissionRequest(request, env);

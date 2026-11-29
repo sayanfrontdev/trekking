@@ -82,7 +82,7 @@ async function parseJson(request) {
   return JSON.parse(raw);
 }
 
-async function rateLimitReached(env, scope, windowMs, limit) {
+export async function rateLimitReached(env, scope, windowMs, limit) {
   const key = await sha256(scope);
   const now = Date.now();
   const row = await env.DB.prepare(`
