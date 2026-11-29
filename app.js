@@ -806,7 +806,10 @@ function authPopupTemplate() {
               <h3 id="authPhoneTitle"><i class="bi bi-phone" aria-hidden="true"></i> Phone number</h3>
               <button class="auth-account-refresh" type="button" data-phone-edit aria-expanded="false" aria-controls="authPhoneSendForm authPhoneCodeForm">Add number</button>
             </div>
-            <p class="auth-phone-summary" data-phone-summary></p>
+            <p class="auth-phone-summary" data-phone-summary>
+              <span data-phone-number></span>
+              <span class="auth-phone-verified" data-phone-verified hidden><i class="bi bi-patch-check-fill" aria-hidden="true"></i> Verified</span>
+            </p>
             <form id="authPhoneSendForm" data-phone-send hidden>
               <label class="form-label" for="authPhoneInput">Mobile number</label>
               <input class="form-control" id="authPhoneInput" type="tel" autocomplete="tel" placeholder="+91 98765 43210" maxlength="40" required>
@@ -865,7 +868,8 @@ function enhancePasswordFields(root = document) {
 }
 function setupAccountPhoneVerification(section, getVisitorCountry, onVerified) {
   const edit = section.querySelector("[data-phone-edit]");
-  const summary = section.querySelector("[data-phone-summary]");
+  const phoneNumber = section.querySelector("[data-phone-number]");
+  const verified = section.querySelector("[data-phone-verified]");
   const sendForm = section.querySelector("[data-phone-send]");
   const verifyForm = section.querySelector("[data-phone-verify]");
   const phoneInput = sendForm.querySelector("#authPhoneInput");
@@ -1009,11 +1013,10 @@ function setupAccountPhoneVerification(section, getVisitorCountry, onVerified) {
       showForm(null);
     }
     if (sendForm.hidden && verifyForm.hidden) showForm(null);
-    summary.textContent = account?.phone
-      ? `${account.phone} · Verified`
-      : account?.phoneVerificationAvailable
-        ? "Optional. Verify a number to fill it in on forms."
-        : "Text verification is currently unavailable.";
+    phoneNumber.textContent = account?.phone || (account?.phoneVerificationAvailable
+      ? "Optional. Verify a number to fill it in on forms."
+      : "Text verification is currently unavailable.");
+    verified.hidden = !account?.phone;
     updateButtons();
   };
 }

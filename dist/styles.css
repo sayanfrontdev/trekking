@@ -212,6 +212,7 @@ html.auth-popup-open { overflow: hidden; overscroll-behavior: none; scrollbar-gu
 .auth-account-phone .iti__country-selector { border-radius: 9px; color: var(--ink); box-shadow: var(--shadow); }
 .auth-account-phone .iti__country-list { max-height: 210px; }
 .auth-phone-summary, .auth-phone-status { margin: 0; padding: 0 14px 12px; color: var(--muted); font-size: .8rem; }
+.auth-phone-verified { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 4px; color: var(--navy); font-weight: 700; }
 .auth-phone-status { color: var(--navy); }
 .auth-phone-status:empty { display: none; }
 .auth-phone-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
