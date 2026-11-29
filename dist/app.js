@@ -24,8 +24,10 @@ const cmsPages = [
 const sitePageOverrides = new Map();
 const sitePageRequests = new Set();
 function isCurrentSitePageOverride(key, html) {
-  return typeof html === "string" && (key !== "home" ||
-    (html.includes('class="home-hero-slider"') && html.includes('class="home-destination-grid"')));
+  if (typeof html !== "string") return false;
+  if (key === "home") return html.includes('class="home-hero-slider"') && html.includes('class="home-destination-grid"');
+  if (key === "gallery") return html.includes("data-gallery-layout");
+  return true;
 }
 
 const recaptchaRenderPromises = new WeakMap();
@@ -390,6 +392,7 @@ const themeButton = document.querySelector(".theme-toggle");
 const colorThemeButton = document.querySelector(".theme-color-button");
 const colorThemePopover = document.querySelector(".theme-palette-popover");
 let storyFilmCleanup;
+let galleryLightboxCleanup;
 let statsVisibilityHandler;
 let blogPaginationCleanup;
 let cookieConsentController;
@@ -1659,7 +1662,7 @@ function tripDetailHref(slug) {
   return existingTripPages.includes(slug) ? routeHref(`trip/${slug}`) : `trip-detail.html?trip=${encodeURIComponent(slug)}`;
 }
 const journeyEnquiryHref = (kind, slug) => `${routeHref("journey-enquiry")}?${new URLSearchParams({ [kind]: slug })}`;
-function escapeEnquiryHtml(value) {
+function escapeHtml(value) {
   const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   return String(value ?? "").replace(/[&<>"']/g, character => entities[character]);
 }
@@ -1683,12 +1686,12 @@ function updateJourneyEnquiryLinks(root, destination) {
   }
   if (destination && !root.querySelector("[data-destination-enquiry]")) {
     const overview = root.querySelector(".feature-split > div:first-child") || root.querySelector(".page-hero > .container");
-    overview?.insertAdjacentHTML("beforeend", `<div class="mt-3"><a class="btn btn-outline-navy" data-destination-enquiry href="${journeyEnquiryHref("destination", destination.slug)}">Enquire about ${escapeEnquiryHtml(destination.title)} <i class="bi bi-arrow-right ms-2" aria-hidden="true"></i></a></div>`);
+    overview?.insertAdjacentHTML("beforeend", `<div class="mt-3"><a class="btn btn-outline-navy" data-destination-enquiry href="${journeyEnquiryHref("destination", destination.slug)}">Enquire about ${escapeHtml(destination.title)} <i class="bi bi-arrow-right ms-2" aria-hidden="true"></i></a></div>`);
   }
 }
 function tripCard(trip) {
   const detailHref = tripDetailHref(trip.slug);
-  return `<article class="journey-card"><a class="journey-card-image" href="${detailHref}">${image(trip.image, trip.title)}<span class="journey-badge">${trip.badge}</span></a><div class="journey-card-body"><div class="journey-card-meta"><span><i class="bi bi-geo-alt"></i>${trip.region}</span><span>${trip.category}</span></div><h3><a href="${detailHref}">${trip.title}</a></h3><p>${trip.description}</p><div class="journey-card-bottom"><div><small>Current dates and price</small><br><strong>Confirm by enquiry</strong></div><a class="text-link" href="${journeyEnquiryHref("trip", trip.slug)}" aria-label="Ask us about ${escapeEnquiryHtml(trip.title)}">Ask us <i class="bi bi-arrow-right"></i></a></div></div></article>`;
+  return `<article class="journey-card"><a class="journey-card-image" href="${detailHref}">${image(trip.image, trip.title)}<span class="journey-badge">${trip.badge}</span></a><div class="journey-card-body"><div class="journey-card-meta"><span><i class="bi bi-geo-alt"></i>${trip.region}</span><span>${trip.category}</span></div><h3><a href="${detailHref}">${trip.title}</a></h3><p>${trip.description}</p><div class="journey-card-bottom"><div><small>Current dates and price</small><br><strong>Confirm by enquiry</strong></div><a class="text-link" href="${journeyEnquiryHref("trip", trip.slug)}" aria-label="Ask us about ${escapeHtml(trip.title)}">Ask us <i class="bi bi-arrow-right"></i></a></div></div></article>`;
 }
 function noResultsMarkup(message, hidden = false) {
   return `<div class="content-panel no-results-message text-center py-5" role="status"${hidden ? " hidden" : ""}><span class="no-results-icon"><i class="bi bi-search" aria-hidden="true"></i></span><h2 class="h4">No results found</h2><p class="mb-0">${message}</p></div>`;
@@ -2297,13 +2300,13 @@ function journeyEnquiryPage(enquiry) {
 
   const { kind, item, href } = enquiry;
   const isTrip = kind === "trip";
-  const title = escapeEnquiryHtml(item.title);
+  const title = escapeHtml(item.title);
   const nearbyTrips = isTrip ? [] : trips.filter(trip => trip.destinations?.includes(item.slug));
   const details = isTrip
     ? [["Region", item.region], ["Travel style", item.category], ["Walking pace", item.level]]
     : [["Location", item.sub], ["Published journeys", nearbyTrips.length]];
   const travelMonth = new Date().toISOString().slice(0, 7);
-  return `${pageHero(`Enquire about ${title}`, "Ask the trip team about dates, availability, and pricing for the plans you have in mind.", escapeEnquiryHtml(item.image), [
+  return `${pageHero(`Enquire about ${title}`, "Ask the trip team about dates, availability, and pricing for the plans you have in mind.", escapeHtml(item.image), [
     { label: isTrip ? "Tour packages" : "Destinations", href: routeHref(isTrip ? "packages" : "destinations") },
     { label: title, href }
   ])}
@@ -2313,13 +2316,13 @@ function journeyEnquiryPage(enquiry) {
         <aside class="col-lg-4">
           <div class="content-panel">
             <h2 class="h4">${isTrip ? "Journey details" : "Destination details"}</h2>
-            ${item.description ? `<p>${escapeEnquiryHtml(item.description)}</p>` : ""}
-            <dl class="journey-enquiry-details">${details.filter(([, value]) => value || value === 0).map(([label, value]) => `<div><dt>${label}</dt><dd>${escapeEnquiryHtml(value)}</dd></div>`).join("")}</dl>
+            ${item.description ? `<p>${escapeHtml(item.description)}</p>` : ""}
+            <dl class="journey-enquiry-details">${details.filter(([, value]) => value || value === 0).map(([label, value]) => `<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>
             <a class="text-link" href="${href}">View ${isTrip ? "journey" : "destination"} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
           </div>
         </aside>
         <div class="col-lg-8">
-          <form class="content-panel" id="journeyEnquiryForm" data-kind="${kind}" data-slug="${escapeEnquiryHtml(item.slug)}" aria-labelledby="journeyEnquiryHeading">
+          <form class="content-panel" id="journeyEnquiryForm" data-kind="${kind}" data-slug="${escapeHtml(item.slug)}" aria-labelledby="journeyEnquiryHeading">
             <h2 class="h4" id="journeyEnquiryHeading">Your enquiry</h2>
             <p class="small">All fields are required.</p>
             <div class="row g-3">
@@ -2449,11 +2452,6 @@ function departuresPage() {
 function reviewsPage() {
   return `${pageHero("Customer reviews", "Example reviews from a public trekking company profile. These are demo content and are not reviews of this website or its India journeys.", photo("photo-1500530855697-b586d89ba3ee"))}${customerReviewsSection(false)}`;
 }
-function galleryPage() {
-  const gallery = ["photo-1464822759023-fed622ff2c3b","photo-1500530855697-b586d89ba3ee","photo-1470770841072-f978cf4d019e","photo-1500534623283-312aade485b7","photo-1472396961693-142e6e269027","photo-1551632811-561732d1e306","photo-1470252649378-9c29740c9fa8","photo-1500530855697-b586d89ba3ee","photo-1464822759023-fed622ff2c3b","photo-1470770841072-f978cf4d019e","photo-1500534623283-312aade485b7"];
-  return `${pageHero("A little window to the mountains", "A collection of moments, landscapes and little pauses from the places we love.", photo("photo-1500530855697-b586d89ba3ee"))}<section class="page-content"><div class="container"><div class="photo-grid">${gallery.map((p,i)=>image(photo(p,800), `Mountain travel moment ${i+1}`)).join("")}</div><p class="small text-muted mt-3">Photography shown for design preview. Add your own licensed trip photography before launch.</p></div></section>`;
-}
-
 function communityPhotosPage() {
   return `${pageHero("Trail moments, shared by travellers", "A members-only collection of candid moments from the journeys our community takes. Upload a photo for review; approved photos are visible to signed-in members.", photo("photo-1500530855697-b586d89ba3ee"))}<section class="page-content"><div class="container community-photo-page"><div class="content-panel community-photo-upload"><span class="eyebrow">Traveller community</span><h2 class="h3 mt-2">Add your travel moment</h2><p>Share a photo from a trip. Our team reviews every upload before it appears to other members. JPG, PNG, or WebP, up to 5 MB.</p><div class="community-photo-locked" data-community-locked hidden><p class="mb-3">Sign in to view member photos or share your own.</p><button class="btn btn-primary-navy" type="button" data-open-auth>Sign in or create an account</button></div><div data-community-content hidden><form class="community-photo-form" data-community-photo-form><div class="row g-3"><div class="col-12"><label class="form-label" for="communityPhotoFile">Choose a travel photo</label><label class="community-photo-dropzone" data-community-dropzone for="communityPhotoFile"><input class="community-photo-file-input" id="communityPhotoFile" type="file" accept="image/jpeg,image/png,image/webp" required><span class="community-photo-dropzone-icon" aria-hidden="true"><i class="bi bi-cloud-arrow-up"></i></span><span class="community-photo-dropzone-copy"><strong data-community-file-name>Drag and drop your photo here</strong><span data-community-file-hint>or <span class="community-photo-browse">browse files</span> from your device</span><small>JPG, PNG, or WebP · up to 5 MB</small></span></label><div class="community-photo-file-preview" data-community-file-preview hidden></div></div><div class="col-md-6"><label class="form-label" for="communityPhotoLocation">Where was it taken? <span class="fw-normal">(optional)</span></label><input class="form-control" id="communityPhotoLocation" maxlength="120" placeholder="A place or trail"></div><div class="col-md-6"><label class="form-label" for="communityPhotoCaption">Caption <span class="fw-normal">(optional)</span></label><input class="form-control" id="communityPhotoCaption" maxlength="180" placeholder="A short note about this moment"></div><div class="col-12"><button class="btn btn-primary-navy" type="submit">Share photo for review <i class="bi bi-arrow-up-right ms-2"></i></button><p class="community-photo-form-status" data-community-upload-status role="status" aria-live="polite"></p></div></div></form></div></div><section class="community-photo-section" data-community-own-section hidden><div class="section-heading-row"><div><span class="eyebrow">Your uploads</span><h2 class="h3">Your submissions</h2></div></div><div class="community-photo-grid" data-community-own-photos></div></section><section class="community-photo-section"><div class="section-heading-row"><div><span class="eyebrow">From the community</span><h2 class="h3">Approved travel moments</h2></div></div><p class="community-photo-feed-status" data-community-feed-status role="status" aria-live="polite"></p><div class="community-photo-grid" data-community-approved-photos></div></section></div></section>`;
 }
@@ -2811,68 +2809,213 @@ function journeyFeedbackPage() {
   ];
   return `${pageHero("A thoughtful guide to sharing trip feedback", "Useful reviews help future travellers ask better questions. Keep feedback specific, fair, and grounded in your own experience.", photo("photo-1470071459604-3b5ec3a7fe05"))}<section class="page-content"><div class="container"><div class="row g-4">${topics.map(([title, copy]) => `<div class="col-md-4"><article class="content-panel h-100"><span class="eyebrow">A useful review</span><h2 class="h4 mt-3">${title}</h2><p class="mb-0">${copy}</p></article></div>`).join("")}</div><div class="content-panel mt-4"><h2 class="h4">Sharing feedback</h2><p class="mb-0">There is no review submission service connected to this page. Do not enter personal or booking information here.</p></div></div></section>`;
 }
-function distinctGalleryPage() {
-  const images = [
-    ["images/sandakphu-ridge.jpg", "Mountain ridge at Sandakphu, West Bengal"],
-    ["images/sandakphu-snow.jpg", "Snow at Sandakphu in the Singalila range"],
-    ["images/sandakphu-tonglu-hut.jpg", "Trekker hut at Tonglu on the Sandakphu route"],
-    ["images/darjeeling-teascape.jpg", "Tea covered hills in Darjeeling"],
-    ["images/darjeeling-tea-garden.jpg", "Darjeeling tea plantation"],
-    ["images/darjeeling-kanchenjunga.jpg", "Kanchenjunga viewed from Darjeeling"],
-    ["images/sikkim-tsomgo-mist.jpg", "Tsomgo Lake in Sikkim"],
-    ["images/sikkim-tsomgo.jpg", "Tsomgo Lake in East Sikkim"],
-    ["images/sikkim-enchey-monastery.jpg", "Enchey Monastery in Gangtok, Sikkim"],
-    ["images/sikkim-rumtek-monastery.jpg", "Rumtek Monastery in Sikkim"],
-    ["images/kashmir-dal-lake.jpg", "Dal Lake in Srinagar, Kashmir"],
-    ["images/kashmir-baisaran.jpg", "Baisaran Valley near Pahalgam, Kashmir"],
-    ["images/kashmir-pahalgam-trail.jpg", "Walking trail in Pahalgam, Kashmir"],
-    ["images/himachal-barshaini.jpg", "Parvati Valley near Barshaini, Himachal Pradesh"],
-    ["images/himachal-baspa-valley.jpg", "Baspa Valley in Sangla, Himachal Pradesh"],
-    ["images/himachal-spiti-river.jpg", "Spiti River in Himachal Pradesh"],
-    ["images/himachal-key-monastery.jpg", "Key Monastery in Spiti Valley"],
-    ["images/himachal-manali-mountains.jpg", "Mountains near Manali, Himachal Pradesh"]
-  ];
-  return `${pageHero("Landscapes along the way", "A visual field guide to ridgelines, forest paths, water, and the changing light of the hills.", photo("photo-1494783367193-149034c05e8f"))}<section class="page-content"><div class="container"><div class="photo-grid">${images.map(([src, alt], index) => {
-    return `<button class="gallery-photo" type="button" data-gallery-index="${index}" aria-label="View image ${index + 1}: ${alt}" ${index >= 11 ? "hidden" : ""}>${image(photo(src), alt)}</button>`;
-  }).join("")}</div><div class="gallery-load-more-wrap"><button class="btn btn-outline-navy" type="button" data-gallery-load-more>Load more photos <i class="bi bi-arrow-down ms-2" aria-hidden="true"></i></button></div></div></section><div class="gallery-lightbox" id="galleryLightbox" hidden aria-hidden="true"><div class="gallery-lightbox-dialog" role="dialog" aria-modal="true" aria-label="Image viewer" tabindex="-1"><button class="gallery-lightbox-close" type="button" data-gallery-close aria-label="Close image viewer"><i class="bi bi-x-lg" aria-hidden="true"></i></button><button class="gallery-lightbox-nav gallery-lightbox-prev" type="button" data-gallery-prev aria-label="Previous image"><i class="bi bi-chevron-left" aria-hidden="true"></i></button><figure class="gallery-lightbox-figure"><img data-gallery-image alt=""><figcaption><span data-gallery-caption></span><small data-gallery-count></small></figcaption></figure><button class="gallery-lightbox-nav gallery-lightbox-next" type="button" data-gallery-next aria-label="Next image"><i class="bi bi-chevron-right" aria-hidden="true"></i></button></div></div>`;
+const galleryBatchSize = 8;
+const galleryCoverFile = "himachal-spiti-river.jpg";
+const galleryPhotos = [
+  ["darjeeling-tea-garden.jpg", "Darjeeling tea gardens", "Darjeeling", "Tea terraces across a green hillside in Darjeeling"],
+  ["kashmir-baisaran.jpg", "Baisaran Valley", "Kashmir", "A meadow and pine forest beneath the mountains near Pahalgam"],
+  ["sikkim-tsomgo.jpg", "Tsomgo Lake", "Sikkim", "Rocky slopes reflected in Tsomgo Lake in East Sikkim"],
+  ["sandakphu-ridge.jpg", "Sandakphu ridge", "Sandakphu", "Hillside homes facing the snowy Himalayan ridge at Sandakphu"],
+  ["himachal-key-monastery.jpg", "Key Monastery", "Himachal Pradesh", "Key Monastery on a snowy hill in Spiti Valley"],
+  ["sandakphu-tonglu-hut.jpg", "Tonglu trekkers’ hut", "Sandakphu", "Trekker hut at Tonglu on the Sandakphu route"],
+  ["kashmir-dal-lake.jpg", "Dal Lake", "Kashmir", "Houseboats reflected in Dal Lake in Srinagar"],
+  ["sikkim-rumtek-monastery.jpg", "Rumtek Monastery", "Sikkim", "The courtyard of Rumtek Monastery after rain"],
+  ["himachal-spiti-river.jpg", "Spiti River", "Himachal Pradesh", "Spiti River winding through a broad valley below snow-capped peaks"],
+  ["darjeeling-kanchenjunga.jpg", "Kanchenjunga from Darjeeling", "Darjeeling", "Kanchenjunga rising above layered blue ridges"],
+  ["sandakphu-snow.jpg", "Snow on the Singalila range", "Sandakphu", "Snow covering a hillside village at Sandakphu"],
+  ["kashmir-pahalgam-trail.jpg", "Pahalgam forest trail", "Kashmir", "A snowy trail between tall pines in Pahalgam"],
+  ["himachal-baspa-valley.jpg", "Baspa Valley", "Himachal Pradesh", "Snow along the river in Baspa Valley near Sangla"],
+  ["sikkim-enchey-monastery.jpg", "Enchey Monastery", "Sikkim", "Enchey Monastery and its courtyard in Gangtok"],
+  ["darjeeling-teascape.jpg", "Darjeeling hills", "Darjeeling", "Sunlight breaking through the clouds above the Darjeeling hills"],
+  ["himachal-manali-mountains.jpg", "Mountains near Manali", "Himachal Pradesh", "Snow-covered peaks above a forested valley near Manali"],
+  ["sikkim-tsomgo-mist.jpg", "Mist over Tsomgo", "Sikkim", "Clouds drifting down the slopes at Tsomgo Lake"],
+  ["himachal-barshaini.jpg", "Barshaini village", "Himachal Pradesh", "Homes on the steep hillside above Parvati Valley"]
+].map(([file, title, region, alt], order) => ({ file, src: `images/${file}`, title, region, alt, order }));
+
+function upgradeSavedGallery(key, html) {
+  if (key !== "gallery" || typeof html !== "string" || html.includes("data-gallery-layout")) return html;
+  const saved = new DOMParser().parseFromString(html, "text/html");
+  const byFile = new Map(galleryPhotos.map(item => [item.file, item]));
+  const photos = [];
+  for (const img of saved.querySelectorAll(".photo-grid img")) {
+    const src = img.getAttribute("src");
+    if (!src) continue;
+    const alt = img.alt.trim();
+    const file = src.split(/[?#]/)[0].split("/").at(-1);
+    const original = byFile.get(file);
+    photos.push(original
+      ? { ...original, src, alt: alt || original.alt }
+      : { src, title: alt || "Gallery photo", alt });
+  }
+  if (photos.length === galleryPhotos.length && new Set(photos.map(item => item.file)).size === galleryPhotos.length && photos.every(item => item.file)) {
+    photos.sort((first, second) => first.order - second.order);
+  }
+  return galleryPage(photos.length ? photos : galleryPhotos);
 }
+
+function galleryPage(photos = galleryPhotos) {
+  const cover = photos.find(item => item.file === galleryCoverFile) || photos[0];
+  const coverIndex = photos.indexOf(cover);
+  const regions = [...new Set(photos.map(item => item.region).filter(Boolean))].sort((first, second) => first.localeCompare(second));
+  const filters = ["", ...regions].map(region => `<button class="gallery-filter" type="button" data-gallery-filter="${escapeHtml(region)}" aria-pressed="${region === ""}" aria-controls="galleryPhotoGrid">${escapeHtml(region || "All photos")}</button>`).join("");
+  const cards = photos.map((item, index) => `<button class="gallery-photo gallery-card" type="button" data-gallery-index="${index}" data-gallery-region="${escapeHtml(item.region)}" ${index >= galleryBatchSize ? "hidden" : ""}>
+    <img src="${escapeHtml(resolveSiteAsset(item.src))}" alt="${escapeHtml(item.alt)}" loading="lazy" decoding="async">
+    <span class="gallery-card-zoom" aria-hidden="true"><i class="bi bi-arrows-angle-expand"></i></span>
+    <span class="gallery-card-copy">
+      ${item.region ? `<span class="gallery-card-region">${escapeHtml(item.region)}</span>` : ""}
+      <strong class="gallery-card-title">${escapeHtml(item.title)}</strong>
+    </span>
+  </button>`).join("");
+  return `<div class="gallery-page" data-gallery-layout>
+    <section class="gallery-hero gallery-shell" aria-labelledby="galleryTitle">
+      <img class="gallery-hero-image" src="${escapeHtml(resolveSiteAsset(cover.src))}" alt="${escapeHtml(cover.alt)}" fetchpriority="high">
+      <div class="gallery-hero-inner">
+        <nav class="gallery-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><i class="bi bi-chevron-right" aria-hidden="true"></i><span aria-current="page">Gallery</span></nav>
+        <div class="gallery-hero-bottom">
+          <div class="gallery-hero-copy">
+            <h1 id="galleryTitle">The Himalayas <br>in focus</h1>
+            <p>From Darjeeling’s tea gardens to the high valleys of Spiti.</p>
+            <a class="gallery-hero-link" href="#gallery-photos">Browse photos <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
+          </div>
+          <button class="gallery-cover-button" type="button" data-gallery-feature="${coverIndex}" aria-label="Open featured photo, ${escapeHtml(cover.title)}">
+            <span class="gallery-cover-copy"><strong>${escapeHtml(cover.title)}</strong>${cover.region ? `<span>${escapeHtml(cover.region)}</span>` : ""}</span>
+            <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+    <section class="gallery-collection gallery-shell" id="gallery-photos" aria-labelledby="galleryCollectionTitle">
+      <div class="gallery-toolbar">
+        <div class="gallery-toolbar-heading"><h2 id="galleryCollectionTitle">Explore the gallery</h2><p data-gallery-result role="status"></p></div>
+        <div class="gallery-filters" role="group" aria-label="Filter photos by destination">${filters}</div>
+      </div>
+      <div class="gallery-card-grid" id="galleryPhotoGrid">${cards}</div>
+      <div class="gallery-actions">
+        <button class="btn btn-outline-navy gallery-load-more" type="button" data-gallery-load-more>Load more photos <i class="bi bi-plus-lg" aria-hidden="true"></i></button>
+        <a class="gallery-credits" href="/images/IMAGE-CREDITS.md">Photo credits <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+      </div>
+    </section>
+    <div class="gallery-lightbox" id="galleryLightbox" hidden aria-hidden="true">
+      <div class="gallery-lightbox-dialog" role="dialog" aria-modal="true" aria-label="Photo viewer">
+        <button class="gallery-lightbox-close" type="button" data-gallery-close aria-label="Close photo viewer"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        <figure class="gallery-lightbox-figure">
+          <img data-gallery-image alt="">
+          <figcaption class="gallery-lightbox-footer">
+            <div class="gallery-lightbox-copy" aria-live="polite"><strong data-gallery-caption></strong><span data-gallery-location></span></div>
+            <div class="gallery-lightbox-controls">
+              <button class="gallery-lightbox-nav" type="button" data-gallery-prev aria-label="Previous photo"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+              <span class="gallery-lightbox-count" data-gallery-count></span>
+              <button class="gallery-lightbox-nav" type="button" data-gallery-next aria-label="Next photo"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+            </div>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>`;
+}
+
+function setupGalleryFilterScrollbar(row) {
+  if (!row) return;
+  const scrollbar = document.createElement("input");
+  scrollbar.type = "range";
+  scrollbar.className = "gallery-filter-scrollbar";
+  scrollbar.min = "0";
+  scrollbar.hidden = true;
+  scrollbar.setAttribute("aria-label", "Scroll destination filters");
+  row.after(scrollbar);
+
+  const syncScroll = () => { scrollbar.value = String(Math.round(row.scrollLeft)); };
+  const updateScrollbar = () => {
+    const overflow = row.scrollWidth - row.clientWidth;
+    scrollbar.hidden = overflow <= 0;
+    if (scrollbar.hidden) return;
+    scrollbar.max = String(overflow);
+    scrollbar.style.setProperty("--gallery-scroll-thumb-width", `${row.clientWidth / row.scrollWidth * 100}%`);
+    syncScroll();
+  };
+  row.addEventListener("scroll", syncScroll, { passive: true });
+  scrollbar.addEventListener("input", () => { row.scrollLeft = scrollbar.valueAsNumber; });
+  const observer = new ResizeObserver(updateScrollbar);
+  observer.observe(row);
+  for (const filter of row.children) observer.observe(filter);
+  updateScrollbar();
+  return () => observer.disconnect();
+}
+
 function setupGalleryLightbox(root) {
   const modal = root.querySelector("#galleryLightbox");
   const thumbs = [...root.querySelectorAll("[data-gallery-index]")];
   if (!modal || !thumbs.length) return;
+  const grid = root.querySelector("#galleryPhotoGrid");
+  const filters = [...root.querySelectorAll("[data-gallery-filter]")];
+  const cleanupScrollbar = setupGalleryFilterScrollbar(root.querySelector(".gallery-filters"));
+  const resultCount = root.querySelector("[data-gallery-result]");
   const loadMore = root.querySelector("[data-gallery-load-more]");
-  loadMore?.addEventListener("click", () => {
-    const hiddenThumbs = thumbs.filter(thumb => thumb.hidden);
-    hiddenThumbs.slice(0, 6).forEach(thumb => { thumb.hidden = false; });
-    if (!thumbs.some(thumb => thumb.hidden)) loadMore.hidden = true;
-  });
   const imageEl = modal.querySelector("[data-gallery-image]");
   const caption = modal.querySelector("[data-gallery-caption]");
+  const location = modal.querySelector("[data-gallery-location]");
   const count = modal.querySelector("[data-gallery-count]");
+  const previous = modal.querySelector("[data-gallery-prev]");
+  const next = modal.querySelector("[data-gallery-next]");
+  const closeButton = modal.querySelector("[data-gallery-close]");
+  let matching = thumbs;
+  let shown = galleryBatchSize;
+  let viewing = thumbs;
   let current = 0;
   let returnFocus = null;
+
+  function updateGrid() {
+    const visible = new Set(matching.slice(0, shown));
+    thumbs.forEach(thumb => { thumb.hidden = !visible.has(thumb); });
+    loadMore.hidden = visible.size >= matching.length;
+    resultCount.textContent = visible.size < matching.length
+      ? `Showing ${visible.size} of ${matching.length} photos`
+      : `${matching.length} ${matching.length === 1 ? "photo" : "photos"}`;
+  }
+  filters.forEach(filter => filter.addEventListener("click", () => {
+    const region = filter.dataset.galleryFilter;
+    matching = region ? thumbs.filter(thumb => thumb.dataset.galleryRegion === region) : thumbs;
+    shown = galleryBatchSize;
+    grid.classList.toggle("is-filtered", Boolean(region));
+    filters.forEach(button => button.setAttribute("aria-pressed", String(button === filter)));
+    updateGrid();
+  }));
+  loadMore.addEventListener("click", () => {
+    const firstNew = matching[shown];
+    shown += galleryBatchSize;
+    updateGrid();
+    firstNew?.focus();
+  });
+
   const show = index => {
-    current = (index + thumbs.length) % thumbs.length;
-    const thumb = thumbs[current].querySelector("img");
+    current = (index + viewing.length) % viewing.length;
+    const card = viewing[current];
+    const thumb = card.querySelector("img");
     imageEl.src = thumb.src.replace(/w=800/, "w=1800");
     imageEl.alt = thumb.alt;
-    caption.textContent = thumb.alt;
-    count.textContent = `${current + 1} / ${thumbs.length}`;
+    caption.textContent = card.querySelector(".gallery-card-title").textContent.trim();
+    location.textContent = card.dataset.galleryRegion;
+    count.textContent = `${current + 1} / ${viewing.length}`;
+    previous.disabled = next.disabled = viewing.length < 2;
   };
   const close = () => {
     modal.hidden = true;
     modal.setAttribute("aria-hidden", "true");
     document.body.classList.remove("gallery-lightbox-open");
-    returnFocus?.focus();
+    returnFocus?.focus({ preventScroll: true });
   };
-  thumbs.forEach((button, index) => button.addEventListener("click", () => {
-    returnFocus = button;
-    show(index);
+  const open = (card, collection, trigger) => {
+    returnFocus = trigger;
+    viewing = collection;
+    show(viewing.indexOf(card));
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
     document.body.classList.add("gallery-lightbox-open");
-    modal.querySelector("[data-gallery-close]").focus();
-  }));
+    closeButton.focus();
+  };
+  thumbs.forEach(card => card.addEventListener("click", () => open(card, matching, card)));
+  const feature = root.querySelector("[data-gallery-feature]");
+  feature?.addEventListener("click", () => open(thumbs[Number(feature.dataset.galleryFeature)], thumbs, feature));
   modal.addEventListener("click", event => {
     if (event.target === modal || event.target.closest("[data-gallery-close]")) close();
     else if (event.target.closest("[data-gallery-prev]")) show(current - 1);
@@ -2880,8 +3023,10 @@ function setupGalleryLightbox(root) {
   });
   modal.addEventListener("keydown", event => {
     if (event.key === "Escape") close();
-    if (event.key === "ArrowLeft") show(current - 1);
-    if (event.key === "ArrowRight") show(current + 1);
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      show(current + (event.key === "ArrowLeft" ? -1 : 1));
+    }
     if (event.key === "Tab") {
       const focusable = [...modal.querySelectorAll("button:not([disabled])")];
       const first = focusable[0], last = focusable.at(-1);
@@ -2889,6 +3034,11 @@ function setupGalleryLightbox(root) {
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     }
   });
+  updateGrid();
+  return () => {
+    cleanupScrollbar?.();
+    document.body.classList.remove("gallery-lightbox-open");
+  };
 }
 let bookingSessionUser = null;
 function applyStoredSiteAssets(root = document) {
@@ -3592,13 +3742,16 @@ function setupSitePageEditor() {
     const response = await fetch(`/api/site-pages?key=${encodeURIComponent(key)}`, { cache: "no-store" });
     if (response.ok) {
       const result = await response.json();
-      if (!isCurrentSitePageOverride(key, result.page?.html)) {
+      const html = upgradeSavedGallery(key, result.page?.html);
+      if (!isCurrentSitePageOverride(key, html)) {
         renderSections(await loadTemplate(key));
         setStatus("The saved layout is older than the current template. Review the current template before saving.");
         return;
       }
-      renderSections(result.page.html);
-      setStatus(`Loaded saved content. Last updated ${new Date(result.page.updatedAt).toLocaleString()}.`);
+      renderSections(html);
+      setStatus(html !== result.page?.html
+        ? "Loaded saved photos into the current gallery layout."
+        : `Loaded saved content. Last updated ${new Date(result.page.updatedAt).toLocaleString()}.`);
       return;
     }
     if (response.status !== 404 && response.status !== 503) {
@@ -3669,7 +3822,7 @@ function publicPageMarkup(path) {
     case "booking": return bookingPage();
     case "departures": return currentDeparturesPage();
     case "reviews": return reviewsPage();
-    case "gallery": return distinctGalleryPage();
+    case "gallery": return galleryPage();
     case "community-photos": return communityPhotosPage();
     case "blog": return blogPage();
     case "blog/article": return articlePage();
@@ -3685,7 +3838,7 @@ function loadSitePageOverride(path) {
     if (response.status === 404) { sitePageOverrides.set(key, null); return; }
     if (!response.ok) return;
     const result = await response.json();
-    const html = result.page?.html;
+    const html = upgradeSavedGallery(key, result.page?.html);
     const compatible = isCurrentSitePageOverride(key, html);
     sitePageOverrides.set(key, compatible ? html : null);
     if (!compatible) return;
@@ -3762,11 +3915,13 @@ function route() {
     title = `${path.split("/").at(-1).replaceAll("-", " ").replace(/\b\w/g, c => c.toUpperCase())} | TREKKING`;
     const h1 = html.match(/<h1[^>]*>(.*?)<\/h1>/s);
     if (h1) title = `${h1[1].replace(/<[^>]+>/g, "")} | TREKKING`;
-    const intro = html.match(/<section class="page-hero[^"]*"[^>]*>[\s\S]*?<p>(.*?)<\/p>/);
+    const intro = html.match(/<section class="(?:page-hero|gallery-hero)[^"]*"[^>]*>[\s\S]*?<p>(.*?)<\/p>/);
     if (intro) description = intro[1].replace(/<[^>]+>/g, "").slice(0, 155);
   }
   storyFilmCleanup?.();
   storyFilmCleanup = null;
+  galleryLightboxCleanup?.();
+  galleryLightboxCleanup = null;
   tripGuideSearch?.cleanup();
   tripGuideSearch = null;
   blogPaginationCleanup?.();
@@ -3941,7 +4096,7 @@ function route() {
     if (legalContact) legalContact.innerHTML = `For policy questions, email ${bookingEmailLink} or use the <a href="contact.html">contact form</a>.`;
   }
   if (path === "planner") setupPlannerWizard();
-  if (path === "gallery") setupGalleryLightbox(main);
+  if (path === "gallery") galleryLightboxCleanup = setupGalleryLightbox(main);
   if (path === "community-photos") setupCommunityPhotos(main);
   if (!path) {
     main.insertAdjacentHTML("beforeend", storyFilmTemplate());
@@ -3973,7 +4128,8 @@ function route() {
   if (ogUrl) ogUrl.setAttribute("content", canonicalUrl);
   const pageHeroImage = main.querySelector(".page-hero")?.style.getPropertyValue("--page-image") || "";
   const heroImageMatch = pageHeroImage.match(/url\(["']?(.*?)["']?\)/);
-  const socialImage = new URL(heroImageMatch?.[1] || seoImageFor(path, detailTrip), location.href).href;
+  const galleryHeroImage = main.querySelector(".gallery-hero-image")?.getAttribute("src");
+  const socialImage = new URL(galleryHeroImage || heroImageMatch?.[1] || seoImageFor(path, detailTrip), location.href).href;
   const ogImage = document.querySelector('meta[property="og:image"]');
   if (ogImage) ogImage.setAttribute("content", socialImage);
   const ogImageAlt = document.querySelector('meta[property="og:image:alt"]');
