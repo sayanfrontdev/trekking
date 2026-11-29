@@ -10,7 +10,7 @@ import { handleDestinationWeather } from "./functions/destination-weather.mjs";
 import { formatSiteSearchContext, siteSearchInstruction } from "./functions/site-search-context.mjs";
 import { resolveJourneyEnquiry, validateJourneyEnquiry } from "./functions/journey-enquiry.mjs";
 import { PhoneVerificationError, phoneVerificationReady, sendPhoneCode, verifyPhoneCode } from "./functions/phone-verification.mjs";
-import { exchangeOAuthIdentity, OAuthExchangeError, oauthCookieName, oauthDisplayName, oauthStateCookie } from "./functions/oauth-identity.mjs";
+import { exchangeOAuthIdentity, googleAvatarUrl, OAuthExchangeError, oauthCookieName, oauthDisplayName, oauthStateCookie } from "./functions/oauth-identity.mjs";
 import { galleryPreviewSize, galleryReactionResponse, galleryReactionSummaries } from "./functions/gallery-reactions.mjs";
 
 const moduleUrl = typeof import.meta.url === "string" ? import.meta.url : "";
@@ -205,13 +205,6 @@ function publicAccount(user, emailVerified) {
     id: user.id, name: user.name, email: user.email, avatarUrl: user.avatarUrl || null, emailVerified,
     phone: user.phoneProfile?.phone || null, phoneVerificationAvailable: phoneVerificationReady(process.env)
   };
-}
-
-function googleAvatarUrl(value) {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && (url.hostname === "googleusercontent.com" || url.hostname.endsWith(".googleusercontent.com")) ? url.href : "";
-  } catch { return ""; }
 }
 
 function sameOrigin(request) {
@@ -981,10 +974,10 @@ async function handleBookingStatus(request, response, reference) {
 
 async function readGalleryReactionRows(photos) {
   const store = await readStore();
-  const names = new Map(store.users.map(user => [user.id, user.name]));
+  const people = new Map(store.users.map(({ id, name, avatarUrl }) => [id, { name, avatarUrl }]));
   return (store.galleryReactions || [])
-    .filter(row => photos.includes(row.photo) && names.has(row.userId))
-    .map(row => ({ ...row, name: names.get(row.userId) }))
+    .filter(row => photos.includes(row.photo) && people.has(row.userId))
+    .map(row => ({ ...row, ...people.get(row.userId) }))
     .sort((first, second) => second.createdAt.localeCompare(first.createdAt) || second.id.localeCompare(first.id));
 }
 
@@ -1020,6 +1013,16 @@ async function handleGalleryReactions(request, response, url) {
             : rows.findIndex(row => row.id === id);
           if (liked === false && existing >= 0) rows.splice(existing, 1);
           if (liked !== false && existing < 0) rows.push({ id, photo, kind, userId, body, createdAt: new Date().toISOString() });
+        });
+      },
+      manageComment(userId, { photo, id, body, remove }) {
+        return updateStore(store => {
+          const rows = store.galleryReactions || [];
+          const index = rows.findIndex(row => row.id === id && row.photo === photo && row.userId === userId && row.kind === "comment");
+          if (index < 0) return false;
+          if (remove) rows.splice(index, 1);
+          else rows[index].body = body;
+          return true;
         });
       }
     }

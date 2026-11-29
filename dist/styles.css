@@ -809,7 +809,12 @@ body.has-ai-chat .back-to-top { bottom: 90px; }
 .gallery-reaction-button[aria-pressed="true"] { border-color: #ff9ead; color: #ff9ead; background: #371923; }
 .gallery-reaction-button[aria-disabled="true"] { cursor: wait; }
 .gallery-reaction-button i { display: inline-grid; place-items: center; font-size: .95rem; }
-.gallery-reaction-preview { position: absolute; z-index: 2; top: calc(100% + 6px); left: 0; display: -webkit-box; max-width: min(100%, 260px); padding: 7px 10px; overflow: hidden; visibility: hidden; border: 1px solid rgba(255, 255, 255, .22); border-radius: 10px; background: #151c28; color: #fff; box-shadow: 0 5px 16px rgba(0, 0, 0, .3); font-size: .75rem; line-height: 1.35; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.gallery-reaction-preview { position: absolute; z-index: 2; top: calc(100% + 6px); left: 0; display: flex; max-width: min(100%, 260px); align-items: center; gap: 7px; padding: 7px 10px; visibility: hidden; border: 1px solid rgba(255, 255, 255, .22); border-radius: 10px; background: #151c28; color: #fff; box-shadow: 0 5px 16px rgba(0, 0, 0, .3); font-size: .75rem; line-height: 1.35; overflow-wrap: anywhere; }
+.gallery-reaction-preview-text { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.gallery-reaction-avatar { display: block; width: 36px; height: 36px; flex: 0 0 auto; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-soft); object-fit: cover; }
+.gallery-reaction-avatars { display: flex; flex: 0 0 auto; }
+.gallery-reaction-avatars .gallery-reaction-avatar { width: 23px; height: 23px; border: 2px solid #151c28; }
+.gallery-reaction-avatars .gallery-reaction-avatar + .gallery-reaction-avatar { margin-inline-start: -6px; }
 .gallery-reaction-bar:has([data-gallery-like]:focus-visible) [data-gallery-preview="like"],
 .gallery-reaction-bar:has([data-gallery-comment]:focus-visible) [data-gallery-preview="comment"],
 .gallery-reaction-bar[data-show-preview="like"] [data-gallery-preview="like"] { visibility: visible; }
@@ -830,14 +835,21 @@ body.has-ai-chat .back-to-top { bottom: 90px; }
 .gallery-reaction-tabs button[aria-pressed="true"] { border-color: var(--line); background: var(--surface); color: var(--navy); }
 .gallery-reaction-feed { max-height: min(35dvh, 320px); margin-block: 12px; overflow-y: auto; overscroll-behavior: contain; }
 .gallery-reaction-feed ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.gallery-reaction-feed li { padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); font-size: .85rem; overflow-wrap: anywhere; }
+.gallery-reaction-feed li { display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); font-size: .85rem; overflow-wrap: anywhere; }
+.gallery-reaction-feed li > div { min-width: 0; flex: 1; align-self: center; }
+.gallery-comment-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 10px; }
+.gallery-comment-tools { display: flex; gap: 4px; }
+.gallery-comment-tools button { min-height: 32px; padding: 3px 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--navy); font: inherit; font-weight: 700; }
+.gallery-comment-tools button[data-comment-delete] { color: var(--danger-text); }
+.gallery-comment-tools button:hover:enabled { border-color: var(--line); background: var(--surface); }
+.gallery-comment-tools button:disabled { opacity: .6; }
 .gallery-reaction-feed li p { margin: 4px 0 0; white-space: pre-wrap; }
 .gallery-reaction-feed > p, .gallery-reaction-status { margin: 4px 0; color: var(--muted); font-size: .82rem; }
 .gallery-reaction-feed > p:empty, .gallery-reaction-status:empty { display: none; }
 .gallery-reaction-more { margin-block: 8px 0; padding: 5px 0; border: 0; background: none; color: var(--navy); text-decoration: underline; }
 .gallery-comment-form { display: grid; gap: 8px; font-size: .84rem; font-weight: 700; }
 .gallery-comment-form textarea { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); color: var(--ink); font: inherit; font-weight: 400; }
-.gallery-comment-form button { justify-self: end; }
+.gallery-comment-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .gallery-reaction-dialog :focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 .gallery-hero :focus-visible, .gallery-lightbox :focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
 .gallery-actions { display: grid; justify-items: center; gap: 18px; margin-top: clamp(22px, 3.8vw, 44px); }

@@ -14,6 +14,13 @@ const providers = {
 };
 const rsaSigning = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
 
+export function googleAvatarUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && (url.hostname === "googleusercontent.com" || url.hostname.endsWith(".googleusercontent.com")) ? url.href : "";
+  } catch { return ""; }
+}
+
 function decodeBase64Url(value) {
   return Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), character => character.charCodeAt(0));
 }

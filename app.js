@@ -1024,6 +1024,13 @@ function setupAccountPhoneVerification(section, getVisitorCountry, onVerified) {
   };
 }
 
+function initialsAvatar(user) {
+  const initials = (user.name || "").trim().split(/\s+/).slice(0, 2)
+    .map(part => part.match(/[\p{L}\p{N}]/u)?.[0] || "").join("").toUpperCase() || "T";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" rx="40" fill="#022468"/><text x="40" y="42" text-anchor="middle" dominant-baseline="middle" fill="#fff" font-family="Arial,sans-serif" font-size="30" font-weight="700">${initials}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
 function setupAuthPopup() {
   if (!document.querySelector("#authPopup")) document.body.insertAdjacentHTML("beforeend", authPopupTemplate());
   const overlay = document.querySelector("#authPopup");
@@ -1050,12 +1057,6 @@ function setupAuthPopup() {
     signedInUser = { ...signedInUser, phone };
     renderAccountState();
   });
-  function initialsAvatar(user) {
-    const initials = (user.name || "").trim().split(/\s+/).slice(0, 2)
-      .map(part => part.match(/[\p{L}\p{N}]/u)?.[0] || "").join("").toUpperCase() || "T";
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" rx="40" fill="#022468"/><text x="40" y="42" text-anchor="middle" dominant-baseline="middle" fill="#fff" font-family="Arial,sans-serif" font-size="30" font-weight="700">${initials}</text></svg>`;
-    return `data:image/svg+xml,${encodeURIComponent(svg)}`;
-  }
   const accountRequests = memberView.querySelector(".auth-account-requests");
   const profilePhoto = memberView.querySelector(".auth-profile-photo");
   const profilePhotoEdit = profilePhoto.querySelector("[data-edit-profile-photo]");
@@ -2948,6 +2949,18 @@ function galleryPhotoKey(card) {
   return asset?.[1] || `${url.origin === location.origin ? "" : url.origin}${url.pathname}${url.search}`;
 }
 
+function galleryReactionAvatar(person) {
+  const avatar = document.createElement("img");
+  avatar.className = "gallery-reaction-avatar";
+  avatar.alt = "";
+  avatar.loading = "lazy";
+  avatar.decoding = "async";
+  avatar.referrerPolicy = "no-referrer";
+  if (person.avatarUrl) avatar.addEventListener("error", () => { avatar.src = initialsAvatar(person); }, { once: true });
+  avatar.src = person.avatarUrl || initialsAvatar(person);
+  return avatar;
+}
+
 function setupGalleryReactions(root, cards, tiles, modal, closeViewer) {
   const endpoint = "/api/gallery-reactions";
   const controller = new AbortController();
@@ -2956,6 +2969,10 @@ function setupGalleryReactions(root, cards, tiles, modal, closeViewer) {
   const compact = new Intl.NumberFormat(undefined, { notation: "compact" });
   const photoKeys = cards.map(galleryPhotoKey);
   const keys = [...new Set(photoKeys)];
+  const bannerImage = root.querySelector(".gallery-hero-image");
+  const featuredPhoto = root.querySelector("[data-gallery-feature]");
+  const featuredCopy = featuredPhoto?.querySelector(".gallery-cover-copy");
+  const defaultCoverIndex = Number(featuredPhoto?.dataset.galleryFeature);
   const bars = [];
   let signedIn = false;
   let unavailable = false;
@@ -2965,6 +2982,8 @@ function setupGalleryReactions(root, cards, tiles, modal, closeViewer) {
   let kind = "comment";
   let next = null;
   let draft;
+  let editing;
+  let composerText = "";
 
   root.insertAdjacentHTML("beforeend", `<dialog class="gallery-reaction-dialog" aria-labelledby="galleryReactionTitle">
     <header><div><h2 id="galleryReactionTitle">Photo activity</h2><p data-reaction-title></p></div><button class="gallery-reaction-close" type="button" aria-label="Close photo activity"><i class="bi bi-x-lg" aria-hidden="true"></i></button></header>
@@ -2973,7 +2992,10 @@ function setupGalleryReactions(root, cards, tiles, modal, closeViewer) {
       <button type="button" data-reaction-tab="like" aria-pressed="false">Likes</button>
     </div>
     <div class="gallery-reaction-feed"><p data-reaction-empty role="status"></p><ul data-reaction-list></ul><button class="gallery-reaction-more" type="button" hidden>Show more</button></div>
-    <form class="gallery-comment-form" hidden><label for="galleryComment">Public comment</label><textarea id="galleryComment" rows="2" maxlength="500" required></textarea><button class="btn btn-primary-navy" type="submit">Post comment</button></form>
+    <form class="gallery-comment-form" hidden>
+      <label for="galleryComment">Public comment</label><textarea id="galleryComment" rows="2" maxlength="500" required></textarea>
+      <div class="gallery-comment-actions"><button class="btn btn-outline-navy" type="button" data-comment-cancel hidden>Cancel</button><button class="btn btn-primary-navy" type="submit">Post comment</button></div>
+    </form>
     <button class="btn btn-outline-navy gallery-reaction-sign-in" type="button" hidden>Sign in to comment</button>
     <p class="gallery-reaction-status" role="status"></p>
   </dialog><p class="visually-hidden" data-gallery-reaction-status role="status"></p>`);
@@ -2983,15 +3005,18 @@ function setupGalleryReactions(root, cards, tiles, modal, closeViewer) {
   const more = dialog.querySelector(".gallery-reaction-more");
   const form = dialog.querySelector(".gallery-comment-form");
   const field = form.querySelector("textarea");
+  const fieldLabel = form.querySelector("label");
+  const submit = form.querySelector('button[type="submit"]');
+  const cancelEdit = form.querySelector("[data-comment-cancel]");
   const signIn = dialog.querySelector(".gallery-reaction-sign-in");
   const status = dialog.querySelector(".gallery-reaction-status");
   const galleryStatus = root.querySelector("[data-gallery-reaction-status]");
   const tabs = [...dialog.querySelectorAll("[data-reaction-tab]")];
 
-  async function request(params, change) {
+  async function request(params, change, method = "POST") {
     const response = await fetch(params ? `${endpoint}?${params}` : endpoint, {
       cache: "no-store", signal: controller.signal,
-      ...(change && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) })
+      ...(change && { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) })
     });
     const result = await response.json().catch(() => null);
     if (!response.ok || !result) {
@@ -3009,13 +3034,20 @@ function setupGalleryReactions(root, cards, tiles, modal, closeViewer) {
       button.setAttribute("aria-label", `${name === "like" ? "Like photo" : "View comments"}${summary ? `, ${count} ${name}${count === 1 ? "" : "s"}` : ""}`);
       const preview = bar.querySelector(`[data-gallery-preview="${name}"]`);
       if (preview.dataset.error) continue;
-      const names = reaction?.names || [];
-      const others = count - names.length;
-      preview.textContent = summary
-        ? names.length
-          ? `${name === "like" ? "Liked by" : "Comments by"} ${names.join(", ")}${others > 0 ? ` +${others} more` : ""}`
-          : `No ${name}s yet`
-        : unavailable ? "Reactions are temporarily unavailable" : "Loading reactions…";
+      const people = reaction?.people ?? (reaction?.names || []).map(personName => ({ name: personName }));
+      if (!people.length) {
+        preview.textContent = summary ? `No ${name}s yet` : unavailable ? "Reactions are temporarily unavailable" : "Loading reactions…";
+        continue;
+      }
+      const avatars = document.createElement("span");
+      avatars.className = "gallery-reaction-avatars";
+      avatars.append(...people.map(galleryReactionAvatar));
+      const label = document.createElement("span");
+      label.className = "gallery-reaction-preview-text";
+      const names = people.map(person => person.name).join(", ");
+      const others = count - people.length;
+      label.textContent = `${name === "like" ? "Liked by" : "Comments by"} ${names}${others > 0 ? ` +${others} more` : ""}`;
+      preview.replaceChildren(avatars, label);
     }
     like.setAttribute("aria-pressed", String(Boolean(summary?.like.selected)));
     like.setAttribute("aria-disabled", String(pending.has(bar.dataset.photo)));
@@ -3033,11 +3065,42 @@ function setupGalleryReactions(root, cards, tiles, modal, closeViewer) {
     }
     form.hidden = kind !== "comment" || !signedIn;
     signIn.hidden = kind !== "comment" || signedIn;
+    const busy = pending.has(active.photo);
+    field.readOnly = submit.disabled = cancelEdit.disabled = busy;
+    for (const button of list.querySelectorAll("[data-comment-edit], [data-comment-delete]")) button.disabled = busy;
+  }
+
+  function paintBanner() {
+    if (!bannerImage || !featuredPhoto || !featuredCopy) return;
+    let featuredIndex = defaultCoverIndex;
+    let highestLikes = 0;
+    for (const [index, key] of photoKeys.entries()) {
+      const likes = summaries.get(key)?.like.count || 0;
+      if (likes <= highestLikes) continue;
+      featuredIndex = index;
+      highestLikes = likes;
+    }
+    if (featuredIndex === Number(featuredPhoto.dataset.galleryFeature)) return;
+
+    const card = cards[featuredIndex];
+    if (!card) return;
+    const photo = card.querySelector("img");
+    const title = card.querySelector(".gallery-card-title").textContent.trim();
+    const region = card.dataset.galleryRegion || "";
+    bannerImage.setAttribute("src", photo.getAttribute("src"));
+    bannerImage.alt = photo.alt;
+    featuredPhoto.dataset.galleryFeature = featuredIndex;
+    featuredPhoto.setAttribute("aria-label", `Open featured photo, ${title}`);
+    featuredCopy.querySelector("strong").textContent = title;
+    const regionLabel = featuredCopy.querySelector("span") || featuredCopy.appendChild(document.createElement("span"));
+    regionLabel.textContent = region;
+    regionLabel.hidden = !region;
   }
 
   function paintAll() {
     bars.forEach(paint);
     paintPanel();
+    paintBanner();
   }
 
   async function refresh() {
@@ -3061,12 +3124,12 @@ function setupGalleryReactions(root, cards, tiles, modal, closeViewer) {
     paintAll();
   }
 
-  async function save(photo, change) {
+  async function save(photo, change, method) {
     pending.add(photo);
     const version = refreshId;
     paintAll();
     try {
-      const result = await request(null, { photo, ...change });
+      const result = await request(null, { photo, ...change }, method);
       if (version === refreshId) summaries.set(photo, result.photos[photo]);
     } finally {
       pending.delete(photo);
@@ -3112,30 +3175,90 @@ function setupGalleryReactions(root, cards, tiles, modal, closeViewer) {
     }
   }
 
+  function setCommentEditor(entry, trigger) {
+    if (entry && !editing) composerText = field.value;
+    if (!entry && editing) field.value = composerText;
+    editing = entry ? { id: entry.id, trigger } : null;
+    fieldLabel.textContent = editing ? "Edit your comment" : "Public comment";
+    submit.textContent = editing ? "Save changes" : "Post comment";
+    cancelEdit.hidden = !editing;
+    if (entry) {
+      field.value = entry.body;
+      field.focus();
+    }
+  }
+
+  function commentError(error, activity, id) {
+    if (!dialog.open || active !== activity || controller.signal.aborted) return;
+    if (error.status === 401) return openSignIn(activity.index, activity.trigger);
+    status.textContent = error.message;
+    if (error.status === 404) {
+      if (editing?.id === id) setCommentEditor();
+      refresh();
+      if (kind === "comment") loadEntries();
+    }
+  }
+
+  async function deleteComment(entry, activity) {
+    if (active !== activity || pending.has(activity.photo) || !window.confirm("Delete your comment?")) return;
+    status.textContent = "Deleting…";
+    try {
+      await save(activity.photo, { id: entry.id }, "DELETE");
+      if (!dialog.open || active !== activity) return;
+      if (editing?.id === entry.id) setCommentEditor();
+      status.textContent = "Comment deleted.";
+      if (kind === "comment") {
+        field.focus({ preventScroll: true });
+        loadEntries();
+      }
+    } catch (error) {
+      commentError(error, activity, entry.id);
+    }
+  }
+
   async function loadEntries(where = 0) {
     const id = ++detailId;
     const currentKind = kind;
+    const activity = active;
     if (!where) list.replaceChildren();
     more.hidden = true;
     empty.textContent = "Loading…";
     try {
-      const result = await request(new URLSearchParams({ photo: active.photo, kind, offset: where }));
+      const result = await request(new URLSearchParams({ photo: activity.photo, kind, offset: where }));
       if (id !== detailId || !dialog.open) return;
       for (const entry of result.entries) {
         const item = document.createElement("li");
+        const copy = document.createElement("div");
+        const heading = document.createElement("div");
+        heading.className = "gallery-comment-heading";
         const name = document.createElement("strong");
         name.textContent = entry.name;
-        item.append(name);
+        heading.append(name);
+        copy.append(heading);
         if (currentKind === "comment") {
           const body = document.createElement("p");
           body.textContent = entry.body;
-          item.append(body);
+          copy.append(body);
+          if (entry.id) {
+            const actions = document.createElement("span");
+            actions.className = "gallery-comment-tools";
+            actions.innerHTML = `<button type="button" data-comment-edit>Edit</button><button type="button" data-comment-delete>Delete</button>`;
+            const edit = actions.querySelector("[data-comment-edit]");
+            edit.addEventListener("click", () => {
+              status.textContent = "";
+              setCommentEditor(entry, edit);
+            });
+            actions.querySelector("[data-comment-delete]").addEventListener("click", () => deleteComment(entry, activity));
+            heading.append(actions);
+          }
         }
+        item.append(galleryReactionAvatar(entry), copy);
         list.append(item);
       }
       next = result.next;
       more.hidden = next === null;
       empty.textContent = list.children.length ? "" : `No ${currentKind}s yet.`;
+      paintPanel();
     } catch (error) {
       if (id !== detailId || !dialog.open || controller.signal.aborted) return;
       empty.textContent = error.message;
@@ -3148,6 +3271,7 @@ function setupGalleryReactions(root, cards, tiles, modal, closeViewer) {
     active = { photo: photoKeys[index], index, trigger: comment };
     kind = "comment";
     draft = null;
+    setCommentEditor();
     form.reset();
     status.textContent = "";
     dialog.querySelector("[data-reaction-title]").textContent = cards[index].querySelector(".gallery-card-title").textContent;
@@ -3199,35 +3323,40 @@ function setupGalleryReactions(root, cards, tiles, modal, closeViewer) {
   }));
   more.addEventListener("click", () => loadEntries(next));
   signIn.addEventListener("click", () => openSignIn(active.index, active.trigger));
+  cancelEdit.addEventListener("click", () => {
+    const trigger = editing?.trigger;
+    setCommentEditor();
+    status.textContent = "";
+    (trigger?.isConnected ? trigger : field).focus({ preventScroll: true });
+  });
   form.addEventListener("submit", async event => {
     event.preventDefault();
-    const { photo, index, trigger } = active;
+    const activity = active;
+    const id = editing?.id;
     const comment = field.value.trim();
-    if (!comment || pending.has(photo)) return;
-    if (draft?.comment !== comment) draft = { comment, commentId: crypto.randomUUID() };
-    const submit = form.querySelector('button[type="submit"]');
-    submit.disabled = true;
-    status.textContent = "Posting…";
+    if (!comment || pending.has(activity.photo)) return;
+    if (!id && draft?.comment !== comment) draft = { comment, commentId: crypto.randomUUID() };
+    status.textContent = id ? "Saving…" : "Posting…";
     try {
-      await save(photo, draft);
-      if (dialog.open && active.photo === photo) {
-        draft = null;
-        form.reset();
-        status.textContent = "Comment posted.";
-        if (kind === "comment") loadEntries();
-      }
+      await save(activity.photo, id ? { id, comment } : draft, id ? "PATCH" : "POST");
+      if (!dialog.open || active !== activity) return;
+      if (id) setCommentEditor();
+      else { draft = null; form.reset(); }
+      status.textContent = id ? "Comment updated." : "Comment posted.";
+      if (kind === "comment") loadEntries();
     } catch (error) {
-      if (!dialog.open || active.photo !== photo || controller.signal.aborted) return;
-      if (error.status === 401) openSignIn(index, trigger);
-      else status.textContent = error.message;
-    } finally {
-      submit.disabled = false;
+      commentError(error, activity, id);
     }
   });
   window.addEventListener("trekking-auth-state", event => {
     signedIn = Boolean(event.detail.user);
+    if (!signedIn) setCommentEditor();
     paintPanel();
+    if (dialog.open) loadEntries();
     refresh();
+  }, { signal: controller.signal });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refresh();
   }, { signal: controller.signal });
   document.addEventListener("pointerdown", event => {
     for (const { bar } of bars) if (!bar.contains(event.target)) delete bar.dataset.showPreview;

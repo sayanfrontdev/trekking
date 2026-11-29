@@ -178,25 +178,29 @@ function matchesImageSignature(bytes, mimeType) {
   return false;
 }
 
+export function profileImageResponse(row, cacheControl = "private, max-age=3600") {
+  if (!row) return new Response("Profile photo not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+  const bytes = row.data instanceof ArrayBuffer
+    ? new Uint8Array(row.data)
+    : ArrayBuffer.isView(row.data)
+      ? new Uint8Array(row.data.buffer, row.data.byteOffset, row.data.byteLength)
+      : Uint8Array.from(row.data || []);
+  return new Response(bytes, {
+    headers: {
+      "Content-Type": row.mime_type,
+      "Cache-Control": cacheControl,
+      "X-Content-Type-Options": "nosniff"
+    }
+  });
+}
+
 async function profileImage(request, env) {
   const user = await readCurrentUser(request, env);
   if (!user) return json({ error: "Sign in to manage your profile photo." }, 401);
   if (request.method === "GET") {
-    const row = await env.DB.prepare("SELECT mime_type, data, updated_at FROM auth_profile_images WHERE user_id = ?")
+    const row = await env.DB.prepare("SELECT mime_type, data FROM auth_profile_images WHERE user_id = ?")
       .bind(user.id).first();
-    if (!row) return new Response("Profile photo not found", { status: 404, headers: { "Cache-Control": "no-store" } });
-    const bytes = row.data instanceof ArrayBuffer
-      ? new Uint8Array(row.data)
-      : ArrayBuffer.isView(row.data)
-        ? new Uint8Array(row.data.buffer, row.data.byteOffset, row.data.byteLength)
-        : Uint8Array.from(row.data || []);
-    return new Response(bytes, {
-      headers: {
-        "Content-Type": row.mime_type,
-        "Cache-Control": "private, max-age=3600",
-        "X-Content-Type-Options": "nosniff"
-      }
-    });
+    return profileImageResponse(row);
   }
   if (request.method === "DELETE") {
     await env.DB.prepare("DELETE FROM auth_profile_images WHERE user_id = ?").bind(user.id).run();
