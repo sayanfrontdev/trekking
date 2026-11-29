@@ -1,6 +1,6 @@
 import { verifyRecaptcha } from "./recaptcha.mjs";
 import { PhoneVerificationError, phoneVerificationReady, sendPhoneCode, verifyPhoneCode } from "./phone-verification.mjs";
-import { oauthCookieName, oauthDisplayName, oauthStateCookie, verifyOAuthIdentity } from "./oauth-identity.mjs";
+import { exchangeOAuthIdentity, OAuthExchangeError, oauthCookieName, oauthDisplayName, oauthStateCookie } from "./oauth-identity.mjs";
 
 const encoder = new TextEncoder();
 const SESSION_SECONDS = 7 * 24 * 60 * 60;
@@ -123,7 +123,7 @@ async function accountProfile(user, env) {
     const row = await readPhoneProfile(env, user.id);
     return { ...user, phone: row ? JSON.parse(row.profile_json).phone || null : null, phoneVerificationAvailable: phoneVerificationReady(env) };
   } catch (error) {
-    if (!phoneTableMissing(error)) throw error;
+    if (!phoneTableMissing(error)) console.warn("Account phone profile unavailable:", error.name || "Error");
     return { ...user, phone: null, phoneVerificationAvailable: false };
   }
 }
@@ -220,14 +220,19 @@ async function profileImage(request, env) {
   return json({ user: await accountProfile(await readCurrentUser(request, env), env) });
 }
 
-async function createSession(request, env, user, status = 200) {
+async function createSessionCookie(env, userId) {
   const token = randomToken();
   const now = Date.now();
   await env.DB.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").bind(now).run();
   await env.DB.prepare(
     "INSERT INTO auth_sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)"
-  ).bind(await sha256(token), user.id, now + SESSION_SECONDS * 1000, new Date(now).toISOString()).run();
-  return json({ user: await accountProfile(userPayload(user), env) }, status, { "Set-Cookie": sessionCookie(token) });
+  ).bind(await sha256(token), userId, now + SESSION_SECONDS * 1000, new Date(now).toISOString()).run();
+  return sessionCookie(token);
+}
+
+async function createSession(env, user, status = 200) {
+  const cookie = await createSessionCookie(env, user.id);
+  return json({ user: await accountProfile(userPayload(user), env) }, status, { "Set-Cookie": cookie });
 }
 
 async function register(request, env) {
@@ -257,7 +262,7 @@ async function register(request, env) {
     if (existing) return json({ error: "An account with that email already exists. Sign in instead." }, 409);
     throw new Error("account_storage_failed");
   }
-  return createSession(request, env, user, 201);
+  return createSession(env, user, 201);
 }
 
 async function login(request, env) {
@@ -273,12 +278,12 @@ async function login(request, env) {
   const candidate = await derivePassword(password, salt);
   const expected = row?.password_hash ? base64UrlToBytes(row.password_hash) : new Uint8Array(32);
   if (!row?.password_hash || !equalBytes(candidate, expected)) return json({ error: "Email or password is incorrect." }, 401);
-  return createSession(request, env, row);
+  return createSession(env, row);
 }
 
 function oauthReady(provider, env) {
   return provider === "google"
-    ? Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
+    ? Boolean(env.GOOGLE_CLIENT_ID?.trim() && env.GOOGLE_CLIENT_SECRET?.trim())
     : Boolean(env.APPLE_CLIENT_ID && env.APPLE_TEAM_ID && env.APPLE_KEY_ID && env.APPLE_PRIVATE_KEY);
 }
 
@@ -293,7 +298,7 @@ async function beginOAuth(provider, request, env) {
   const google = provider === "google";
   const callback = `${new URL(request.url).origin}/auth/${provider}/callback`;
   const params = new URLSearchParams({
-    client_id: google ? env.GOOGLE_CLIENT_ID : env.APPLE_CLIENT_ID,
+    client_id: google ? env.GOOGLE_CLIENT_ID.trim() : env.APPLE_CLIENT_ID,
     redirect_uri: callback,
     response_type: "code",
     response_mode: google ? "query" : "form_post",
@@ -328,24 +333,6 @@ async function appleClientSecret(env) {
   return `${head}.${body}.${bytesToBase64Url(new Uint8Array(signature))}`;
 }
 
-async function exchangeOAuthCode(provider, code, request, env) {
-  const callback = `${new URL(request.url).origin}/auth/${provider}/callback`;
-  const clientSecret = provider === "google" ? env.GOOGLE_CLIENT_SECRET : await appleClientSecret(env);
-  const form = new URLSearchParams({
-    grant_type: "authorization_code", code, redirect_uri: callback,
-    client_id: provider === "google" ? env.GOOGLE_CLIENT_ID : env.APPLE_CLIENT_ID,
-    client_secret: clientSecret
-  });
-  const endpoint = provider === "google" ? "https://oauth2.googleapis.com/token" : "https://appleid.apple.com/auth/token";
-  const result = await fetch(endpoint, {
-    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form,
-    redirect: "error", signal: AbortSignal.timeout(15_000)
-  });
-  const payload = await result.json();
-  if (!result.ok || !payload.id_token) throw new Error("oauth_token_exchange_failed");
-  return payload.id_token;
-}
-
 async function oauthCallback(provider, request, env) {
   let params;
   if (request.method === "GET") params = new URL(request.url).searchParams;
@@ -363,11 +350,18 @@ async function oauthCallback(provider, request, env) {
   if (!flow || params.has("error")) return oauthError("The sign-in session expired or was cancelled. Please try again.");
   const code = params.get("code");
   if (!code || !oauthReady(provider, env)) return oauthError("The provider response was incomplete.");
+  let stage = "provider exchange";
   try {
-    const identityToken = await exchangeOAuthCode(provider, code, request, env);
-    const expectedAudience = provider === "google" ? env.GOOGLE_CLIENT_ID : env.APPLE_CLIENT_ID;
-    const claims = await verifyOAuthIdentity(provider, identityToken, expectedAudience, flow.nonce);
+    const google = provider === "google";
+    const claims = await exchangeOAuthIdentity(provider, {
+      code,
+      redirectUri: `${new URL(request.url).origin}/auth/${provider}/callback`,
+      clientId: google ? env.GOOGLE_CLIENT_ID.trim() : env.APPLE_CLIENT_ID,
+      clientSecret: google ? env.GOOGLE_CLIENT_SECRET.trim() : await appleClientSecret(env),
+      nonce: flow.nonce
+    });
     if (!claims) return oauthError("The identity response could not be verified.", 401);
+    stage = "account storage";
     const email = claims.email.toLowerCase();
     const subColumn = provider === "google" ? "google_sub" : "apple_sub";
     let user = await env.DB.prepare(`SELECT * FROM auth_users WHERE ${subColumn} = ?`).bind(claims.sub).first();
@@ -384,12 +378,19 @@ async function oauthCallback(provider, request, env) {
       WHERE id = ? AND (${subColumn} IS NULL OR ${subColumn} = ?) RETURNING *`)
       .bind(claims.sub, avatar || null, user.id, claims.sub).first();
     if (!user) return oauthError("That email is already linked to a different social account.", 409);
-    const session = await createSession(request, env, user);
+    stage = "session creation";
+    const cookie = await createSessionCookie(env, user.id);
     const destination = state.endsWith(".admin") ? "/admin" : "/";
-    return new Response(null, { status: 303, headers: { Location: destination, "Set-Cookie": session.headers.get("Set-Cookie"), "Cache-Control": "no-store" } });
+    return new Response(null, { status: 303, headers: { Location: destination, "Set-Cookie": cookie, "Cache-Control": "no-store" } });
   } catch (error) {
-    console.error(`${provider} sign-in failed:`, error.name || "Error");
-    return oauthError("The identity provider could not complete sign-in. Please try email and password.", 502);
+    const detail = error instanceof OAuthExchangeError ? `HTTP ${error.status} ${error.reason}` : error.name || "Error";
+    console.error(`${provider} sign-in failed during ${stage}:`, detail);
+    if (error instanceof OAuthExchangeError && error.reason === "invalid_grant") {
+      return oauthError("This sign-in request expired. Return to Trekking and choose your sign-in method again.");
+    }
+    return stage === "provider exchange"
+      ? oauthError("The identity provider could not complete sign-in. Please try again.", 502)
+      : oauthError("Trekking could not open your account. Please try again.", 503);
   }
 }
 

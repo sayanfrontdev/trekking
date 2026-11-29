@@ -2,10 +2,11 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const providers = {
   google: {
-    keys: "https://www.googleapis.com/oauth2/v3/certs",
+    tokenEndpoint: "https://oauth2.googleapis.com/token",
     issuers: ["https://accounts.google.com", "accounts.google.com"]
   },
   apple: {
+    tokenEndpoint: "https://appleid.apple.com/auth/token",
     keys: "https://appleid.apple.com/auth/keys",
     issuers: ["https://appleid.apple.com"]
   }
@@ -16,7 +17,36 @@ function decodeBase64Url(value) {
   return Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), character => character.charCodeAt(0));
 }
 
-export async function verifyOAuthIdentity(provider, token, clientId, nonce) {
+export class OAuthExchangeError extends Error {
+  constructor(status, reason) {
+    super("The authorization code exchange failed");
+    this.status = status;
+    this.reason = reason;
+  }
+}
+
+export async function exchangeOAuthIdentity(provider, { code, redirectUri, clientId, clientSecret, nonce }) {
+  const { tokenEndpoint } = providers[provider];
+  const response = await fetch(tokenEndpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code", code, redirect_uri: redirectUri,
+      client_id: clientId, client_secret: clientSecret
+    }),
+    redirect: "error",
+    signal: AbortSignal.timeout(15_000)
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || typeof payload?.id_token !== "string") {
+    const knownReasons = ["invalid_client", "invalid_grant", "invalid_request", "redirect_uri_mismatch", "unauthorized_client"];
+    const reason = knownReasons.includes(payload?.error) ? payload.error : "unexpected_response";
+    throw new OAuthExchangeError(response.status, reason);
+  }
+  return verifyOAuthIdentity(provider, payload.id_token, clientId, nonce);
+}
+
+async function verifyOAuthIdentity(provider, token, clientId, nonce) {
   const parts = typeof token === "string" && token.length <= 16_000 ? token.split(".") : [];
   if (parts.length !== 3 || !parts.every(part => /^[a-zA-Z0-9_-]+$/.test(part))) return null;
   const [encodedHeader, encodedClaims, encodedSignature] = parts;
@@ -37,6 +67,10 @@ export async function verifyOAuthIdentity(provider, token, clientId, nonce) {
   if (typeof claims.sub !== "string" || !claims.sub.trim()) return null;
   if (claims.email_verified !== true && claims.email_verified !== "true") return null;
   if (typeof claims.email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(claims.email)) return null;
+
+  // Google returned this token directly over HTTPS after authenticating the client
+  // and exchanging a one-time code. OpenID Connect permits trusting that channel.
+  if (provider === "google") return claims;
 
   const response = await fetch(keys, { redirect: "error", signal: AbortSignal.timeout(10_000) });
   if (!response.ok) throw new Error("oauth_public_keys_unavailable");

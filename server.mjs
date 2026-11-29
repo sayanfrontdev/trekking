@@ -10,7 +10,7 @@ import { handleDestinationWeather } from "./functions/destination-weather.mjs";
 import { formatSiteSearchContext, siteSearchInstruction } from "./functions/site-search-context.mjs";
 import { resolveJourneyEnquiry, validateJourneyEnquiry } from "./functions/journey-enquiry.mjs";
 import { PhoneVerificationError, phoneVerificationReady, sendPhoneCode, verifyPhoneCode } from "./functions/phone-verification.mjs";
-import { oauthCookieName, oauthDisplayName, oauthStateCookie, verifyOAuthIdentity } from "./functions/oauth-identity.mjs";
+import { exchangeOAuthIdentity, OAuthExchangeError, oauthCookieName, oauthDisplayName, oauthStateCookie } from "./functions/oauth-identity.mjs";
 
 const moduleUrl = typeof import.meta.url === "string" ? import.meta.url : "";
 const root = moduleUrl ? path.dirname(fileURLToPath(moduleUrl)) : process.cwd();
@@ -242,7 +242,7 @@ async function createSession(user, response, emailVerified = false) {
 
 function oauthProviderReady(provider) {
   return provider === "google"
-    ? Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REDIRECT_URI)
+    ? Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim() && process.env.GOOGLE_REDIRECT_URI)
     : Boolean(process.env.APPLE_CLIENT_ID && process.env.APPLE_TEAM_ID && process.env.APPLE_KEY_ID && process.env.APPLE_PRIVATE_KEY_PATH && process.env.APPLE_REDIRECT_URI);
 }
 
@@ -310,7 +310,7 @@ async function beginOAuth(provider, response) {
   const callback = google ? process.env.GOOGLE_REDIRECT_URI : process.env.APPLE_REDIRECT_URI;
   const endpoint = google ? "https://accounts.google.com/o/oauth2/v2/auth" : "https://appleid.apple.com/auth/authorize";
   const params = new URLSearchParams({
-    client_id: google ? process.env.GOOGLE_CLIENT_ID : process.env.APPLE_CLIENT_ID,
+    client_id: google ? process.env.GOOGLE_CLIENT_ID.trim() : process.env.APPLE_CLIENT_ID,
     redirect_uri: callback,
     response_type: "code",
     response_mode: google ? "query" : "form_post",
@@ -327,33 +327,17 @@ async function beginOAuth(provider, response) {
   response.end();
 }
 
-async function exchangeCode(provider, code, redirectUri) {
-  let clientSecret;
-  let endpoint;
-  let clientId;
-  if (provider === "google") {
-    clientId = process.env.GOOGLE_CLIENT_ID;
-    clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-    endpoint = "https://oauth2.googleapis.com/token";
-  } else {
-    clientId = process.env.APPLE_CLIENT_ID;
-    endpoint = "https://appleid.apple.com/auth/token";
-    const keyPath = path.resolve(root, process.env.APPLE_PRIVATE_KEY_PATH);
-    const privateKey = await readFile(keyPath, "utf8");
-    const now = Math.floor(Date.now() / 1000);
-    const header = Buffer.from(JSON.stringify({ alg: "ES256", kid: process.env.APPLE_KEY_ID })).toString("base64url");
-    const payload = Buffer.from(JSON.stringify({ iss: process.env.APPLE_TEAM_ID, iat: now, exp: now + 300, aud: "https://appleid.apple.com", sub: clientId })).toString("base64url");
-    const unsigned = `${header}.${payload}`;
-    const signer = createSign("SHA256");
-    signer.update(unsigned);
-    signer.end();
-    clientSecret = `${unsigned}.${signer.sign({ key: privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
-  }
-  const form = new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: clientId, client_secret: clientSecret });
-  const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form, redirect: "error", signal: AbortSignal.timeout(15_000) });
-  const result = await response.json();
-  if (!response.ok || !result.id_token) throw new Error("oauth_token_exchange_failed");
-  return result.id_token;
+async function appleClientSecret() {
+  const keyPath = path.resolve(root, process.env.APPLE_PRIVATE_KEY_PATH);
+  const privateKey = await readFile(keyPath, "utf8");
+  const now = Math.floor(Date.now() / 1000);
+  const header = Buffer.from(JSON.stringify({ alg: "ES256", kid: process.env.APPLE_KEY_ID })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({ iss: process.env.APPLE_TEAM_ID, iat: now, exp: now + 300, aud: "https://appleid.apple.com", sub: process.env.APPLE_CLIENT_ID })).toString("base64url");
+  const unsigned = `${header}.${payload}`;
+  const signer = createSign("SHA256");
+  signer.update(unsigned);
+  signer.end();
+  return `${unsigned}.${signer.sign({ key: privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
 }
 
 async function finishOAuth(provider, request, response, params) {
@@ -366,14 +350,23 @@ async function finishOAuth(provider, request, response, params) {
   const code = params.get("code");
   if (!code || !oauthProviderReady(provider)) return sendOAuthError(response, 400, "The provider response was incomplete.");
   try {
-    const token = await exchangeCode(provider, code, provider === "google" ? process.env.GOOGLE_REDIRECT_URI : process.env.APPLE_REDIRECT_URI);
-    const expectedAudience = provider === "google" ? process.env.GOOGLE_CLIENT_ID : process.env.APPLE_CLIENT_ID;
-    const claims = await verifyOAuthIdentity(provider, token, expectedAudience, flow.nonce);
+    const google = provider === "google";
+    const claims = await exchangeOAuthIdentity(provider, {
+      code,
+      redirectUri: google ? process.env.GOOGLE_REDIRECT_URI : process.env.APPLE_REDIRECT_URI,
+      clientId: google ? process.env.GOOGLE_CLIENT_ID.trim() : process.env.APPLE_CLIENT_ID,
+      clientSecret: google ? process.env.GOOGLE_CLIENT_SECRET.trim() : await appleClientSecret(),
+      nonce: flow.nonce
+    });
     if (!claims) return sendOAuthError(response, 401, "The identity response could not be verified.");
     return oauthLogin(provider, claims, oauthDisplayName(provider, claims, params), response);
   } catch (error) {
-    console.error(`${provider} sign-in failed:`, error.name || "Error");
-    return sendOAuthError(response, 502, "The identity provider could not complete sign-in. Please try email and password.");
+    const detail = error instanceof OAuthExchangeError ? `HTTP ${error.status} ${error.reason}` : error.name || "Error";
+    console.error(`${provider} sign-in failed during provider exchange:`, detail);
+    if (error instanceof OAuthExchangeError && error.reason === "invalid_grant") {
+      return sendOAuthError(response, 400, "This sign-in request expired. Return to Trekking and choose your sign-in method again.");
+    }
+    return sendOAuthError(response, 502, "The identity provider could not complete sign-in. Please try again.");
   }
 }
 
