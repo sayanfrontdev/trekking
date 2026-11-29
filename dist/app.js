@@ -4283,19 +4283,86 @@ document.addEventListener("keydown", event => {
     colorThemeButton.focus();
   }
 });
-function persistTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  localStorage.setItem("trekking-theme", theme);
-  document.documentElement.style.setProperty("--navy", theme === "dark" ? activeAccentPalette.darkLink : activeAccentPalette.lightLink);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", activeAccentPalette.brand);
-  const dark = theme === "dark";
-  themeButton.innerHTML = `<i class="bi ${dark ? "bi-sun" : "bi-moon-stars"}"></i>`;
-  themeButton.setAttribute("aria-label", `Switch to ${dark ? "light" : "dark"} mode`);
-  themeButton.title = `Switch to ${dark ? "light" : "dark"} mode`;
+function setupThemeMode() {
+  const storageKey = "trekking-theme";
+  const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+  const modes = [
+    { id: "system", label: "System default", icon: "bi-circle-half" },
+    { id: "light", label: "Light", icon: "bi-sun" },
+    { id: "dark", label: "Dark", icon: "bi-moon-stars" }
+  ];
+  const savedMode = localStorage.getItem(storageKey);
+  let selectedMode = modes.find(mode => mode.id === savedMode) || modes[0];
+  const control = document.createElement("div");
+  control.className = "theme-mode-control";
+  themeButton.before(control);
+  control.append(themeButton);
+  control.insertAdjacentHTML("beforeend", `<div class="theme-palette-popover theme-mode-popover" id="siteThemeModes" role="group" aria-label="Choose a theme" hidden>
+    ${modes.map(mode => `<button class="theme-palette-option" type="button" data-theme-mode="${mode.id}" aria-pressed="false">
+      <i class="bi ${mode.icon} theme-mode-icon" aria-hidden="true"></i>
+      <span class="theme-palette-label">${mode.label}</span>
+      <i class="bi bi-check2 theme-palette-selected" aria-hidden="true"></i>
+    </button>`).join("")}
+  </div>`);
+  const choices = control.querySelector("#siteThemeModes");
+  themeButton.setAttribute("aria-controls", choices.id);
+
+  function applyTheme() {
+    const root = document.documentElement;
+    const dark = selectedMode.id === "system" ? systemTheme.matches : selectedMode.id === "dark";
+    root.dataset.theme = dark ? "dark" : "light";
+    root.style.setProperty("--navy", dark ? activeAccentPalette.darkLink : activeAccentPalette.lightLink);
+    themeButton.innerHTML = `<i class="bi ${selectedMode.icon}" aria-hidden="true"></i>`;
+    themeButton.setAttribute("aria-label", `Choose a theme. Current theme: ${selectedMode.label}`);
+    themeButton.title = `Theme: ${selectedMode.label}`;
+    choices.querySelectorAll("[data-theme-mode]").forEach(option => {
+      option.setAttribute("aria-pressed", String(option.dataset.themeMode === selectedMode.id));
+    });
+  }
+
+  function setOpen(open) {
+    choices.hidden = !open;
+    themeButton.setAttribute("aria-expanded", String(open));
+    choices.style.removeProperty("transform");
+    if (open) {
+      const bounds = choices.getBoundingClientRect();
+      const left = Math.max(8, Math.min(bounds.left, window.innerWidth - bounds.width - 8));
+      const top = Math.max(8, Math.min(bounds.top, window.innerHeight - bounds.height - 8));
+      choices.style.transform = `translate(${left - bounds.left}px, ${top - bounds.top}px)`;
+      choices.querySelector("button")?.focus({ preventScroll: true });
+    }
+  }
+
+  themeButton.addEventListener("click", () => setOpen(choices.hidden));
+  choices.addEventListener("click", event => {
+    const option = event.target.closest("[data-theme-mode]");
+    if (!option) return;
+    selectedMode = modes.find(mode => mode.id === option.dataset.themeMode);
+    localStorage.setItem(storageKey, selectedMode.id);
+    applyTheme();
+    setOpen(false);
+    themeButton.focus();
+  });
+  control.addEventListener("focusout", event => {
+    if (!control.contains(event.relatedTarget)) setOpen(false);
+  });
+  document.addEventListener("click", event => {
+    if (!choices.hidden && !control.contains(event.target)) setOpen(false);
+  });
+  control.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || choices.hidden) return;
+    event.preventDefault();
+    setOpen(false);
+    themeButton.focus();
+  });
+  systemTheme.addEventListener("change", () => {
+    if (selectedMode.id === "system") applyTheme();
+  });
+  setOpen(false);
+  applyTheme();
 }
-themeButton.addEventListener("click", () => persistTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
 applyAccentPalette(localStorage.getItem("trekking-color-theme"), false);
-persistTheme(localStorage.getItem("trekking-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+setupThemeMode();
 if (!main.dataset.staticPage) {
   window.addEventListener("hashchange", event => {
     if (location.hash.startsWith("#/") || new URL(event.oldURL).hash.startsWith("#/")) route();

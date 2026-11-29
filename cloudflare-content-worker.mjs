@@ -118,10 +118,14 @@ function restrictedAdminPage(status) {
     <script>
       let theme;
       try { theme = localStorage.getItem("trekking-theme"); } catch {}
-      if (theme !== "light" && theme !== "dark") {
-        theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      if (theme === "light" || theme === "dark") {
+        document.documentElement.dataset.theme = theme;
+      } else {
+        const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+        const applySystemTheme = () => document.documentElement.dataset.theme = systemTheme.matches ? "dark" : "light";
+        applySystemTheme();
+        systemTheme.addEventListener("change", applySystemTheme);
       }
-      document.documentElement.dataset.theme = theme;
     </script>
     <link rel="icon" type="image/svg+xml" href="/images/favicon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
