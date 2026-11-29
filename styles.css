@@ -583,6 +583,8 @@ body.cookie-consent-open { overflow: hidden; }
 .footer-column h3 { margin: 5px 0 17px; color: white; font: 700 12px "Manrope", sans-serif; letter-spacing: .04em; }
 .footer-column a, .footer-column p { display: block; margin: 0 0 9px; color: rgba(255,255,255,.67); font-size: 11px; }
 .footer-column a:hover { color: white; }
+.booking-email-link { overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 3px; }
+.footer-column p .booking-email-link { display: inline; margin: 0; }
 .footer-column a.active { padding-left: 8px; border-left: 2px solid var(--accent); color: #fff; font-weight: 700; }
 .auth-open-button { display: block; margin: 4px 0 0; padding: 0; border: 0; color: rgba(255,255,255,.67); background: transparent; font-size: 11px; text-align: left; }
 .auth-open-button:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
@@ -734,7 +736,7 @@ body.has-ai-chat .back-to-top { bottom: 90px; }
 .faq-page .accordion-button:not(.collapsed) { color: var(--navy); background: color-mix(in srgb, var(--navy) 6%, var(--surface)); box-shadow: none; }
 .faq-page .accordion-body { padding: 10px 20px 19px; color: var(--muted) !important; font-size: 12px; line-height: 1.8; }
 .faq-page aside { padding-top: 34px; }
-.trip-planner { max-width: 820px; margin: auto; } 
+.trip-planner { max-width: 820px; margin: auto; }
 .step-indicator { display: flex; gap: 10px; margin-bottom: 25px; }
 .step-indicator span { flex: 1; height: 4px; border-radius: 4px; background: var(--line); }
 .step-indicator span.active { background: var(--navy); }
