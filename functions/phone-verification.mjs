@@ -35,7 +35,7 @@ async function callVerify(env, resource, fields) {
         "Content-Type": "application/x-www-form-urlencoded"
       },
       body: new URLSearchParams(fields),
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(10_000)
     });
   } catch (error) {

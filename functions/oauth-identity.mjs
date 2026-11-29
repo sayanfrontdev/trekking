@@ -3,6 +3,7 @@ const decoder = new TextDecoder();
 const providers = {
   google: {
     tokenEndpoint: "https://oauth2.googleapis.com/token",
+    keys: "https://www.googleapis.com/oauth2/v3/certs",
     issuers: ["https://accounts.google.com", "accounts.google.com"]
   },
   apple: {
@@ -34,7 +35,7 @@ export async function exchangeOAuthIdentity(provider, { code, redirectUri, clien
       grant_type: "authorization_code", code, redirect_uri: redirectUri,
       client_id: clientId, client_secret: clientSecret
     }),
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(15_000)
   });
   const payload = await response.json().catch(() => null);
@@ -68,11 +69,7 @@ async function verifyOAuthIdentity(provider, token, clientId, nonce) {
   if (claims.email_verified !== true && claims.email_verified !== "true") return null;
   if (typeof claims.email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(claims.email)) return null;
 
-  // Google returned this token directly over HTTPS after authenticating the client
-  // and exchanging a one-time code. OpenID Connect permits trusting that channel.
-  if (provider === "google") return claims;
-
-  const response = await fetch(keys, { redirect: "error", signal: AbortSignal.timeout(10_000) });
+  const response = await fetch(keys, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
   if (!response.ok) throw new Error("oauth_public_keys_unavailable");
   const { keys: publicKeys } = await response.json();
   const jwk = publicKeys?.find(key => key.kid === header.kid && key.kty === "RSA" && (!key.alg || key.alg === "RS256"));

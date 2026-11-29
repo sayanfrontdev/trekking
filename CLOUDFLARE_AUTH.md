@@ -32,7 +32,7 @@ When re-enabled, the checkbox will be required for account login, signup, passwo
 
 ## Google sign-in
 
-Google verifies the user's identity and email. The Worker exchanges the authorization code directly with Google over HTTPS and validates the returned identity claims before storing the account and session in D1. In Google Auth Platform, open **Clients** and select or create a **Web application** client. Add this exact authorized redirect URI. [Google OpenID Connect setup](https://developers.google.com/identity/openid-connect/openid-connect#setredirecturi)
+Google verifies the user's identity and email. The Worker exchanges the authorization code with Google over HTTPS and validates the token's signature and claims before storing the account and session in D1. In Google Auth Platform, open **Clients** and select or create a **Web application** client. Add this exact authorized redirect URI. [Google OpenID Connect setup](https://developers.google.com/identity/openid-connect/openid-connect#setredirecturi)
 
 `https://trekking.trekking-india.workers.dev/auth/google/callback`
 
