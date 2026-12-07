@@ -1,5 +1,5 @@
 import { verifyRecaptcha } from "./recaptcha.mjs";
-import { PhoneVerificationError, phoneVerificationReady, sendPhoneCode, verifyPhoneCode } from "./phone-verification.mjs";
+import { accountEmail, emailProof } from "./email-verification.mjs";
 import { exchangeOAuthIdentity, OAuthExchangeError, oauthCookieName, oauthDisplayName, oauthStateCookie } from "./oauth-identity.mjs";
 
 const encoder = new TextEncoder();
@@ -101,74 +101,43 @@ export async function readCurrentUser(request, env) {
   if (!token) return null;
   const tokenHash = await sha256(token);
   const row = await env.DB.prepare(`
-    SELECT u.id, u.name, u.email, u.avatar_url, u.email_verified, i.updated_at AS profile_image_updated_at
+    SELECT s.provider_email, u.id, u.name, u.email, u.avatar_url, u.email_verified, i.updated_at AS profile_image_updated_at
     FROM auth_sessions s JOIN auth_users u ON u.id = s.user_id
     LEFT JOIN auth_profile_images i ON i.user_id = u.id
-    WHERE s.token_hash = ? AND s.expires_at > ?
+    WHERE s.token_hash = ? AND s.expires_at > ? AND u.email_verified = 1
   `).bind(tokenHash, Date.now()).first();
-  return row ? userPayload(row) : null;
+  return row ? { ...userPayload(row), providerVerified: row.provider_email === row.email } : null;
 }
 
-function readPhoneProfile(env, userId) {
-  return env.DB.prepare("SELECT profile_json, version FROM auth_phone_profiles WHERE user_id = ?").bind(userId).first();
+async function requireEmailProof(env, email, scope, body) {
+  const now = Date.now();
+  const proof = await emailProof(env, email, scope, body, {
+    async save(key, hash) {
+      await env.DB.prepare("DELETE FROM auth_email_codes WHERE expires <= ?").bind(now).run();
+      return await env.DB.prepare(`INSERT INTO auth_email_codes VALUES (?, ?, ?)
+        ON CONFLICT(scope) DO UPDATE SET hash=excluded.hash, expires=excluded.expires
+        WHERE auth_email_codes.expires <= ? RETURNING scope`).bind(key, hash, now + 600000, now + 540000).first();
+    },
+    consume: (key, hash) => env.DB.prepare("DELETE FROM auth_email_codes WHERE scope=? AND hash=? AND expires>? RETURNING scope").bind(key, hash, now).first()
+  });
+  return proof && json(proof, proof.status);
 }
 
-function phoneTableMissing(error) {
-  return /no such table: (?:main\.)?auth_phone_profiles/i.test(error.message);
-}
-
-async function accountProfile(user, env) {
-  if (!user) return null;
-  try {
-    const row = await readPhoneProfile(env, user.id);
-    return { ...user, phone: row ? JSON.parse(row.profile_json).phone || null : null, phoneVerificationAvailable: phoneVerificationReady(env) };
-  } catch (error) {
-    if (!phoneTableMissing(error)) console.warn("Account phone profile unavailable:", error.name || "Error");
-    return { ...user, phone: null, phoneVerificationAvailable: false };
-  }
-}
-
-async function updatePhoneProfile(env, userId, change) {
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    const row = await readPhoneProfile(env, userId);
-    const profile = row ? JSON.parse(row.profile_json) : {};
-    change(profile);
-    const data = JSON.stringify(profile);
-    const result = row
-      ? await env.DB.prepare("UPDATE auth_phone_profiles SET profile_json = ?, version = version + 1 WHERE user_id = ? AND version = ?")
-        .bind(data, userId, row.version).run()
-      : await env.DB.prepare("INSERT INTO auth_phone_profiles (user_id, profile_json) VALUES (?, ?) ON CONFLICT(user_id) DO NOTHING")
-        .bind(userId, data).run();
-    if (result.meta.changes === 1) return profile;
-  }
-  throw new PhoneVerificationError(409, "Your phone settings changed recently. Please try again.");
-}
-
-async function handlePhoneVerification(request, env, action) {
-  if (request.method !== "POST") return json({ error: "Use POST for phone verification." }, 405);
+async function changeEmail(request, env, body) {
   const user = await readCurrentUser(request, env);
-  if (!user) return json({ error: "Sign in to verify your phone number." }, 401);
-  if (!phoneVerificationReady(env)) return json({ error: "Text verification is currently unavailable." }, 503);
-  let body;
-  try { body = await parseJson(request); } catch { return json({ error: "The verification request could not be read." }, 400); }
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return json({ error: "The verification request could not be read." }, 400);
-  }
-  const update = change => updatePhoneProfile(env, user.id, change);
-  const hour = 60 * 60_000;
-  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  try {
-    if (action === "phone/send") {
-      const allowSend = async phone => !await rateLimitReached(env, `phone-send-ip:${ip}`, hour, 15)
-        && !await rateLimitReached(env, `phone-send-number:${phone}`, hour, 5);
-      return json(await sendPhoneCode(env, body, update, allowSend));
-    }
-    return json(await verifyPhoneCode(env, body, update));
-  } catch (error) {
-    if (error instanceof PhoneVerificationError) return json({ error: error.message }, error.status);
-    if (phoneTableMissing(error)) return json({ error: "Text verification is currently unavailable." }, 503);
-    throw error;
-  }
+  if (!user) return json({ error: "Sign in to change your email." }, 401);
+  const email = accountEmail(body.email);
+  if (!email || email === user.email) return json({ error: "Enter a different, valid email address." }, 400);
+  if (await env.DB.prepare("SELECT id FROM auth_users WHERE email=?").bind(email).first()) return json({ error: "That email is already registered." }, 409);
+  const pending = await requireEmailProof(env, email, `change:${user.id}:${user.email}`, body);
+  if (pending) return pending;
+  const [updated] = await env.DB.batch([
+    env.DB.prepare("UPDATE OR IGNORE auth_users SET email=? WHERE id=? AND email=?").bind(email,user.id,user.email),
+    env.DB.prepare("DELETE FROM auth_password_resets WHERE user_id=?").bind(user.id),
+    env.DB.prepare("DELETE FROM auth_sessions WHERE user_id=? AND token_hash!=?").bind(user.id,await sha256(cookieToken(request)))
+  ]);
+  if (!updated.meta.changes) return json({ error: "Account details changed. Please try again." }, 409);
+  return json({ user: await readCurrentUser(request, env) });
 }
 
 function matchesImageSignature(bytes, mimeType) {
@@ -204,7 +173,7 @@ async function profileImage(request, env) {
   }
   if (request.method === "DELETE") {
     await env.DB.prepare("DELETE FROM auth_profile_images WHERE user_id = ?").bind(user.id).run();
-    return json({ user: await accountProfile(await readCurrentUser(request, env), env) });
+    return json({ user: await readCurrentUser(request, env) });
   }
   if (request.method !== "POST") return json({ error: "Use POST to upload a profile photo." }, 405);
   const contentLength = Number(request.headers.get("Content-Length") || 0);
@@ -221,45 +190,48 @@ async function profileImage(request, env) {
     VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET
       mime_type = excluded.mime_type, data = excluded.data, updated_at = excluded.updated_at`)
     .bind(user.id, file.type, bytes, updatedAt).run();
-  return json({ user: await accountProfile(await readCurrentUser(request, env), env) });
+  return json({ user: await readCurrentUser(request, env) });
 }
 
-async function createSessionCookie(env, userId) {
+async function createSessionCookie(env, userId, providerEmail = null) {
   const token = randomToken();
   const now = Date.now();
   await env.DB.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").bind(now).run();
   await env.DB.prepare(
-    "INSERT INTO auth_sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)"
-  ).bind(await sha256(token), userId, now + SESSION_SECONDS * 1000, new Date(now).toISOString()).run();
+    "INSERT INTO auth_sessions (token_hash, user_id, expires_at, created_at, provider_email) VALUES (?, ?, ?, ?, ?)"
+  ).bind(await sha256(token), userId, now + SESSION_SECONDS * 1000, new Date(now).toISOString(), providerEmail).run();
   return sessionCookie(token);
 }
 
 async function createSession(env, user, status = 200) {
   const cookie = await createSessionCookie(env, user.id);
-  return json({ user: await accountProfile(userPayload(user), env) }, status, { "Set-Cookie": cookie });
+  return json({ user: userPayload(user) }, status, { "Set-Cookie": cookie });
 }
 
 async function register(request, env) {
   let body;
   try { body = await parseJson(request); } catch { return json({ error: "The account details could not be read." }, 400); }
-  const email = cleanText(body.email, 254).toLowerCase();
+  const email = accountEmail(body.email);
   const name = cleanText(body.name, 120);
   const password = typeof body.password === "string" ? body.password : "";
   if (!EMAIL_RE.test(email) || password.length < 12 || password.length > 128) {
     return json({ error: "Use a valid email and a password between 12 and 128 characters." }, 400);
   }
   if (name.length < 2) return json({ error: "Enter your name." }, 400);
+  if (await env.DB.prepare("SELECT id FROM auth_users WHERE email=?").bind(email).first()) return json({ error: "That email is already registered. Sign in instead." }, 409);
+  const pending = await requireEmailProof(env, email, "register", body);
+  if (pending) return pending;
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const hash = await derivePassword(password, salt);
   const user = {
     id: crypto.randomUUID(), name, email,
     password_salt: bytesToBase64Url(salt), password_hash: bytesToBase64Url(hash),
-    avatar_url: null
+    avatar_url: null, email_verified: 1
   };
   try {
     await env.DB.prepare(`INSERT INTO auth_users
-      (id, email, name, password_salt, password_hash, created_at)
-      VALUES (?, ?, ?, ?, ?, ?)`)
+      (id, email, name, password_salt, password_hash, created_at, email_verified)
+      VALUES (?, ?, ?, ?, ?, ?, 1)`)
       .bind(user.id, email, name, user.password_salt, user.password_hash, new Date().toISOString()).run();
   } catch {
     const existing = await env.DB.prepare("SELECT id FROM auth_users WHERE email = ?").bind(email).first();
@@ -272,7 +244,7 @@ async function register(request, env) {
 async function login(request, env) {
   let body;
   try { body = await parseJson(request); } catch { return json({ error: "The account details could not be read." }, 400); }
-  const email = cleanText(body.email, 254).toLowerCase();
+  const email = accountEmail(body.email);
   const password = typeof body.password === "string" ? body.password : "";
   if (!EMAIL_RE.test(email) || password.length < 1 || password.length > 128) {
     return json({ error: "Email or password is incorrect." }, 401);
@@ -282,6 +254,13 @@ async function login(request, env) {
   const candidate = await derivePassword(password, salt);
   const expected = row?.password_hash ? base64UrlToBytes(row.password_hash) : new Uint8Array(32);
   if (!row?.password_hash || !equalBytes(candidate, expected)) return json({ error: "Email or password is incorrect." }, 401);
+  if (!row.email_verified) {
+    const pending = await requireEmailProof(env, email, `login:${row.id}`, body);
+    if (pending) return pending;
+    const updated = await env.DB.prepare("UPDATE auth_users SET email_verified=1 WHERE id=? AND email=? AND password_hash=? RETURNING *").bind(row.id,email,row.password_hash).first();
+    if (!updated) return json({ error: "Account details changed. Please sign in again." }, 409);
+    return createSession(env, updated);
+  }
   return createSession(env, row);
 }
 
@@ -378,12 +357,12 @@ async function oauthCallback(provider, request, env) {
       user = await env.DB.prepare("SELECT * FROM auth_users WHERE email = ?").bind(email).first();
     }
     const avatar = provider === "google" && /^https:\/\/(?:[^/]+\.)?googleusercontent\.com\//.test(claims.picture || "") ? claims.picture : user.avatar_url;
-    user = await env.DB.prepare(`UPDATE auth_users SET ${subColumn} = ?, avatar_url = ?, email_verified = 1
+    user = await env.DB.prepare(`UPDATE auth_users SET password_hash=CASE WHEN email_verified=1 THEN password_hash END, password_salt=CASE WHEN email_verified=1 THEN password_salt END, ${subColumn} = ?, avatar_url = ?, email_verified = 1
       WHERE id = ? AND (${subColumn} IS NULL OR ${subColumn} = ?) RETURNING *`)
       .bind(claims.sub, avatar || null, user.id, claims.sub).first();
     if (!user) return oauthError("That email is already linked to a different social account.", 409);
     stage = "session creation";
-    const cookie = await createSessionCookie(env, user.id);
+    const cookie = await createSessionCookie(env, user.id, google ? email : null);
     const destination = state.endsWith(".admin") ? "/admin" : "/";
     return new Response(null, { status: 303, headers: { Location: destination, "Set-Cookie": cookie, "Cache-Control": "no-store" } });
   } catch (error) {
@@ -410,8 +389,8 @@ async function forgotPassword(request, env) {
     const tokenHash = await sha256(token);
     const expiresAt = Date.now() + 30 * 60_000;
     await env.DB.prepare("DELETE FROM auth_password_resets WHERE user_id = ?").bind(user.id).run();
-    await env.DB.prepare("INSERT INTO auth_password_resets (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
-      .bind(tokenHash, user.id, expiresAt, new Date().toISOString()).run();
+    await env.DB.prepare("INSERT INTO auth_password_resets (token_hash, user_id, expires_at, created_at) SELECT ?, id, ?, ? FROM auth_users WHERE id=? AND email=?")
+      .bind(tokenHash, expiresAt, new Date().toISOString(), user.id, email).run();
     const resetUrl = `${new URL(request.url).origin}/reset-password.html#token=${encodeURIComponent(token)}`;
     const sent = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -465,18 +444,14 @@ export async function handleAuthRequest(request, env) {
   try {
     if (action === "profile-image") return await profileImage(request, env);
     if (action === "me" && request.method === "GET") {
-      return json({
-        user: await accountProfile(await readCurrentUser(request, env), env),
-        phoneCountry: request.cf?.country || null
-      });
+      return json({ user: await readCurrentUser(request, env) });
     }
-    if (action === "phone/send" || action === "phone/verify") return await handlePhoneVerification(request, env, action);
     if (action === "logout" && request.method === "POST") {
       const token = cookieToken(request);
       if (token) await env.DB.prepare("DELETE FROM auth_sessions WHERE token_hash = ?").bind(await sha256(token)).run();
       return json({ user: null }, 200, { "Set-Cookie": sessionCookie("", 0) });
     }
-    if (!["register", "login", "forgot-password", "reset-password"].includes(action) || request.method !== "POST") {
+    if (!["change-email", "register", "login", "forgot-password", "reset-password"].includes(action) || request.method !== "POST") {
       return json({ error: "Unsupported account action." }, 405);
     }
     let captchaBody;
@@ -488,6 +463,7 @@ export async function handleAuthRequest(request, env) {
     if (!captcha.ok) return json({ error: captcha.error }, 400);
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     if (await rateLimitReached(env, `${action}:${ip}`, 60_000, 8)) return json({ error: "Too many sign-in attempts. Please wait one minute." }, 429);
+    if (action === "change-email") return await changeEmail(request, env, captchaBody);
     if (action === "register") return await register(request, env);
     if (action === "login") return await login(request, env);
     if (action === "forgot-password") return await forgotPassword(request, env);

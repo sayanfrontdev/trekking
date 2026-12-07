@@ -64,24 +64,10 @@ For Node hosting, set `APPLE_PRIVATE_KEY_PATH` to the private key file and `APPL
 
 Resend sends password-reset email and acceptance/rejection messages for every submitted form. Configure `RESEND_API_KEY` and `EMAIL_FROM` as Worker secrets. Without these, bookirng and trip-planner users still receive the in-site notification while signed in, but email delivery is unavailable; contact form users require email delivery to receive the decision.
 
-## Optional phone verification
+## Account email verification
 
-Signed-in users can add or change their phone number under **Your account → Phone number**. Trekking saves the number after Twilio Verify approves the SMS code. The verified number then fills empty phone fields on contact and trip enquiry forms. Users can edit the number on an individual form.
-
-1. On a Twilio trial, open **Identity → Verify → Overview → Try out Verify**, send a test SMS, and find the Service SID (`VA…`) in the **Request** URL after `/Services/`. Use the trial service to test with a verified recipient. After upgrading, you can create a **Trekking** service under **Identity → Verify → Services** and use its SID. [Twilio Verify trial](https://www.twilio.com/docs/usage/trials/try-out-verify)
-2. From **API keys & auth tokens**, create a **Standard** key in the **United States (US1)** region and save its SID (`SK…`) and secret when Twilio displays them. [Create an API key](https://www.twilio.com/docs/iam/api-keys/keys-in-console)
-3. For public SMS delivery, Twilio requires an upgraded account and an approved Primary Compliance Profile. [Verify quickstarts](https://www.twilio.com/docs/verify/quickstarts)
-
-Add the three values as secrets on the `trekking` Worker under **Settings → Variables and Secrets** or use Wrangler. Each command prompts for the value. Use the same variable names in the local `.env` file when testing with `npm run dev`. [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
-
-```powershell
-npx wrangler secret put TWILIO_VERIFY_SERVICE_SID --config wrangler.toml
-npx wrangler secret put TWILIO_API_KEY_SID --config wrangler.toml
-npx wrangler secret put TWILIO_API_KEY_SECRET --config wrangler.toml
-```
-
-Apply migration `0014_auth_phone_profiles.sql` with `npm run migrate:d1:seed`, then deploy with `npm run deploy:cloudflare`. With the service connected, sign in to Trekking, choose **Add number**, enter the trial recipient with its country code, and verify the text code.
-
+Configure the existing Resend credentials (`RESEND_API_KEY` and `EMAIL_FROM` using a verified sender) on each host. Apply D1 migration `0016_email_verification.sql` before deploying the Worker. New password accounts and existing unverified members must enter the code from their inbox. Codes expire after ten minutes. Members can request another after one minute. **Your account → Change email** requires verification of the replacement address before saving it.
+ 
 ## Existing Firebase accounts
 
 The D1 auth tables start empty. Existing Firebase user rows and password hashes were not available to migrate from this workspace. Do not delete the Firebase project or its user data. Existing password accounts need a proper export/import path or a password reset; Google users can sign in and link to a D1 account when the verified email matches.

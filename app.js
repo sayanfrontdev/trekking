@@ -41,7 +41,7 @@ function loadRecaptchaApi() {
   });
   return recaptchaApiPromise;
 }
-const captchaFormSelector = 'form[data-auth-panel],#plannerForm,#bookingForm,#journeyEnquiryForm,form[data-message],form[data-ai-chat-form],#passwordResetForm';
+const captchaFormSelector = 'form[data-auth-panel],#authChangeEmail,#plannerForm,#bookingForm,#journeyEnquiryForm,form[data-message],form[data-ai-chat-form],#passwordResetForm';
 function mountRecaptchas(root = document) {
   if (!RECAPTCHA_ENABLED) return;
   root.querySelectorAll?.(captchaFormSelector).forEach(form => {
@@ -742,6 +742,13 @@ function setupCookieConsent() {
   }
   return { openSettings, close };
 }
+function emailCodeFields(id) {
+  return `<div data-email-challenge hidden>
+    <p class="form-text" data-code-message></p>
+    <label class="form-label" for="${id}">Email verification code</label>
+    <input class="form-control" id="${id}" data-email-code autocomplete="one-time-code" maxlength="12" spellcheck="false" disabled>
+  </div>`;
+}
 function authPopupTemplate() {
   return `<div class="auth-popup" id="authPopup" hidden aria-hidden="true">
     <section class="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="authPopupTitle" tabindex="-1">
@@ -767,7 +774,9 @@ function authPopupTemplate() {
             <label class="form-label mt-3" for="authLoginPassword">Password</label>
             <input class="form-control" id="authLoginPassword" type="password" autocomplete="current-password" required minlength="12">
             <button class="auth-forgot-link" type="button" data-auth-forgot>Forgot password?</button>
+            ${emailCodeFields("loginEmailCode")}
             <button class="btn btn-primary-navy w-100 mt-3" type="submit">Sign in</button>
+              <button class="auth-forgot-link" type="submit" data-resend-code hidden formnovalidate>Send another code</button>
           </form>
           <form id="authSignupPanel" data-auth-panel="signup" role="tabpanel" aria-labelledby="authSignupTab" hidden>
             <label class="form-label" for="authSignupName">Your name</label>
@@ -779,7 +788,9 @@ function authPopupTemplate() {
             <small class="form-text" id="authPasswordHelp">Use at least 12 characters.</small>
             <label class="form-label mt-3" for="authSignupConfirm">Confirm password</label>
             <input class="form-control" id="authSignupConfirm" type="password" autocomplete="new-password" required minlength="12">
-            <button class="btn btn-primary-navy w-100 mt-3" type="submit">Create account</button>
+            ${emailCodeFields("signupEmailCode")}
+            <button class="btn btn-primary-navy w-100 mt-3" type="submit">Verify email to create account</button>
+              <button class="auth-forgot-link" type="submit" data-resend-code hidden formnovalidate>Send another code</button>
           </form>
           <form id="authForgotPanel" data-auth-panel="forgot" aria-label="Request a password reset" hidden>
             <label class="form-label" for="authForgotEmail">Email address</label>
@@ -804,30 +815,18 @@ function authPopupTemplate() {
               <p class="auth-profile-photo-status" data-profile-photo-status role="status"></p>
             </div>
           </section>
-          <section class="auth-account-phone" aria-labelledby="authPhoneTitle">
-            <div class="auth-account-phone-heading">
-              <h3 id="authPhoneTitle"><i class="bi bi-phone" aria-hidden="true"></i> Phone number</h3>
-              <button class="auth-account-refresh" type="button" data-phone-edit aria-expanded="false" aria-controls="authPhoneSendForm authPhoneCodeForm">Add number</button>
+          <section class="auth-account-email" aria-labelledby="authEmailTitle">
+            <div class="auth-account-email-heading">
+              <h3 id="authEmailTitle"><i class="bi bi-envelope" aria-hidden="true"></i> Email address</h3>
+              <button class="auth-account-refresh" type="button" data-edit-email aria-controls="authChangeEmail" aria-expanded="false">Change email</button>
             </div>
-            <p class="auth-phone-summary" data-phone-summary>
-              <span data-phone-number></span>
-              <span class="auth-phone-verified" data-phone-verified hidden><i class="bi bi-patch-check-fill" aria-hidden="true"></i> Verified</span>
-            </p>
-            <form id="authPhoneSendForm" data-phone-send hidden>
-              <label class="form-label" for="authPhoneInput">Mobile number</label>
-              <input class="form-control" id="authPhoneInput" type="tel" autocomplete="tel" placeholder="+91 98765 43210" maxlength="40" required>
-              <button class="btn btn-primary-navy" type="submit">Send code by SMS</button>
+            <form id="authChangeEmail" hidden>
+              <label class="form-label" for="authNewEmail">New email address</label>
+              <input class="form-control" id="authNewEmail" type="email" autocomplete="email" required>
+              ${emailCodeFields("profileEmailCode")}
+              <button class="btn btn-primary-navy" type="submit">Send verification code</button>
+              <button class="auth-forgot-link" type="submit" data-resend-code hidden formnovalidate>Send another code</button>
             </form>
-            <form id="authPhoneCodeForm" data-phone-verify hidden>
-              <label class="form-label" for="authPhoneCode">Verification code</label>
-              <input class="form-control" id="authPhoneCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4,10}" maxlength="10" required>
-              <button class="btn btn-primary-navy" type="submit">Verify number</button>
-              <div class="auth-phone-actions">
-                <button class="auth-account-refresh" type="button" data-phone-resend>Resend code</button>
-                <button class="auth-account-refresh" type="button" data-phone-change>Use a different number</button>
-              </div>
-            </form>
-            <p class="auth-phone-status" data-phone-status role="status"></p>
           </section>
           <section class="auth-account-requests" aria-labelledby="authRequestsTitle">
             <div class="auth-account-requests-heading">
@@ -869,161 +868,6 @@ function enhancePasswordFields(root = document) {
     wrapper.append(toggle);
   });
 }
-function setupAccountPhoneVerification(section, getVisitorCountry, onVerified) {
-  const edit = section.querySelector("[data-phone-edit]");
-  const phoneNumber = section.querySelector("[data-phone-number]");
-  const verified = section.querySelector("[data-phone-verified]");
-  const sendForm = section.querySelector("[data-phone-send]");
-  const verifyForm = section.querySelector("[data-phone-verify]");
-  const phoneInput = sendForm.querySelector("#authPhoneInput");
-  const codeInput = verifyForm.querySelector("#authPhoneCode");
-  const resend = section.querySelector("[data-phone-resend]");
-  const changeNumber = section.querySelector("[data-phone-change]");
-  const status = section.querySelector("[data-phone-status]");
-  const formButtons = [sendForm, verifyForm].map(form => form.querySelector('button[type="submit"]'));
-  let account;
-  let pendingRequest;
-  let challengeId;
-  let verificationPhone;
-  let resendTimer;
-  let canResend = true;
-  let phonePicker;
-  let phonePickerLoading;
-
-  function updateButtons() {
-    edit.disabled = !account?.phoneVerificationAvailable || Boolean(pendingRequest);
-    changeNumber.disabled = Boolean(pendingRequest);
-    if (phonePicker) phonePicker.setDisabled(Boolean(pendingRequest));
-    else phoneInput.readOnly = Boolean(pendingRequest);
-    codeInput.readOnly = Boolean(pendingRequest);
-    formButtons.forEach(button => { button.disabled = Boolean(pendingRequest); });
-    resend.disabled = !canResend || Boolean(pendingRequest);
-  }
-
-  function showForm(form) {
-    sendForm.hidden = form !== sendForm;
-    verifyForm.hidden = form !== verifyForm;
-    edit.setAttribute("aria-expanded", String(Boolean(form)));
-    edit.textContent = form ? "Cancel" : account?.phone ? "Change number" : "Add number";
-  }
-
-  async function submit(action, payload, onSuccess) {
-    if (!account?.phoneVerificationAvailable || pendingRequest) return;
-    const request = Symbol();
-    pendingRequest = request;
-    updateButtons();
-    status.textContent = action === "send" ? "Sending text message…" : "Checking code…";
-    let result;
-    try {
-      result = await postLocalRequest(`/api/auth/phone/${action}`, payload);
-      if (pendingRequest !== request) return;
-    } catch (error) {
-      if (pendingRequest === request) status.textContent = error.message;
-      return;
-    } finally {
-      if (pendingRequest === request) {
-        pendingRequest = null;
-        updateButtons();
-      }
-    }
-    onSuccess(result);
-  }
-
-  function preparePhonePicker() {
-    phonePickerLoading ||= import("./phone-input.js")
-      .then(({ createPhoneInput }) => createPhoneInput(phoneInput, getVisitorCountry))
-      .then(picker => {
-        phonePicker = picker;
-        updateButtons();
-      })
-      .catch(() => {});
-    return phonePickerLoading;
-  }
-
-  function sendCode(phone) {
-    return submit("send", { phone }, result => {
-      challengeId = result.challengeId;
-      verificationPhone = phone;
-      canResend = false;
-      updateButtons();
-      clearTimeout(resendTimer);
-      resendTimer = setTimeout(() => {
-        canResend = true;
-        updateButtons();
-      }, result.resendAfterSeconds * 1000);
-      codeInput.value = "";
-      showForm(verifyForm);
-      status.textContent = "Enter the code we sent by text. You can resend it after one minute.";
-      codeInput.focus();
-    });
-  }
-
-  function editNumber(resetCountry = false) {
-    const accountId = account?.id;
-    if (resetCountry) phoneInput.value = "";
-    codeInput.value = "";
-    status.textContent = "";
-    showForm(sendForm);
-    phoneInput.focus();
-    preparePhonePicker().then(() => {
-      if (resetCountry && account?.id === accountId && !sendForm.hidden && !phoneInput.value) {
-        phonePicker?.reset(account?.phone);
-      }
-    });
-  }
-
-  edit.addEventListener("click", () => {
-    if (sendForm.hidden && verifyForm.hidden) {
-      editNumber(true);
-    } else {
-      status.textContent = "";
-      showForm(null);
-    }
-  });
-  changeNumber.addEventListener("click", () => editNumber());
-  sendForm.addEventListener("submit", async event => {
-    event.preventDefault();
-    await preparePhonePicker();
-    if (!sendForm.hidden) sendCode(phonePicker?.getNumber() || phoneInput.value);
-  });
-  resend.addEventListener("click", () => sendCode(verificationPhone));
-  verifyForm.addEventListener("submit", event => {
-    event.preventDefault();
-    submit("verify", { challengeId, code: codeInput.value }, result => {
-      challengeId = null;
-      verificationPhone = null;
-      phoneInput.value = "";
-      codeInput.value = "";
-      showForm(null);
-      onVerified(result.phone);
-      status.textContent = "Phone number verified.";
-      edit.focus();
-    });
-  });
-
-  return user => {
-    const changedAccount = user?.id !== account?.id;
-    account = user;
-    if (changedAccount) {
-      pendingRequest = null;
-      challengeId = null;
-      verificationPhone = null;
-      clearTimeout(resendTimer);
-      canResend = true;
-      phoneInput.value = "";
-      codeInput.value = "";
-      status.textContent = "";
-      showForm(null);
-    }
-    if (sendForm.hidden && verifyForm.hidden) showForm(null);
-    phoneNumber.textContent = account?.phone || (account?.phoneVerificationAvailable
-      ? "Optional. Verify a number to fill it in on forms."
-      : "Text verification is currently unavailable.");
-    verified.hidden = !account?.phone;
-    updateButtons();
-  };
-}
-
 function initialsAvatar(user) {
   const initials = (user.name || "").trim().split(/\s+/).slice(0, 2)
     .map(part => part.match(/[\p{L}\p{N}]/u)?.[0] || "").join("").toUpperCase() || "T";
@@ -1050,12 +894,34 @@ function setupAuthPopup() {
   let returnFocus = null;
   let closeTimer;
   let signedInUser;
-  let visitorCountry;
   let enabledProviders = {};
   let authPopupOpenedAutomatically = false;
-  const setPhoneAccount = setupAccountPhoneVerification(memberView.querySelector(".auth-account-phone"), () => visitorCountry, phone => {
-    signedInUser = { ...signedInUser, phone };
-    renderAccountState();
+  const emailForm = memberView.querySelector("#authChangeEmail");
+  const editEmail = memberView.querySelector("[data-edit-email]");
+  function showEmailForm(show) {
+    emailForm.hidden = !show;
+    editEmail.textContent = show ? "Cancel" : "Change email";
+    editEmail.setAttribute("aria-expanded", String(show));
+    emailForm.reset();
+    resetChallenge(emailForm);
+    status.textContent = "";
+    if (show) emailForm.querySelector("input").focus();
+  }
+  editEmail.addEventListener("click", () => showEmailForm(emailForm.hidden));
+  function resetChallenge(form) {
+    const challenge = form.querySelector("[data-email-challenge]");
+    if (!challenge) return;
+    challenge.hidden = true;
+    form.querySelector("[data-resend-code]").hidden = true;
+    const code = challenge.querySelector("input");
+    code.value = "";
+    code.disabled = true;
+    code.required = false;
+    const submit = form.querySelector('button[type="submit"]:not([data-resend-code])');
+    if (submit.dataset.originalLabel) submit.textContent = submit.dataset.originalLabel;
+  }
+  overlay.addEventListener("input", event => {
+    if (event.target.matches('input[type="email"]') && event.target.form) resetChallenge(event.target.form);
   });
   const accountRequests = memberView.querySelector(".auth-account-requests");
   const profilePhoto = memberView.querySelector(".auth-profile-photo");
@@ -1237,7 +1103,7 @@ function setupAuthPopup() {
       button.title = signedInUser ? "Account profile" : "Sign in or create an account";
     });
     loadAccountRequests();
-    setPhoneAccount(signedInUser);
+
     window.dispatchEvent(new CustomEvent("trekking-auth-state", { detail: { user: signedInUser } }));
     if (signedInUser && authPopupOpenedAutomatically) close();
   }
@@ -1325,6 +1191,7 @@ function setupAuthPopup() {
         const response = await fetch("/api/auth/logout", { method: "POST" });
         if (!response.ok) throw new Error("Sign-out failed");
         signedInUser = null;
+        showEmailForm(false);
         profilePhotoStatus.textContent = "";
         renderAccountState();
         setMode("login");
@@ -1336,7 +1203,7 @@ function setupAuthPopup() {
     else if (event.target === overlay || event.target.closest("[data-auth-close]")) close();
   });
   overlay.addEventListener("submit", async event => {
-    if (!event.target.matches("[data-auth-panel]")) return;
+    if (!event.target.matches("[data-auth-panel], #authChangeEmail")) return;
     event.preventDefault();
     if (event.target.dataset.authPanel === "forgot") {
       const button = event.target.querySelector('button[type="submit"]');
@@ -1365,28 +1232,53 @@ function setupAuthPopup() {
       event.target.querySelector("#authSignupConfirm").focus();
       return;
     }
-    const button = event.target.querySelector('button[type="submit"]');
-    button.disabled = true;
+    const form = event.target;
+    const changeEmail = form === emailForm;
+    const email = form.querySelector('input[type="email"]').value.trim();
+    const code = form.querySelector("[data-email-code]");
+    const button = form.querySelector('button[type="submit"]:not([data-resend-code])');
+    const resend = form.querySelector("[data-resend-code]");
+    if (button.disabled) return;
+    button.disabled = resend.disabled = true;
     status.textContent = "Connecting securely…";
     try {
-      const response = await fetch(`/api/auth/${isSignup ? "register" : "login"}`, {
+      const action = changeEmail ? "change-email" : isSignup ? "register" : "login";
+      const response = await fetch(`/api/auth/${action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: isSignup ? event.target.querySelector("#authSignupName").value : undefined,
-          email: event.target.querySelector(isSignup ? "#authSignupEmail" : "#authLoginEmail").value,
-          password: event.target.querySelector(isSignup ? "#authSignupPassword" : "#authLoginPassword").value,
+          email,
+          code: code.disabled || event.submitter === resend ? undefined : code.value,
+          name: isSignup ? form.querySelector("#authSignupName").value : undefined,
+          password: changeEmail ? undefined : form.querySelector(isSignup ? "#authSignupPassword" : "#authLoginPassword").value,
           recaptchaToken: activeRecaptchaToken
         })
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Account access failed.");
+      if (result.verificationRequired) {
+        if (form.querySelector('input[type="email"]').value.trim() !== email) return;
+        form.querySelector("[data-email-challenge]").hidden = false;
+        form.querySelector("[data-code-message]").textContent = `Enter the 12-character code sent to ${email}. It expires in 10 minutes.`;
+        resend.hidden = false;
+        code.disabled = false;
+        code.required = true;
+        code.value = "";
+        button.dataset.originalLabel ||= button.textContent;
+        button.textContent = changeEmail ? "Verify and update email" : isSignup ? "Verify and create account" : "Verify and sign in";
+        status.textContent = "";
+        code.focus();
+        return;
+      }
       signedInUser = result.user;
+      form.reset();
+      resetChallenge(form);
+      if (changeEmail) showEmailForm(false);
       renderAccountState();
     } catch (error) {
       status.textContent = error.message || "Account access is temporarily unavailable.";
     } finally {
-      button.disabled = false;
+      button.disabled = resend.disabled = false;
     }
   });
   overlay.addEventListener("keydown", event => {
@@ -1417,7 +1309,6 @@ function setupAuthPopup() {
     updateProviderVisibility();
   }).catch(() => {});
   fetch("/api/auth/me").then(response => response.json()).then(result => {
-    visitorCountry = result.phoneCountry;
     if (signedInUser !== undefined) return;
     signedInUser = result.user || null;
     renderAccountState();
@@ -3512,7 +3403,7 @@ function isAccountAutofilled(field) {
 
 function prefillAccountFields(root) {
   for (const field of root.querySelectorAll(accountContactFields)) {
-    if (!field.form || field.form.matches("#bookingForm, [data-auth-panel], [data-phone-send]") || field.matches(":disabled, [readonly]")) continue;
+    if (!field.form || field.form.matches("#bookingForm, [data-auth-panel], #authChangeEmail") || field.matches(":disabled, [readonly]")) continue;
     if (!["email", "text", "tel"].includes(field.type)) continue;
     // A null entry records an edit, including a field the visitor intentionally cleared.
     const previousFill = accountFieldValues.get(field);

@@ -52,7 +52,7 @@ async function readBody(request) {
 async function currentAdmin(request, env) {
   const user = await readCurrentUser(request, env);
   if (!user) return { response: json({ error: "Sign in with the administrator account to continue." }, 401) };
-  if (user.email.toLowerCase() !== ADMIN_EMAIL || !user.emailVerified) {
+  if (user.email.toLowerCase() !== ADMIN_EMAIL || !user.providerVerified) {
     return { response: json({ error: `Admin access is restricted to the verified ${ADMIN_EMAIL} account.` }, 403) };
   }
   return { user };
@@ -162,7 +162,7 @@ async function travelPhotoImage(request, env, id) {
   const row = await env.DB.prepare(`SELECT p.user_id, p.mime_type, p.data, p.status
     FROM community_travel_photos p WHERE p.id = ?`).bind(id).first();
   if (!row) return new Response("Photo not found", { status: 404, headers: { "Cache-Control": "no-store" } });
-  const isAdmin = user.email.toLowerCase() === ADMIN_EMAIL && user.emailVerified;
+  const isAdmin = user.email.toLowerCase() === ADMIN_EMAIL && user.providerVerified;
   if (row.status !== "approved" && row.user_id !== user.id && !isAdmin) {
     return new Response("Photo not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   }

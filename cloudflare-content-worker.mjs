@@ -179,7 +179,7 @@ export default {
         } catch { return json({ error: "Page content is unavailable." }, 503); }
       }
       const admin = await readCurrentUser(request, env);
-      if (!admin || admin.email.toLowerCase() !== ADMIN_EMAIL || !admin.emailVerified) return json({ error: "Admin access is required." }, admin ? 403 : 401);
+      if (!admin || admin.email.toLowerCase() !== ADMIN_EMAIL || !admin.providerVerified) return json({ error: "Admin access is required." }, admin ? 403 : 401);
       try {
         const result = await env.DB.prepare("SELECT page_key, updated_at FROM site_pages ORDER BY page_key").all();
         return json({ pages: result.results || [] });
@@ -188,7 +188,7 @@ export default {
     if (url.pathname === "/api/admin/site-pages" && request.method === "PUT") {
       if (!request.headers.get("Origin") || !sameOriginForWebSocket(request)) return json({ error: "This request could not be verified." }, 403);
       const admin = await readCurrentUser(request, env);
-      if (!admin || admin.email.toLowerCase() !== ADMIN_EMAIL || !admin.emailVerified) return json({ error: "Admin access is required." }, admin ? 403 : 401);
+      if (!admin || admin.email.toLowerCase() !== ADMIN_EMAIL || !admin.providerVerified) return json({ error: "Admin access is required." }, admin ? 403 : 401);
       const declaredLength = Number(request.headers.get("Content-Length") || 0);
       if (declaredLength > 8_000_000) return json({ error: "The page update is too large." }, 413);
       let body;
@@ -220,7 +220,7 @@ export default {
     if (request.method === "GET" && url.pathname === "/api/admin/events" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
       if (!sameOriginForWebSocket(request)) return json({ error: "This request could not be verified." }, 403);
       const admin = await readCurrentUser(request, env);
-      if (!admin || admin.email.toLowerCase() !== ADMIN_EMAIL || !admin.emailVerified) {
+      if (!admin || admin.email.toLowerCase() !== ADMIN_EMAIL || !admin.providerVerified) {
         return json({ error: "Admin access is required." }, admin ? 403 : 401);
       }
       const id = env.SUBMISSION_HUB.idFromName("admin-submissions");
@@ -228,7 +228,7 @@ export default {
     }
     if (env.ASSETS && ["GET", "HEAD"].includes(request.method) && ["/admin.html", "/admin", "/admin/"].includes(url.pathname)) {
       const user = await readCurrentUser(request, env);
-      const status = !user ? 401 : user.email.toLowerCase() !== ADMIN_EMAIL || !user.emailVerified ? 403 : 200;
+      const status = !user ? 401 : user.email.toLowerCase() !== ADMIN_EMAIL || !user.providerVerified ? 403 : 200;
       if (status !== 200) {
         return new Response(request.method === "HEAD" ? null : restrictedAdminPage(status), {
           status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" }

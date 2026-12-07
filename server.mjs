@@ -9,7 +9,7 @@ import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { handleDestinationWeather } from "./functions/destination-weather.mjs";
 import { formatSiteSearchContext, siteSearchInstruction } from "./functions/site-search-context.mjs";
 import { resolveJourneyEnquiry, validateJourneyEnquiry } from "./functions/journey-enquiry.mjs";
-import { PhoneVerificationError, phoneVerificationReady, sendPhoneCode, verifyPhoneCode } from "./functions/phone-verification.mjs";
+import { accountEmail, emailProof } from "./functions/email-verification.mjs";
 import { exchangeOAuthIdentity, googleAvatarUrl, OAuthExchangeError, oauthCookieName, oauthDisplayName, oauthStateCookie } from "./functions/oauth-identity.mjs";
 import { galleryPreviewSize, galleryReactionResponse, galleryReactionSummaries } from "./functions/gallery-reactions.mjs";
 
@@ -49,6 +49,7 @@ if (firebaseProjectId) {
   firestore = getFirestore(firebaseApp);
 }
 const storeCollections = {
+  emailCodes: "emailCodes",
   users: "users",
   sessions: "sessions",
   passwordResets: "passwordResets",
@@ -58,6 +59,7 @@ const storeCollections = {
   payments: "payments"
 };
 const storeKeyFields = {
+  emailCodes: "id",
   users: "id",
   sessions: "tokenHash",
   passwordResets: "tokenHash",
@@ -197,14 +199,17 @@ async function currentUser(request) {
   const session = store.sessions.find(item => item.tokenHash === tokenHash);
   if (!session || session.expiresAt <= Date.now()) return null;
   const user = store.users.find(item => item.id === session.userId);
-  return user ? publicAccount(user, Boolean(session.emailVerified)) : null;
+  return user && session.emailVerified && verifiedAccount(user)
+    ? { ...publicAccount(user), providerVerified: session.providerEmail === user.email || (session.providerEmail === undefined && !user.emailChanged && Boolean(user.providers?.google || user.providers?.apple)) }
+    : null;
 }
 
-function publicAccount(user, emailVerified) {
-  return {
-    id: user.id, name: user.name, email: user.email, avatarUrl: user.avatarUrl || null, emailVerified,
-    phone: user.phoneProfile?.phone || null, phoneVerificationAvailable: phoneVerificationReady(process.env)
-  };
+function verifiedAccount(user) {
+  return Boolean(user.emailVerified || user.providers?.google || user.providers?.apple);
+}
+
+function publicAccount(user) {
+  return { id: user.id, name: user.name, email: user.email, avatarUrl: user.avatarUrl || null, emailVerified: verifiedAccount(user) };
 }
 
 function sameOrigin(request) {
@@ -224,16 +229,16 @@ function allowAuthRequest(request, key = request.socket.remoteAddress || "unknow
   return entry.count <= limit;
 }
 
-async function createSession(user, response, emailVerified = false) {
+async function createSession(user, response, providerEmail = null) {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
   const tokenHash = createHash("sha256").update(token).digest("hex");
   await updateStore(store => {
     store.sessions = store.sessions.filter(item => item.expiresAt > Date.now());
-    store.sessions.push({ tokenHash, userId: user.id, expiresAt, emailVerified });
+    store.sessions.push({ tokenHash, userId: user.id, expiresAt, emailVerified: true, providerEmail });
   });
   setSessionCookie(response, token);
-  return publicAccount(user, emailVerified);
+  return publicAccount(user);
 }
 
 function oauthProviderReady(provider) {
@@ -285,6 +290,10 @@ async function oauthLogin(provider, claims, name, response) {
         store.users.push(account);
       }
       if (provider === "google") account.avatarUrl = googleAvatarUrl(claims.picture) || account.avatarUrl || "";
+      if (!verifiedAccount(account)) {
+        delete account.passwordHash;
+        delete account.salt;
+      }
       account.providers ||= {};
       account.providers[provider] = claims.sub;
       return account;
@@ -294,7 +303,7 @@ async function oauthLogin(provider, claims, name, response) {
     return sendOAuthError(response, 500, "Your account could not be saved.");
   }
   if (!user) return sendOAuthError(response, 409, "That email is already linked to a different social account.");
-  await createSession(user, response, true);
+  await createSession(user, response, email);
   response.writeHead(303, { Location: "/", "Cache-Control": "no-store" });
   response.end();
 }
@@ -583,36 +592,28 @@ async function handleNewsletterSignup(request, response) {
   return sendJson(response, alreadySubscribed ? 200 : 201, { status: "subscribed", alreadySubscribed });
 }
 
-async function handlePhoneVerification(request, response, action) {
-  if (request.method !== "POST") return sendJson(response, 405, { error: "Use POST for phone verification." });
-  const user = await currentUser(request);
-  if (!user) return sendJson(response, 401, { error: "Sign in to verify your phone number." });
-  if (!phoneVerificationReady(process.env)) return sendJson(response, 503, { error: "Text verification is currently unavailable." });
-  let body;
-  try { body = await readJson(request, 2_000); } catch { return sendJson(response, 400, { error: "The verification request could not be read." }); }
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return sendJson(response, 400, { error: "The verification request could not be read." });
-  }
-  const update = change => updateStore(store => {
-    const account = store.users.find(item => item.id === user.id);
-    if (!account) throw new PhoneVerificationError(401, "Sign in to verify your phone number.");
-    const profile = account.phoneProfile ||= {};
-    change(profile);
-    return profile;
+async function requireEmailProof(email, scope, body, response) {
+  const proof = await emailProof(process.env, email, scope, body, {
+    save: (key, hash) => updateStore(store => {
+      const now = Date.now();
+      store.emailCodes = (store.emailCodes || []).filter(item => item.expires > now);
+      const id = createHash("sha256").update(key).digest("hex");
+      const existing = store.emailCodes.find(item => item.id === id);
+      if (existing && existing.expires > now + 540000) return false;
+      if (existing) Object.assign(existing, { hash, expires: now + 600000 });
+      else store.emailCodes.push({ id, hash, expires: now + 600000 });
+      return true;
+    }),
+    consume: (key, hash) => updateStore(store => {
+      const id = createHash("sha256").update(key).digest("hex");
+      const index = (store.emailCodes || []).findIndex(item => item.id === id && item.hash === hash && item.expires > Date.now());
+      if (index < 0) return false;
+      store.emailCodes.splice(index, 1);
+      return true;
+    })
   });
-  const hour = 60 * 60_000;
-  const ip = request.socket.remoteAddress || "unknown";
-  try {
-    if (action === "phone/send") {
-      const allowSend = phone => allowAuthRequest(request, `phone-send-ip:${ip}`, hour, 15)
-        && allowAuthRequest(request, `phone-send-number:${createHash("sha256").update(phone).digest("hex")}`, hour, 5);
-      return sendJson(response, 200, await sendPhoneCode(process.env, body, update, allowSend));
-    }
-    return sendJson(response, 200, await verifyPhoneCode(process.env, body, update));
-  } catch (error) {
-    if (error instanceof PhoneVerificationError) return sendJson(response, error.status, { error: error.message });
-    throw error;
-  }
+  if (proof) sendJson(response, proof.status, proof);
+  return Boolean(proof);
 }
 
 async function handleAuth(request, response, action) {
@@ -620,7 +621,6 @@ async function handleAuth(request, response, action) {
   if (action === "me" && request.method === "GET") {
     return sendJson(response, 200, { user: await currentUser(request) });
   }
-  if (action === "phone/send" || action === "phone/verify") return handlePhoneVerification(request, response, action);
   if (!allowAuthRequest(request)) return sendJson(response, 429, { error: "Too many sign-in attempts. Please wait one minute." });
   if (action === "forgot-password" && request.method === "POST") return handleForgotPassword(request, response);
   if (action === "reset-password" && request.method === "POST") return handleResetPassword(request, response);
@@ -633,12 +633,32 @@ async function handleAuth(request, response, action) {
     clearSessionCookie(response);
     return sendJson(response, 200, { user: null });
   }
-  if (!["register", "login"].includes(action) || request.method !== "POST") {
+  if (!["register", "login", "change-email"].includes(action) || request.method !== "POST") {
     return sendJson(response, 405, { error: "Unsupported account action." });
   }
   let body;
   try { body = await readJson(request); } catch { return sendJson(response, 400, { error: "The account details could not be read." }); }
-  const email = cleanText(body.email, 254).toLowerCase();
+  if (!body || typeof body !== "object") return sendJson(response, 400, { error: "Invalid account request." });
+  const email = accountEmail(body.email);
+  if (action === "change-email") {
+    const member = await currentUser(request);
+    if (!member) return sendJson(response, 401, { error: "Sign in to change your email." });
+    if (!email || email === member.email) return sendJson(response, 400, { error: "Enter a different, valid email address." });
+    if ((await readStore()).users.some(item => item.email === email)) return sendJson(response, 409, { error: "That email is already registered." });
+    if (await requireEmailProof(email, `change:${member.id}:${member.email}`, body, response)) return;
+    const sessionHash = createHash("sha256").update(parseCookies(request).trekking_session).digest("hex");
+    const changed = await updateStore(store => {
+      const user = store.users.find(item => item.id === member.id && item.email === member.email);
+      if (!user || store.users.some(item => item.email === email)) return null;
+      user.email = email;
+      user.emailVerified = true;
+      user.emailChanged = true;
+      store.passwordResets = store.passwordResets.filter(item => item.userId !== user.id);
+      store.sessions = store.sessions.filter(item => item.userId !== user.id || item.tokenHash === sessionHash);
+      return publicAccount(user);
+    });
+    return changed ? sendJson(response, 200, { user: changed }) : sendJson(response, 409, { error: "Account details changed. Please try again." });
+  }
   const password = typeof body.password === "string" ? body.password : "";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || password.length > 128) {
     return sendJson(response, 400, { error: "Use a valid email and a password between 12 and 128 characters." });
@@ -649,9 +669,10 @@ async function handleAuth(request, response, action) {
     const name = cleanText(body.name, 120);
     if (name.length < 2) return sendJson(response, 400, { error: "Enter your name." });
     if (user) return sendJson(response, 409, { error: "An account with that email already exists. Sign in instead." });
+    if (await requireEmailProof(email, "register", body, response)) return;
     const salt = randomBytes(16).toString("hex");
     const passwordHash = (await scrypt(password, salt, 64)).toString("hex");
-    user = { id: randomBytes(12).toString("hex"), name, email, salt, passwordHash, createdAt: new Date().toISOString() };
+    user = { id: randomBytes(12).toString("hex"), name, email, salt, passwordHash, emailVerified: true, createdAt: new Date().toISOString() };
     let duplicate = false;
     try {
       await updateStore(current => {
@@ -669,6 +690,16 @@ async function handleAuth(request, response, action) {
     const candidate = Buffer.from(await scrypt(password, salt, 64));
     const expected = passwordAccount ? Buffer.from(user.passwordHash, "hex") : Buffer.alloc(64);
     if (!passwordAccount || !timingSafeEqual(candidate, expected)) return sendJson(response, 401, { error: "Email or password is incorrect." });
+    if (!verifiedAccount(user)) {
+      if (await requireEmailProof(email, `login:${user.id}`, body, response)) return;
+      user = await updateStore(current => {
+        const account = current.users.find(item => item.id === user.id && item.email === email && item.passwordHash === user.passwordHash);
+        if (!account) return null;
+        account.emailVerified = true;
+        return account;
+      });
+      if (!user) return sendJson(response, 409, { error: "Account details changed. Please sign in again." });
+    }
   }
   let publicUser;
   try { publicUser = await createSession(user, response); }
@@ -713,7 +744,7 @@ async function handleForgotPassword(request, response) {
     const expiresAt = Date.now() + 30 * 60 * 1000;
     await updateStore(current => {
       current.passwordResets = current.passwordResets.filter(item => item.userId !== user.id && item.expiresAt > Date.now());
-      current.passwordResets.push({ tokenHash, userId: user.id, expiresAt });
+      if (current.users.some(item => item.id === user.id && item.email === email)) current.passwordResets.push({ tokenHash, userId: user.id, expiresAt });
     });
     try {
       const configuredBaseUrl = process.env.APP_BASE_URL || (process.env.NODE_ENV === "production" ? "" : `http://${request.headers.host || "localhost:3000"}`);
@@ -811,7 +842,7 @@ async function requireAdmin(request, response) {
     sendJson(response, 403, { error: "This account is not an admin. Add this sign-in email to Netlify’s ADMIN_EMAILS variable, or sign in with an authorized admin account." });
     return null;
   }
-  if (process.env.NODE_ENV === "production" && !user.emailVerified) {
+  if (process.env.NODE_ENV === "production" && !user.providerVerified) {
     sendJson(response, 403, { error: "Sign in with a verified Google or Apple account to access the admin workspace." });
     return null;
   }

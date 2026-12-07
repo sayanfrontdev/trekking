@@ -1,3 +1,5 @@
+import { accountEmail } from "./email-verification.mjs";
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const providers = {
@@ -74,7 +76,7 @@ async function verifyOAuthIdentity(provider, token, clientId, nonce) {
   if (!Number.isFinite(claims.exp) || claims.exp * 1000 <= Date.now()) return null;
   if (typeof claims.sub !== "string" || !claims.sub.trim()) return null;
   if (claims.email_verified !== true && claims.email_verified !== "true") return null;
-  if (typeof claims.email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(claims.email)) return null;
+  if (!accountEmail(claims.email)) return null;
 
   const response = await fetch(keys, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
   if (!response.ok) throw new Error("oauth_public_keys_unavailable");
