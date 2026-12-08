@@ -1741,12 +1741,31 @@ body:has(#cookieConsent:not([hidden]), #authPopup.is-open) .support-launcher { v
 .support-message img, .support-message video { display: block; max-width: 100%; max-height: 16rem; border-radius: .55rem; object-fit: contain; }
 .support-download { color: var(--navy); font-size: .85rem; text-decoration: underline; }
 .support-composer { display: grid; gap: .65rem; margin-top: .75rem; }
-.support-composer textarea { min-width: 0; min-height: 44px; max-height: 9rem; flex: 1 1 auto; resize: vertical; }
 .support-composer-actions, .support-file-selection { display: flex; align-items: end; gap: .5rem; }
+.support-composer-input { display: flex; min-width: 0; flex: 1; align-items: end; border: 1px solid var(--line); border-radius: 1.45rem; background: var(--surface-soft); }
+.support-composer-input:focus-within { border-color: var(--brand); }
+.support-composer .support-message-input {
+  width: 0;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 6rem;
+  flex: 1;
+  padding: .625rem .85rem .625rem 0;
+  border: 0;
+  border-radius: 0 1.45rem 1.45rem 0;
+  color: var(--ink);
+  background: transparent;
+  font-size: 16px;
+  line-height: 1.5;
+  resize: none;
+}
+.support-composer .support-message-input:focus { color: var(--ink); background: transparent; box-shadow: none; }
+.support-composer .support-message-input::placeholder { color: var(--muted); }
 .support-file-selection { justify-content: space-between; flex-wrap: wrap; align-items: center; }
 .support-composer-actions .btn { min-height: 44px; }
 .support-attachment-label, .support-send { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: .4rem; }
-.support-attachment-label { width: 44px; cursor: pointer; }
+.support-attachment-label { width: 44px; height: 44px; border-radius: 50%; color: var(--navy); font-size: 1.15rem; cursor: pointer; }
+.support-attachment-label:hover { background: var(--surface); }
 #support-file:focus-visible + .support-attachment-label { outline: 2px solid var(--navy); outline-offset: 2px; }
 .support-file-selection[hidden] { display: none; }
 .support-file-selection span { overflow-wrap: anywhere; min-width: 0; }
@@ -1813,9 +1832,9 @@ body:has(#cookieConsent:not([hidden]), #authPopup.is-open) .support-launcher { v
     border-top: 1px solid var(--line);
     background: var(--surface);
   }
-  .support-composer textarea { height: 44px; padding-block: .5rem; border-radius: 1.1rem; font-size: 16px; resize: none; }
+  .support-composer .support-message-input { height: 44px; }
   @supports (field-sizing: content) {
-    .support-composer textarea { height: auto; max-height: 6rem; field-sizing: content; }
+    .support-composer .support-message-input { height: auto; field-sizing: content; }
   }
   .support-composer-actions .btn { width: 44px; padding: 0; border-radius: 50%; }
   .support-send span { display: none; }
@@ -2437,7 +2456,7 @@ body:not(.mobile-app) .hero-search button[type="submit"] .bi-arrow-right {
   min-height: calc(46 * var(--design-px));
   font-size: 1rem;
 }
-.mobile-app textarea.form-control { min-height: calc(110 * var(--design-px)); }
+.mobile-app textarea.form-control:not(.support-message-input) { min-height: calc(110 * var(--design-px)); }
 .mobile-app :is(.btn-primary-navy, .btn-outline-navy, .accordion-button, .filter-chip, .pagination .page-link, .booking-map-choice) { min-height: calc(44 * var(--design-px)); }
 .mobile-app :is(.btn-primary-navy, .btn-outline-navy) { font-size: .875rem; }
 .mobile-app :is(.form-label, .journey-card-meta, .journey-card-bottom .text-link) { font-size: .875rem; }

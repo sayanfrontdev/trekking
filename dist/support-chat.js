@@ -86,11 +86,13 @@ export function setupSupportChat(root, { admin, signal }) {
           </div>
           <form class="support-composer" data-support-form>
             <div class="support-composer-actions">
-              <input type="file" class="visually-hidden" id="support-file" name="file" aria-describedby="support-file-hint">
-              <label class="btn btn-outline-navy btn-sm support-attachment-label" for="support-file"><i class="bi bi-paperclip" aria-hidden="true"></i><span class="visually-hidden">Attach file</span></label>
-              <small class="visually-hidden" id="support-file-hint">Up to 10 MB</small>
-              <label class="visually-hidden" for="support-message">Your message</label>
-              <textarea class="form-control" id="support-message" name="message" rows="1" maxlength="4000" placeholder="Write a message"></textarea>
+              <div class="support-composer-input">
+                <input type="file" class="visually-hidden" id="support-file" name="file" aria-describedby="support-file-hint">
+                <label class="support-attachment-label" for="support-file"><i class="bi bi-paperclip" aria-hidden="true"></i><span class="visually-hidden">Attach file</span></label>
+                <small class="visually-hidden" id="support-file-hint">Up to 10 MB</small>
+                <label class="visually-hidden" for="support-message">Your message</label>
+                <textarea class="form-control support-message-input" id="support-message" name="message" rows="1" maxlength="4000" placeholder="Write a message"></textarea>
+              </div>
               <button type="submit" class="btn btn-primary-navy support-send" aria-label="Send message"><i class="bi bi-send-fill" aria-hidden="true"></i><span>Send</span></button>
             </div>
             <div class="support-file-selection" data-support-file-selection hidden>
