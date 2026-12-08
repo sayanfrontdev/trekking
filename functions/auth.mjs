@@ -271,14 +271,16 @@ function oauthReady(provider, env) {
 
 async function beginOAuth(provider, request, env) {
   if (!oauthReady(provider, env)) return json({ error: `${provider} sign-in credentials are not configured in Cloudflare Worker secrets.` }, 503);
-  const returnToAdmin = new URL(request.url).searchParams.get("return_to") === "/admin";
-  const state = `${randomToken(24)}${returnToAdmin ? ".admin" : ""}`;
+  const requestUrl = new URL(request.url);
+  const returnTo = requestUrl.searchParams.get("return_to");
+  const returnToAdmin = returnTo === "/admin";
+  const state = `${randomToken(24)}${returnToAdmin ? ".admin" : returnTo === "/support-chat" ? ".support" : ""}`;
   const nonce = randomToken(24);
   await env.DB.prepare("DELETE FROM auth_oauth_states WHERE expires_at <= ?").bind(Date.now()).run();
   await env.DB.prepare("INSERT INTO auth_oauth_states (state, provider, nonce, expires_at) VALUES (?, ?, ?, ?)")
     .bind(state, provider, nonce, Date.now() + 10 * 60_000).run();
   const google = provider === "google";
-  const callback = `${new URL(request.url).origin}/auth/${provider}/callback`;
+  const callback = `${requestUrl.origin}/auth/${provider}/callback`;
   const params = new URLSearchParams({
     client_id: google ? env.GOOGLE_CLIENT_ID.trim() : env.APPLE_CLIENT_ID,
     redirect_uri: callback,
@@ -288,7 +290,7 @@ async function beginOAuth(provider, request, env) {
     state,
     nonce
   });
-  if (google && (returnToAdmin || new URL(request.url).searchParams.get("signup") === "1")) params.set("prompt", "select_account");
+  if (google && (returnToAdmin || requestUrl.searchParams.get("signup") === "1")) params.set("prompt", "select_account");
   const endpoint = google ? "https://accounts.google.com/o/oauth2/v2/auth" : "https://appleid.apple.com/auth/authorize";
   return new Response(null, { status: 302, headers: {
     Location: `${endpoint}?${params}`,
@@ -364,7 +366,7 @@ async function oauthCallback(provider, request, env) {
     stage = "session creation";
     const cookie = await createSessionCookie(env, user.id, google ? email : null);
     if (!cookie) return oauthError("Account access changed. Please try again later.", 403);
-    const destination = state.endsWith(".admin") ? "/admin" : "/";
+    const destination = state.endsWith(".admin") ? "/admin" : state.endsWith(".support") ? "/support-chat" : "/";
     return new Response(null, { status: 303, headers: { Location: destination, "Set-Cookie": cookie, "Cache-Control": "no-store" } });
   } catch (error) {
     const detail = error instanceof OAuthExchangeError ? `HTTP ${error.status} ${error.reason}` : error.name || "Error";

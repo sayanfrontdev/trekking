@@ -1,0 +1,219 @@
+import { rateLimitReached, readCurrentUser } from "./auth.mjs";
+import { ADMIN_EMAIL } from "./submissions.mjs";
+
+const maxFileBytes = 10 * 1024 * 1024;
+const chunkBytes = 512 * 1024;
+const pageSize = 50;
+const memberIdPattern = /^[a-zA-Z0-9-]{1,80}$/;
+const cacheHeaders = { "Cache-Control": "private, no-store" };
+
+function json(body, status = 200) {
+  return Response.json(body, { status, headers: cacheHeaders });
+}
+
+function chatHub(env) {
+  return env.SUBMISSION_HUB.get(env.SUBMISSION_HUB.idFromName("support-chat"));
+}
+
+async function boundedForm(request) {
+  const maxRequestBytes = maxFileBytes + 32 * 1024;
+  if (Number(request.headers.get("Content-Length")) > maxRequestBytes) return null;
+  if (!request.body) throw new Error("No upload body");
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxRequestBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  return new Response(new Blob(chunks), {
+    headers: { "Content-Type": request.headers.get("Content-Type") || "" }
+  }).formData();
+}
+
+function fileType(bytes, declaredType) {
+  const ascii = new TextDecoder().decode(bytes.slice(0, 12));
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if ([137, 80, 78, 71, 13, 10, 26, 10].every((byte, i) => bytes[i] === byte)) return "image/png";
+  if (ascii.startsWith("GIF87a") || ascii.startsWith("GIF89a")) return "image/gif";
+  if (ascii.startsWith("RIFF") && ascii.slice(8, 12) === "WEBP") return "image/webp";
+  if (declaredType === "video/mp4" && ascii.slice(4, 8) === "ftyp") return "video/mp4";
+  if (declaredType === "video/webm" && [26, 69, 223, 163].every((byte, i) => bytes[i] === byte)) return "video/webm";
+  return "application/octet-stream";
+}
+
+function messagePayload(row) {
+  return {
+    id: row.id,
+    fromAdmin: Boolean(row.from_admin),
+    text: row.body,
+    createdAt: row.created_at,
+    file: row.file_name ? { name: row.file_name, type: row.file_type, size: row.file_size, url: `/api/support-chat/files/${row.id}` } : null
+  };
+}
+
+const messageFields = "id, from_admin, body, file_name, file_type, file_size, created_at";
+
+async function readMessages(env, url, memberId) {
+  const before = Number(url.searchParams.get("before") || 0);
+  const after = Number(url.searchParams.get("after") || 0);
+  if ([before, after].some(value => !Number.isSafeInteger(value) || value < 0) || (before && after)) {
+    return json({ error: "Invalid message cursor." }, 400);
+  }
+  const query = env.DB.prepare(after
+    ? `SELECT ${messageFields} FROM support_messages WHERE member_id = ? AND id > ? ORDER BY id ASC LIMIT ?`
+    : `SELECT ${messageFields} FROM support_messages WHERE member_id = ? AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT ?`);
+  const { results } = (after
+    ? await query.bind(memberId, after, pageSize + 1).all()
+    : await query.bind(memberId, before, before, pageSize + 1).all());
+  const messages = results.slice(0, pageSize).map(messagePayload);
+  return json({ messages: after ? messages : messages.reverse(), hasMore: results.length > pageSize });
+}
+
+async function sendMessage(request, env, ctx, user, memberId, fromAdmin) {
+  if (await rateLimitReached(env, `support-send:${user.id}`, 60_000, 30)) {
+    return json({ error: "Please wait a minute before sending another message." }, 429);
+  }
+  let form;
+  try { form = await boundedForm(request); } catch { return json({ error: "The message or file could not be read." }, 400); }
+  if (!form) return json({ error: "Files must be 10 MB or smaller." }, 413);
+  const text = String(form.get("message") || "").trim();
+  const requestKey = String(form.get("key") || "");
+  const file = form.get("file");
+  const hasFile = file instanceof File && file.size > 0;
+  if (!/^[a-f0-9-]{36}$/.test(requestKey) || text.length > 4000 || (!text && !hasFile)) {
+    return json({ error: "Enter a message of up to 4,000 characters or choose a file." }, 400);
+  }
+  if (hasFile && file.size > maxFileBytes) return json({ error: "Files must be 10 MB or smaller." }, 413);
+  if (hasFile && await rateLimitReached(env, `support-uploads:${user.id}`, 60_000, 8)) {
+    return json({ error: "Please wait a minute before uploading another file." }, 429);
+  }
+  const key = crypto.randomUUID();
+  const bytes = hasFile ? new Uint8Array(await file.arrayBuffer()) : null;
+  const name = hasFile ? file.name.replace(/[\u0000-\u001f\u007f/\\]/g, "_").slice(0, 160) || "attachment" : null;
+  const statements = [env.DB.prepare(`
+    INSERT INTO support_messages (message_key, request_key, member_id, from_admin, body, file_name, file_type, file_size, created_at)
+    SELECT ?, ?, id, ?, ?, ?, ?, ?, ? FROM auth_users WHERE id = ? AND blocked_until <= ?
+    ON CONFLICT (member_id, from_admin, request_key) DO NOTHING
+  `).bind(key, requestKey, Number(fromAdmin), text, name, bytes ? fileType(bytes, file.type) : null,
+    bytes?.length ?? null, Date.now(), memberId, Date.now())];
+  if (bytes) {
+    for (let offset = 0; offset < bytes.length; offset += chunkBytes) {
+      statements.push(env.DB.prepare(`INSERT INTO support_file_chunks (message_key, chunk_index, data)
+        SELECT message_key, ?, ? FROM support_messages WHERE message_key = ?`)
+        .bind(offset / chunkBytes, bytes.slice(offset, offset + chunkBytes), key));
+    }
+  }
+  const [inserted] = await env.DB.batch(statements);
+  const row = await env.DB.prepare(`SELECT ${messageFields} FROM support_messages
+    WHERE member_id = ? AND from_admin = ? AND request_key = ?`).bind(memberId, Number(fromAdmin), requestKey).first();
+  if (!row) return json({ error: "This conversation is unavailable." }, 404);
+  if (inserted.meta.changes && env.SUBMISSION_HUB) {
+    ctx.waitUntil(chatHub(env).fetch("https://support-chat/broadcast-support", {
+      method: "POST", body: memberId
+    }).catch(() => {}));
+  }
+  return json({ message: messagePayload(row) }, inserted.meta.changes ? 201 : 200);
+}
+
+function byteRange(header, total) {
+  if (!header) return { start: 0, end: total - 1 };
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header);
+  if (!match || (!match[1] && !match[2])) return null;
+  const start = match[1] ? Number(match[1]) : Math.max(0, total - Number(match[2]));
+  const end = match[1] && match[2] ? Math.min(Number(match[2]), total - 1) : total - 1;
+  return Number.isSafeInteger(start) && start < total && end >= start ? { start, end } : null;
+}
+
+async function readAttachment(request, env, id, user, admin) {
+  const file = await env.DB.prepare(`SELECT message_key, file_name, file_type, file_size FROM support_messages
+    WHERE id = ? AND file_size > 0 AND (member_id = ? OR ? = 1)`).bind(id, user.id, Number(admin)).first();
+  if (!file) return json({ error: "Attachment not found." }, 404);
+  const range = request.headers.get("Range");
+  const bounds = byteRange(range, file.file_size);
+  if (!bounds) return new Response(null, { status: 416, headers: { ...cacheHeaders, "Content-Range": `bytes */${file.file_size}` } });
+  const { start, end } = bounds;
+  const inline = file.file_type !== "application/octet-stream" && !new URL(request.url).searchParams.has("download");
+  const filename = encodeURIComponent(file.file_name.toWellFormed()).replace(/['()*]/g, char => `%${char.charCodeAt(0).toString(16)}`);
+  const headers = {
+    ...cacheHeaders, "Content-Type": file.file_type,
+    "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${filename}`,
+    "Accept-Ranges": "bytes", "Content-Length": String(end - start + 1),
+    "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin"
+  };
+  if (range) headers["Content-Range"] = `bytes ${start}-${end}/${file.file_size}`;
+  let position = start;
+  const body = request.method === "HEAD" ? null : new ReadableStream({
+    async pull(controller) {
+      const index = Math.floor(position / chunkBytes);
+      const row = await env.DB.prepare("SELECT data FROM support_file_chunks WHERE message_key = ? AND chunk_index = ?")
+        .bind(file.message_key, index).first();
+      if (!row) throw new Error("Missing attachment chunk");
+      const offset = position % chunkBytes;
+      const bytes = ArrayBuffer.isView(row.data)
+        ? new Uint8Array(row.data.buffer, row.data.byteOffset, row.data.byteLength)
+        : new Uint8Array(row.data);
+      const chunk = bytes.subarray(offset, offset + end - position + 1);
+      if (!chunk.length) throw new Error("Empty attachment chunk");
+      controller.enqueue(chunk);
+      position += chunk.length;
+      if (position > end) controller.close();
+    }
+  });
+  return new Response(body, { status: range ? 206 : 200, headers });
+}
+
+async function readInbox(env, url) {
+  const before = Number(url.searchParams.get("before") || 0);
+  if (!Number.isSafeInteger(before) || before < 0) return json({ error: "Invalid conversation cursor." }, 400);
+  const { results } = await env.DB.prepare(`
+    SELECT u.id, u.name, u.email, m.id AS latest, m.created_at AS lastActivity, m.body, m.file_name
+    FROM auth_users u
+    JOIN support_messages m ON m.id = (SELECT MAX(id) FROM support_messages WHERE member_id = u.id)
+    WHERE ? = 0 OR m.id < ? ORDER BY m.id DESC LIMIT ?
+  `).bind(before, before, pageSize + 1).all();
+  return json({ conversations: results.slice(0, pageSize), hasMore: results.length > pageSize });
+}
+
+export async function handleSupportChat(request, env, ctx) {
+  const url = new URL(request.url);
+  if (!url.pathname.startsWith("/api/support-chat/")) return null;
+  const action = url.pathname.slice("/api/support-chat/".length);
+  if ((request.method === "POST" || action === "events") && request.headers.get("Origin") !== url.origin) {
+    return json({ error: "The chat request could not be verified." }, 403);
+  }
+  try {
+    const user = await readCurrentUser(request, env);
+    if (!user) return json({ error: "Sign in to use live chat." }, 401);
+    const admin = user.providerVerified && user.email.toLowerCase() === ADMIN_EMAIL;
+    if (action === "events" && request.method === "GET") {
+      if (!env.SUBMISSION_HUB || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ error: "Live updates are unavailable." }, 426);
+      const tag = admin ? "admin" : `member:${user.id}`;
+      return chatHub(env).fetch(new Request(`https://support-chat/connect?tag=${encodeURIComponent(tag)}`, request));
+    }
+    if (action === "inbox" && request.method === "GET") {
+      return admin ? await readInbox(env, url) : json({ error: "Admin access is required." }, 403);
+    }
+    const file = /^files\/([1-9][0-9]{0,14})$/.exec(action);
+    if (file && ["GET", "HEAD"].includes(request.method)) return await readAttachment(request, env, file[1], user, admin);
+    if (action !== "messages" || !["GET", "POST"].includes(request.method)) return json({ error: "Unknown chat request." }, 404);
+    const target = url.searchParams.get("member");
+    if (target !== null && !admin) return json({ error: "Admin access is required." }, 403);
+    if (target !== null && !memberIdPattern.test(target)) return json({ error: "Invalid member." }, 400);
+    const member = target || user.id;
+    return request.method === "GET"
+      ? await readMessages(env, url, member)
+      : await sendMessage(request, env, ctx, user, member, target !== null);
+  } catch (error) {
+    console.error("Support chat request failed", error.name || "Error");
+    return json({ error: "Live chat is temporarily unavailable." }, 503);
+  }
+}

@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { handleAuthRequest, readCurrentUser } from "./functions/auth.mjs";
 import { handleAdminAccounts } from "./functions/admin-accounts.mjs";
+import { handleSupportChat } from "./functions/support-chat.mjs";
 import { handleGalleryReactionAvatar, handleGalleryReactionRequest } from "./functions/gallery-reactions.mjs";
 import { ADMIN_EMAIL, handleSubmissionRequest } from "./functions/submissions.mjs";
 import { verifyRecaptcha } from "./functions/recaptcha.mjs";
@@ -155,7 +156,7 @@ function restrictedAdminPage(status) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
     const url = new URL(request.url);
     if (url.pathname === "/api/booking-map-config" && request.method === "GET") return getBookingMapConfig({ env });
@@ -185,6 +186,8 @@ export default {
     if (authResponse) return authResponse;
     const accountResponse = await handleAdminAccounts(request, env);
     if (accountResponse) return accountResponse;
+    const supportResponse = await handleSupportChat(request, env, ctx);
+    if (supportResponse) return supportResponse;
     const submissionResponse = await handleSubmissionRequest(request, env);
     if (submissionResponse) return submissionResponse;
 
@@ -338,6 +341,16 @@ function sameOriginForWebSocket(request) {
 export class AdminSubmissionHub extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/broadcast-support" && request.method === "POST") {
+      const member = await request.text();
+      const message = JSON.stringify({ type: "support_changed" });
+      for (const tag of ["admin", `member:${member}`]) {
+        for (const socket of this.ctx.getWebSockets(tag)) {
+          try { socket.send(message); } catch { socket.close(1011, "Notification failed"); }
+        }
+      }
+      return new Response(null, { status: 204 });
+    }
     if (url.pathname === "/broadcast" && request.method === "POST") {
       const message = JSON.stringify({ type: "submissions_changed", at: Date.now() });
       let delivered = 0;
@@ -351,8 +364,14 @@ export class AdminSubmissionHub extends DurableObject {
     }
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
-    this.ctx.acceptWebSocket(server);
+    const tag = url.pathname === "/connect" && url.searchParams.get("tag");
+    if (tag) this.ctx.acceptWebSocket(server, [tag]);
+    else this.ctx.acceptWebSocket(server);
     server.send(JSON.stringify({ type: "connected" }));
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  webSocketMessage() {
+    // Sockets carry update notifications. Messages and files are sent with authenticated HTTP requests.
   }
 }

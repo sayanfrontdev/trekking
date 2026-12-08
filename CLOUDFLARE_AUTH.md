@@ -6,6 +6,10 @@ Booking, trip-planner, and contact submissions are stored in the D1 `inquiries` 
 
 Apply migration `0019_admin_accounts.sql` before deploying the Accounts page. The page counts unexpired sessions, even when a member has closed their browser. Blocking an account ends its sessions and prevents sign-in until the block expires or an administrator unblocks it. Removing an account deletes its profile, sessions, and gallery data. Submitted forms are kept separately.
 
+## Private support chat
+
+Apply D1 migration `0020_support_chat.sql` before deploying live chat. Members can open `/support-chat` from Contact or their account. The verified administrator replies from **Admin → Live chat**. Chat uses the existing `SUBMISSION_HUB` Durable Object binding for updates. One attachment of up to 10 MB can be sent per message. Supported photos and videos preview in chat, and other file types are available as downloads. Removing a member account also deletes its chat history and attachments.
+
 ## Member travel photo gallery
 
 Signed-in users can submit JPG, PNG, or WebP photos up to 5 MB by choosing a file or dragging it onto the upload area. Image bytes are stored in 900 KB D1 chunks because D1 limits each BLOB or row to 2 MB. Photos are kept private until the verified administrator approves them; approved images are available only to signed-in users. Uploaders can delete their own photos, and the server checks photo ownership for every deletion. Admin photo submissions use the existing live admin update channel. Apply migration `0012_community_travel_photo_chunks.sql` after migration `0011_community_travel_photos.sql` before enabling uploads.

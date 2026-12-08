@@ -397,6 +397,7 @@ let statsVisibilityHandler;
 let blogPaginationCleanup;
 let cookieConsentController;
 let authPopupController;
+let supportChatController;
 let cookieConsentInitialized = false;
 let cookieFocusReturn = null;
 let sectionNavigationCleanup;
@@ -845,6 +846,7 @@ function authPopupTemplate() {
             <p class="auth-account-loading" role="status">Loading your requests?</p>
             <ul></ul>
           </section>
+          <a class="btn btn-outline-navy mt-3" href="/support-chat"><i class="bi bi-chat-dots me-2" aria-hidden="true"></i>Chat with TREKKING</a>
           <button class="auth-account-signout" type="button" data-auth-logout><i class="bi bi-box-arrow-right" aria-hidden="true"></i> Sign out</button>
         </div>
         <p class="auth-form-status" id="authFormStatus" role="status" aria-live="polite"></p>
@@ -1243,6 +1245,13 @@ function setupAuthPopup() {
     signupName.focus({ preventScroll: true });
   }
 
+  function continueWithProvider(provider, signup = false) {
+    const url = new URL(`/auth/${provider}`, location.origin);
+    if (signup) url.searchParams.set("signup", "1");
+    if (currentRoute() === "support-chat") url.searchParams.set("return_to", "/support-chat");
+    location.assign(url);
+  }
+
   startPassword.addEventListener("click", () => showPasswordSetup());
   signupForm.addEventListener("submit", async event => {
     event.preventDefault();
@@ -1252,7 +1261,7 @@ function setupAuthPopup() {
         email: signupEmail.value.trim().toLowerCase(),
         name: signupName.value.trim()
       }));
-      location.assign("/auth/google?signup=1");
+      continueWithProvider("google", true);
       return;
     }
     if (!signedInUser.canSetPassword) return;
@@ -1292,7 +1301,7 @@ function setupAuthPopup() {
       const provider = event.target.closest("[data-auth-provider]").dataset.authProvider.toLowerCase();
       if (enabledProviders[provider]) {
         sessionStorage.removeItem(signupKey);
-        location.assign(`/auth/${provider}`);
+        continueWithProvider(provider);
       }
     }
     else if (event.target.closest("[data-auth-logout]")) {
@@ -2454,7 +2463,7 @@ function journeyEnquiryPage(enquiry) {
 }
 
 function contactPage() {
-  return `${pageHero("Let's talk about the trip", "A question, an idea or just not sure where to start? Send a note for the TREKKING team to review.", photo("photo-1470770841072-f978cf4d019e"))}<section class="page-content"><div class="container"><div class="row g-5"><div class="col-lg-5"><span class="eyebrow">Say hello</span><h2 class="mt-3">We're good listeners.</h2><p class="mt-3">Share what you're dreaming about. We'll help you figure out the rest, one thoughtful step at a time.</p><div class="sidebar-card mt-4"><h3>Reach our team</h3><p><i class="bi bi-telephone me-2"></i><a href="tel:+911234567890">+91 12345 67890</a></p><p><i class="bi bi-envelope me-2"></i>${bookingEmailLink}</p><p><i class="bi bi-whatsapp me-2"></i>WhatsApp: +91 12345 67890</p><p><i class="bi bi-geo-alt me-2"></i>Office address — add your business address</p><small>Replace contact placeholders with your verified business details.</small></div></div><div class="col-lg-7"><form class="content-panel" data-message="Thanks for reaching out. We'll be in touch soon."><div class="row g-3"><div class="col-md-6"><label class="form-label" for="contactName">Your name</label><input id="contactName" class="form-control" required autocomplete="name" placeholder="Name"></div><div class="col-md-6"><label class="form-label" for="contactEmail">Email address</label><input id="contactEmail" class="form-control" type="email" required autocomplete="email" placeholder="you@example.com"></div><div class="col-md-6"><label class="form-label" for="contactPhone">Phone (optional)</label><input id="contactPhone" class="form-control" type="tel" autocomplete="tel" placeholder="+91"></div><div class="col-md-6"><label class="form-label" for="contactInterest">What are you interested in?</label><select id="contactInterest" class="form-select"><option>Help me choose</option><option>Trekking</option><option>Weekend trip</option><option>Custom journey</option><option>Existing booking</option></select></div><div class="col-12"><label class="form-label" for="contactMessage">Your message</label><textarea id="contactMessage" class="form-control" rows="5" required placeholder="Tell us what you have in mind..."></textarea></div><div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="privacyAgree" required><label class="form-check-label small" for="privacyAgree">I agree to the <a href="#/legal/privacy">Privacy Policy</a> and consent to being contacted about this enquiry.</label></div></div><div class="col-12"><button class="btn btn-primary-navy" type="submit">Send your note <i class="bi bi-arrow-up-right ms-2"></i></button><p class="form-hint small mt-3 mb-0" role="status">Your message will be saved for the trip team.</p></div></div></form></div></div></div></section>`;
+  return `${pageHero("Let's talk about the trip", "A question, an idea or just not sure where to start? Send a note for the TREKKING team to review.", photo("photo-1470770841072-f978cf4d019e"))}<section class="page-content"><div class="container"><div class="row g-5"><div class="col-lg-5"><span class="eyebrow">Say hello</span><h2 class="mt-3">We're good listeners.</h2><p class="mt-3">Share what you're dreaming about. We'll help you figure out the rest, one thoughtful step at a time.</p><div class="sidebar-card mt-4"><h3>Reach our team</h3><a class="btn btn-primary-navy mb-3" href="/support-chat"><i class="bi bi-chat-dots me-2" aria-hidden="true"></i>Start live chat</a><p><i class="bi bi-telephone me-2"></i><a href="tel:+911234567890">+91 12345 67890</a></p><p><i class="bi bi-envelope me-2"></i>${bookingEmailLink}</p><p><i class="bi bi-whatsapp me-2"></i>WhatsApp: +91 12345 67890</p><p><i class="bi bi-geo-alt me-2"></i>Office address — add your business address</p><small>Replace contact placeholders with your verified business details.</small></div></div><div class="col-lg-7"><form class="content-panel" data-message="Thanks for reaching out. We'll be in touch soon."><div class="row g-3"><div class="col-md-6"><label class="form-label" for="contactName">Your name</label><input id="contactName" class="form-control" required autocomplete="name" placeholder="Name"></div><div class="col-md-6"><label class="form-label" for="contactEmail">Email address</label><input id="contactEmail" class="form-control" type="email" required autocomplete="email" placeholder="you@example.com"></div><div class="col-md-6"><label class="form-label" for="contactPhone">Phone (optional)</label><input id="contactPhone" class="form-control" type="tel" autocomplete="tel" placeholder="+91"></div><div class="col-md-6"><label class="form-label" for="contactInterest">What are you interested in?</label><select id="contactInterest" class="form-select"><option>Help me choose</option><option>Trekking</option><option>Weekend trip</option><option>Custom journey</option><option>Existing booking</option></select></div><div class="col-12"><label class="form-label" for="contactMessage">Your message</label><textarea id="contactMessage" class="form-control" rows="5" required placeholder="Tell us what you have in mind..."></textarea></div><div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="privacyAgree" required><label class="form-check-label small" for="privacyAgree">I agree to the <a href="#/legal/privacy">Privacy Policy</a> and consent to being contacted about this enquiry.</label></div></div><div class="col-12"><button class="btn btn-primary-navy" type="submit">Send your note <i class="bi bi-arrow-up-right ms-2"></i></button><p class="form-hint small mt-3 mb-0" role="status">Your message will be saved for the trip team.</p></div></div></form></div></div></div></section>`;
 }
 function setupPlannerWizard() {
   const form = main.querySelector("#plannerForm");
@@ -2847,6 +2856,7 @@ async function resolveBookingStatus(kind) {
 const adminSections = {
   forms: { title: "Submitted forms", icon: "inbox", description: "Review booking requests, enquiries, and newsletter signups." },
   accounts: { title: "Accounts", icon: "people", description: "View members, check active sign-ins, and manage account access." },
+  chat: { title: "Live chat", icon: "chat-dots", description: "Reply to members and share files in private conversations." },
   content: { title: "Page content", icon: "file-text", description: "Choose a website page and click outlined text to edit it." },
   images: { title: "Page images", icon: "images", description: "Replace image URLs and update alternative text and responsive sources." },
   links: { title: "Buttons and links", icon: "link-45deg", description: "Change button labels, link text, and where links take visitors." },
@@ -2870,6 +2880,7 @@ function adminPage(section) {
   const page = new URLSearchParams(location.search).get("page");
   const reviewsSubmissions = section === "forms" || section === "photos";
   const screen = section === "forms" ? adminFormsMarkup()
+    : section === "chat" ? '<div data-support-chat></div>'
     : section === "accounts" ? `<form class="admin-account-search d-flex flex-wrap align-items-end gap-2 mb-3" data-admin-account-search>
       <div><label for="admin-account-query" class="form-label">Search accounts</label><input class="form-control" id="admin-account-query" type="search" name="q" maxlength="120" placeholder="Name or email"></div>
       <button class="btn btn-outline-navy" type="submit">Search</button>
@@ -4665,6 +4676,7 @@ function loadSitePageOverride(path) {
 
 let homeDestinationTimer;
 function route() {
+  supportChatController?.abort();
   window.clearInterval(homeDestinationTimer);
   bookingAccessController?.abort();
   bookingMap?.destroy();
@@ -4688,6 +4700,11 @@ function route() {
     html = selectedTrip ? tripDetail(selectedTrip.slug) : `${pageHero("Trip not found", "This journey is no longer available. Browse our current trips to find another route.")}<section class="page-content"><div class="container">${noResultsMarkup("Browse the current trip collection to find a journey that suits you.")}<div class="text-center mt-3"><a class="btn btn-primary-navy" href="tour-packages.html">Browse all journeys</a></div></div></section>`;
   }
   else if (admin) html = adminPage(admin);
+  else if (path === "support-chat") html = `<section class="section section-soft">
+    <div class="container"><div class="content-panel support-page">
+      <h1 class="h2">Chat with TREKKING</h1>
+      <div data-support-chat></div>
+    </div></div></section>`;
   else if (path === "confirmation" || path === "payment-success" || path === "payment-failed" || path === "payment") html = honestStatusPage(path === "payment" ? "confirmation" : path);
   else if (path === "reset-password") html = passwordResetPage();
   if (!html) html = `<section class="section section-soft"><div class="container text-center py-5"><div class="error-code">404</div><h1 class="h2">Well, this is a scenic detour.</h1><p class="mx-auto error-description">We can't find the page you're looking for. Let's get you back on the trail.</p><a class="btn btn-primary-navy mt-3" href="#/">Take me home</a></div></section>`;
@@ -4713,6 +4730,10 @@ function route() {
   blogPaginationCleanup?.();
   blogPaginationCleanup = null;
   main.innerHTML = html;
+  if (path === "contact" && !main.querySelector('a[href="/support-chat"]')) {
+    const contactChatLink = '<a class="btn btn-primary-navy my-3" href="/support-chat">Start live chat</a>';
+    (main.querySelector(".sidebar-card") || main).insertAdjacentHTML("afterbegin", contactChatLink);
+  }
   updateSavedBookingEmail(main, savedPageHtml);
   if (["confirmation", "payment", "payment-success", "payment-failed"].includes(path)) {
     resolveBookingStatus(path === "payment" ? "confirmation" : path);
@@ -4874,6 +4895,16 @@ function route() {
   if (admin === "forms") setupAdminDashboard();
   else if (admin === "photos") setupAdminPhotoReview();
   else if (admin === "accounts") setupAdminAccounts();
+  else if (admin === "chat" || path === "support-chat") {
+    supportChatController = new AbortController();
+    const { signal } = supportChatController;
+    const chat = main.querySelector("[data-support-chat]");
+    import("./support-chat.js").then(({ setupSupportChat }) => {
+      if (!signal.aborted) setupSupportChat(chat, { admin: admin === "chat", signal });
+    }).catch(() => {
+      if (!signal.aborted) chat.textContent = "Live chat could not be loaded. Refresh to try again.";
+    });
+  }
   else if (admin) setupSitePageEditor(admin);
   if (path === "planner") {
     const previewNote = main.querySelector("#plannerForm .alert");
