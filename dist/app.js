@@ -443,7 +443,7 @@ function updateMobileAppNavigation(path, enquiry) {
   });
 
   const routeTitles = {
-    admin: "Site editor",
+    admin: path === "admin" ? adminSections[adminSection()].title : "",
     confirmation: "Booking status",
     payment: "Booking status",
     "trip-detail": "Journey details",
@@ -761,15 +761,15 @@ function authPopupTemplate() {
       </header>
       <div class="auth-panel-body">
         <div class="auth-guest-view">
+          <div class="auth-tabs" role="tablist" aria-label="Account access">
+            <button class="auth-tab active" id="authLoginTab" type="button" role="tab" aria-selected="true" aria-controls="authLoginPanel" data-auth-mode="login">Sign in</button>
+            <button class="auth-tab" id="authSignupTab" type="button" role="tab" aria-selected="false" aria-controls="authSignupPanel" data-auth-mode="signup" tabindex="-1">Create account</button>
+          </div>
           <div class="auth-social-buttons" hidden>
             <button class="auth-social-button" type="button" data-auth-provider="Google"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.7c3.9-3.6 6-8.8 6-15Z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.7-5.1c-1.8 1.2-4 2-6.8 2-5.2 0-9.7-3.5-11.3-8.2H5.8v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.7 27.9a12 12 0 0 1 0-7.8v-5.3H5.8a20 20 0 0 0 0 18.4l6.9-5.3Z"/><path fill="#EA4335" d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6.1 29.5 4 24 4A20 20 0 0 0 5.8 14.8l6.9 5.3c1.6-4.7 6.1-8 11.3-8Z"/></svg><span>Continue with Google</span></button>
             <button class="auth-social-button" type="button" data-auth-provider="Apple"><i class="bi bi-apple" aria-hidden="true"></i><span>Continue with Apple</span></button>
           </div>
           <div class="auth-divider" hidden><span>or use email</span></div>
-          <div class="auth-tabs" role="tablist" aria-label="Email account access">
-            <button class="auth-tab active" id="authLoginTab" type="button" role="tab" aria-selected="true" aria-controls="authLoginPanel" data-auth-mode="login">Sign in</button>
-            <button class="auth-tab" id="authSignupTab" type="button" role="tab" aria-selected="false" aria-controls="authSignupPanel" data-auth-mode="signup" tabindex="-1">Create account</button>
-          </div>
           <form id="authLoginPanel" data-auth-panel="login" role="tabpanel" aria-labelledby="authLoginTab">
             <label class="form-label" for="authLoginEmail">Email address</label>
             <input class="form-control" id="authLoginEmail" type="email" autocomplete="email" required>
@@ -780,20 +780,9 @@ function authPopupTemplate() {
             <button class="btn btn-primary-navy w-100 mt-3" type="submit">Sign in</button>
               <button class="auth-forgot-link" type="submit" data-resend-code hidden formnovalidate>Send another code</button>
           </form>
-          <form id="authSignupPanel" data-auth-panel="signup" role="tabpanel" aria-labelledby="authSignupTab" hidden>
-            <label class="form-label" for="authSignupName">Your name</label>
-            <input class="form-control" id="authSignupName" autocomplete="name" required>
-            <label class="form-label mt-3" for="authSignupEmail">Email address</label>
-            <input class="form-control" id="authSignupEmail" type="email" autocomplete="email" required>
-            <label class="form-label mt-3" for="authSignupPassword">Create a password</label>
-            <input class="form-control" id="authSignupPassword" type="password" autocomplete="new-password" required minlength="12" aria-describedby="authPasswordHelp">
-            <small class="form-text" id="authPasswordHelp">Use at least 12 characters.</small>
-            <label class="form-label mt-3" for="authSignupConfirm">Confirm password</label>
-            <input class="form-control" id="authSignupConfirm" type="password" autocomplete="new-password" required minlength="12">
-            ${emailCodeFields("signupEmailCode")}
-            <button class="btn btn-primary-navy w-100 mt-3" type="submit">Verify email to create account</button>
-              <button class="auth-forgot-link" type="submit" data-resend-code hidden formnovalidate>Send another code</button>
-          </form>
+          <div id="authSignupPanel" data-auth-panel="signup" role="tabpanel" aria-labelledby="authSignupTab" hidden>
+            <p class="form-text mb-3" data-auth-signup-copy role="status">Checking available sign-up options…</p>
+          </div>
           <form id="authForgotPanel" data-auth-panel="forgot" aria-label="Request a password reset" hidden>
             <label class="form-label" for="authForgotEmail">Email address</label>
             <input class="form-control" id="authForgotEmail" type="email" autocomplete="email" required>
@@ -812,7 +801,7 @@ function authPopupTemplate() {
             <div class="auth-profile-identity">
               <p class="auth-profile-name" data-auth-name></p>
               <p class="auth-profile-email" data-auth-email></p>
-              <p class="auth-profile-verification" data-auth-email-verified hidden><i class="bi bi-patch-check-fill" aria-hidden="true"></i> Email verified</p>
+              <p class="auth-profile-verification" data-auth-email-verified hidden><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Email verified</p>
               <button class="auth-profile-photo-remove" type="button" data-remove-profile-photo hidden>Remove photo</button>
               <p class="auth-profile-photo-status" data-profile-photo-status role="status"></p>
             </div>
@@ -888,15 +877,20 @@ function setupAuthPopup() {
   const memberView = overlay.querySelector(".auth-member-view");
   const tabs = [...overlay.querySelectorAll("[data-auth-mode]")];
   const tabList = overlay.querySelector(".auth-tabs");
+  const signupPanel = overlay.querySelector("#authSignupPanel");
+  const signupCopy = signupPanel.querySelector("[data-auth-signup-copy]");
   const providers = overlay.querySelector(".auth-social-buttons");
   const providerButtons = [...providers.querySelectorAll("[data-auth-provider]")];
   const divider = overlay.querySelector(".auth-divider");
   const status = overlay.querySelector("#authFormStatus");
   const sessionKey = "trekking-auth-prompt-seen";
+  const signupKey = "trekking-view-account-after-signup";
   let returnFocus = null;
   let closeTimer;
   let signedInUser;
   let enabledProviders = {};
+  let providersLoaded = false;
+  let activeMode = "login";
   let authPopupOpenedAutomatically = false;
   const emailForm = memberView.querySelector("#authChangeEmail");
   const editEmail = memberView.querySelector("[data-edit-email]");
@@ -1114,14 +1108,21 @@ function setupAuthPopup() {
     providerButtons.forEach(button => {
       button.hidden = !enabledProviders[button.dataset.authProvider.toLowerCase()];
     });
-    providers.hidden = tabList.hidden || providerButtons.every(button => button.hidden);
-    divider.hidden = providers.hidden;
+    const availableProviders = providerButtons.filter(button => !button.hidden);
+    providers.hidden = activeMode === "forgot" || !availableProviders.length;
+    divider.hidden = activeMode !== "login" || providers.hidden;
+    if (providersLoaded) signupCopy.textContent = availableProviders.length
+      ? `Use your ${availableProviders.map(button => button.dataset.authProvider).join(" or ")} account to verify your email without a code.`
+      : "Account creation is temporarily unavailable. Please try again later.";
   }
 
   function setMode(mode) {
     const forgotPassword = mode === "forgot";
+    activeMode = mode;
     title.textContent = { login: "Sign in", signup: "Create account", forgot: "Reset password" }[mode];
     tabList.hidden = forgotPassword;
+    if (mode === "signup") signupPanel.append(providers);
+    else tabList.after(providers);
     updateProviderVisibility();
     tabs.forEach(tab => {
       const active = tab.dataset.authMode === mode;
@@ -1172,6 +1173,13 @@ function setupAuthPopup() {
     dialog.focus({ preventScroll: true });
     if (signedInUser) loadAccountRequests();
   }
+  function showAccountAfterSignup() {
+    if (!sessionStorage.getItem(signupKey) || !signedInUser?.emailVerified) return false;
+    open(true);
+    if (overlay.hidden) return false;
+    sessionStorage.removeItem(signupKey);
+    return true;
+  }
 
   overlay.addEventListener("click", async event => {
     const modeTab = event.target.closest("[data-auth-mode]");
@@ -1186,7 +1194,11 @@ function setupAuthPopup() {
     }
     else if (event.target.closest("[data-auth-provider]")) {
       const provider = event.target.closest("[data-auth-provider]").dataset.authProvider.toLowerCase();
-      if (enabledProviders[provider]) location.assign(`/auth/${provider}`);
+      if (enabledProviders[provider]) {
+        if (activeMode === "signup") sessionStorage.setItem(signupKey, "true");
+        else sessionStorage.removeItem(signupKey);
+        location.assign(`/auth/${provider}`);
+      }
     }
     else if (event.target.closest("[data-auth-logout]")) {
       try {
@@ -1205,7 +1217,7 @@ function setupAuthPopup() {
     else if (event.target === overlay || event.target.closest("[data-auth-close]")) close();
   });
   overlay.addEventListener("submit", async event => {
-    if (!event.target.matches("[data-auth-panel], #authChangeEmail")) return;
+    if (!event.target.matches("form[data-auth-panel], #authChangeEmail")) return;
     event.preventDefault();
     if (event.target.dataset.authPanel === "forgot") {
       const button = event.target.querySelector('button[type="submit"]');
@@ -1228,12 +1240,6 @@ function setupAuthPopup() {
       }
       return;
     }
-    const isSignup = event.target.dataset.authPanel === "signup";
-    if (isSignup && event.target.querySelector("#authSignupPassword").value !== event.target.querySelector("#authSignupConfirm").value) {
-      status.textContent = "Those passwords don’t match. Please check them and try again.";
-      event.target.querySelector("#authSignupConfirm").focus();
-      return;
-    }
     const form = event.target;
     const changeEmail = form === emailForm;
     const email = form.querySelector('input[type="email"]').value.trim();
@@ -1244,15 +1250,14 @@ function setupAuthPopup() {
     button.disabled = resend.disabled = true;
     status.textContent = "Connecting securely…";
     try {
-      const action = changeEmail ? "change-email" : isSignup ? "register" : "login";
+      const action = changeEmail ? "change-email" : "login";
       const response = await fetch(`/api/auth/${action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email,
           code: code.disabled || event.submitter === resend ? undefined : code.value,
-          name: isSignup ? form.querySelector("#authSignupName").value : undefined,
-          password: changeEmail ? undefined : form.querySelector(isSignup ? "#authSignupPassword" : "#authLoginPassword").value,
+          password: changeEmail ? undefined : form.querySelector("#authLoginPassword").value,
           recaptchaToken: activeRecaptchaToken
         })
       });
@@ -1267,7 +1272,7 @@ function setupAuthPopup() {
         code.required = true;
         code.value = "";
         button.dataset.originalLabel ||= button.textContent;
-        button.textContent = changeEmail ? "Verify and update email" : isSignup ? "Verify and create account" : "Verify and sign in";
+        button.textContent = changeEmail ? "Verify and update email" : "Verify and sign in";
         status.textContent = "";
         code.focus();
         return;
@@ -1308,12 +1313,15 @@ function setupAuthPopup() {
 
   fetch("/api/auth/providers").then(response => response.ok ? response.json() : null).then(result => {
     enabledProviders = result?.providers || {};
+  }).catch(() => {}).finally(() => {
+    providersLoaded = true;
     updateProviderVisibility();
-  }).catch(() => {});
+  });
   fetch("/api/auth/me").then(response => response.json()).then(result => {
     if (signedInUser !== undefined) return;
     signedInUser = result.user || null;
     renderAccountState();
+    showAccountAfterSignup();
   }).catch(() => {});
   window.setInterval(() => {
     if (signedInUser && !document.hidden) loadAccountRequests();
@@ -1326,7 +1334,9 @@ function setupAuthPopup() {
   });
 
   if (localStorage.getItem("trekking-cookie-consent") === "saved") window.setTimeout(open, 300);
-  else document.addEventListener("trekking-cookie-consent-closed", () => window.setTimeout(open, 260), { once: true });
+  else document.addEventListener("trekking-cookie-consent-closed", () => {
+    window.setTimeout(() => { if (!showAccountAfterSignup()) open(); }, 260);
+  }, { once: true });
   return { close, open };
 }
 function setupBlogPagination(root) {
@@ -2168,18 +2178,21 @@ async function loadDestinationHotels(slug, root) {
       const name = escapeHtml(hotel.name);
       const phoneDetails = `<i class="bi bi-telephone" aria-hidden="true"></i><span><small>${escapeHtml(hotel.phoneLabel === "Phone" ? "Call property" : hotel.phoneLabel)}</small><strong>${escapeHtml(hotel.phone)}</strong></span>`;
       return `<article class="hotel-card">
-        ${photo?.protocol === "https:" ? `<img class="hotel-card-photo" src="${escapeHtml(photo.href)}" alt="Photo of ${name}" width="640" height="400" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}
-        <div class="hotel-card-body">
+        <div class="hotel-card-media">
+          <i class="bi bi-building" aria-hidden="true"></i>
+          ${photo?.protocol === "https:" ? `<img class="hotel-card-photo" src="${escapeHtml(photo.href)}" alt="Photo of ${name}" width="640" height="400" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}
+        </div>
+        <div class="hotel-card-details">
           <h3>${name}</h3>
           <p class="hotel-card-address"><i class="bi bi-geo-alt" aria-hidden="true"></i><span>${escapeHtml(hotel.address)}</span></p>
-          <div class="hotel-card-actions">
-            ${canCall ? `<a class="hotel-card-call" href="tel:${phone}">${phoneDetails}</a>` : `<div class="hotel-card-call">${phoneDetails}</div>`}
-            <a class="hotel-card-map" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener" aria-label="Directions to ${name}"><i class="bi bi-signpost-2" aria-hidden="true"></i>Directions</a>
-          </div>
-          <div class="hotel-card-sources">
-            ${source?.protocol === "https:" ? `<a href="${escapeHtml(source.href)}" target="_blank" rel="noopener">Contact source</a>` : ""}
-            ${photo?.protocol === "https:" && photoSource?.protocol === "https:" ? `<a data-hotel-photo-source href="${escapeHtml(photoSource.href)}" target="_blank" rel="noopener">Photo source</a>` : ""}
-          </div>
+        </div>
+        <div class="hotel-card-actions">
+          ${canCall ? `<a class="hotel-card-call" href="tel:${phone}">${phoneDetails}</a>` : `<div class="hotel-card-call">${phoneDetails}</div>`}
+          <a class="hotel-card-map" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener" aria-label="Directions to ${name}"><i class="bi bi-signpost-2" aria-hidden="true"></i>Directions</a>
+        </div>
+        <div class="hotel-card-sources">
+          ${source?.protocol === "https:" ? `<a href="${escapeHtml(source.href)}" target="_blank" rel="noopener">Contact source</a>` : ""}
+          ${photo?.protocol === "https:" && photoSource?.protocol === "https:" ? `<a data-hotel-photo-source href="${escapeHtml(photoSource.href)}" target="_blank" rel="noopener">Photo source</a>` : ""}
         </div>
       </article>`;
     }).join("");
@@ -2736,13 +2749,75 @@ async function resolveBookingStatus(kind) {
     if (payment.isConnected) payment.textContent = "Payment options are temporarily unavailable.";
   }
 }
-function adminPage() {
-  return `<section class="section section-soft"><div class="container py-4 py-lg-5"><div class="content-panel admin-dashboard">
-    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
-      <div><span class="eyebrow">Private workspace</span><h1 class="h2 mt-2 mb-2">Submitted forms</h1><p class="mb-0">Review booking requests, enquiries, and traveller photo submissions.</p></div>
-      <div class="admin-refresh-controls"><span class="admin-refresh-countdown" data-admin-countdown aria-label="Submission live-update connection status"></span><button class="btn btn-outline-navy" type="button" data-admin-refresh><i class="bi bi-arrow-clockwise me-2"></i>Refresh</button></div>
+const adminSections = {
+  forms: { title: "Submitted forms", icon: "inbox", description: "Review booking requests, enquiries, and newsletter signups." },
+  accounts: { title: "Accounts", icon: "people", description: "View members, check active sign-ins, and manage account access." },
+  content: { title: "Page content", icon: "file-text", description: "Choose a website page and click outlined text to edit it." },
+  images: { title: "Page images", icon: "images", description: "Replace image URLs and update alternative text and responsive sources." },
+  links: { title: "Buttons and links", icon: "link-45deg", description: "Change button labels, link text, and where links take visitors." },
+  photos: { title: "Traveller photos", icon: "camera", description: "Review photos submitted for the community gallery." }
+};
+
+function adminSection() {
+  const section = new URLSearchParams(location.search).get("section");
+  return Object.hasOwn(adminSections, section) ? section : "forms";
+}
+
+function adminHref(section, page) {
+  const params = new URLSearchParams();
+  if (section !== "forms") params.set("section", section);
+  if (page) params.set("page", page);
+  return `${routeHref("admin")}${params.size ? `?${params}` : ""}`;
+}
+
+function adminPage(section) {
+  const { title, description } = adminSections[section];
+  const page = new URLSearchParams(location.search).get("page");
+  const reviewsSubmissions = section === "forms" || section === "photos";
+  const screen = section === "forms" ? adminFormsMarkup()
+    : section === "accounts" ? `<form class="admin-account-search d-flex flex-wrap align-items-end gap-2 mb-3" data-admin-account-search>
+      <div><label for="admin-account-query" class="form-label">Search accounts</label><input class="form-control" id="admin-account-query" type="search" name="q" maxlength="120" placeholder="Name or email"></div>
+      <button class="btn btn-outline-navy" type="submit">Search</button>
+    </form>
+    <p class="admin-status" role="status" data-admin-account-status>Loading accounts…</p>
+    <div class="admin-submissions" data-admin-account-list></div>
+    <nav class="d-flex flex-wrap gap-2 mt-3" data-admin-account-pagination aria-label="Account pages" hidden>
+      <button class="btn btn-outline-navy" type="button" data-admin-account-previous>Previous</button>
+      <button class="btn btn-outline-navy" type="button" data-admin-account-next>Next</button>
+    </nav>`
+    : section === "photos" ? `<div class="admin-photo-review-heading mb-3">
+      <h2 class="h5 mb-0">Awaiting approval</h2><span class="admin-photo-pending-count" data-admin-photo-count hidden></span>
     </div>
-    <div data-admin-controls hidden>
+    <p class="admin-status" role="status" data-admin-photo-status>Checking access…</p>
+    <div class="admin-photo-submissions" data-admin-photo-submissions></div>`
+    : `<div class="cms-toolbar mb-3">
+      <div><label class="form-label" for="cms-page-select">Website page</label><select class="form-select" id="cms-page-select" data-cms-page>${cmsPages.map(([key, label]) => `<option value="${key}"${key === page ? " selected" : ""}>${label}</option>`).join("")}</select></div>
+      <div class="d-flex flex-wrap gap-2">
+        <button class="btn btn-outline-navy" type="button" data-cms-load>Reload page</button>
+        <button class="btn btn-primary-navy" type="button" data-cms-save disabled>Save changes</button>
+        ${section === "content" ? '<button class="btn btn-outline-navy" type="button" data-cms-import>Import all current pages</button>' : ""}
+      </div>
+    </div>
+    <p class="admin-status" role="status" data-cms-status>Loading page…</p>
+    <div class="cms-section-editor-list" data-cms-sections></div>
+    <iframe title="Page template loader" data-cms-frame hidden></iframe>`;
+  return `<section class="section section-soft"><div class="container py-4 py-lg-5"><div class="admin-dashboard">
+    <nav class="admin-navigation" aria-label="Admin pages">
+      ${Object.entries(adminSections).map(([key, item]) =>
+        `<a href="${adminHref(key, cmsPages.some(([pageKey]) => pageKey === page) ? page : null)}" data-admin-section="${key}"${key === section ? ' aria-current="page"' : ""}><i class="bi bi-${item.icon}" aria-hidden="true"></i>${item.title}</a>`).join("")}
+    </nav>
+    <div class="content-panel">
+      <header class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
+        <div><span class="eyebrow">Site administration</span><h1 class="h2 mt-2 mb-2">${title}</h1><p class="mb-0">${description}</p></div>
+        ${reviewsSubmissions || section === "accounts" ? `<div class="admin-refresh-controls">${reviewsSubmissions ? '<span class="admin-refresh-countdown" data-admin-countdown aria-label="Live update connection status"></span>' : ""}<button class="btn btn-outline-navy" type="button" data-admin-refresh><i class="bi bi-arrow-clockwise me-2" aria-hidden="true"></i>Refresh</button></div>` : ""}
+      </header>
+      ${screen}
+    </div>
+  </div></div></section>`;
+}
+
+function adminFormsMarkup() {
+  return `<div data-admin-controls hidden>
       <div class="admin-destination-tabs" role="tablist" aria-label="Destinations" data-admin-destinations></div>
       <div class="admin-submission-toolbar">
         <div class="admin-submission-filters" role="group" aria-label="Filter submitted forms by type" data-admin-types></div>
@@ -2758,22 +2833,7 @@ function adminPage() {
       </div>
     </div>
     <p class="admin-status" role="status" aria-live="polite" data-admin-status>Checking access…</p>
-    <div class="admin-submissions" id="admin-submission-results" data-admin-submissions></div>
-    <section class="admin-photo-review">
-      <div class="admin-photo-review-heading"><div><span class="eyebrow">Community gallery</span><h2 class="h4 mt-2">Traveller photos awaiting approval</h2></div><span class="admin-photo-pending-count" data-admin-photo-count>0</span></div>
-      <p class="admin-status" role="status" aria-live="polite" data-admin-photo-status>Loading photo submissions…</p>
-      <div class="admin-photo-submissions" data-admin-photo-submissions></div>
-    </section>
-    <section class="admin-photo-review mt-5" aria-labelledby="site-content-heading">
-      <div class="admin-photo-review-heading"><div><span class="eyebrow">Website content</span><h2 class="h4 mt-2" id="site-content-heading">Manage page content</h2></div></div>
-      <p>Click outlined text to edit copy. Open “Edit images and buttons / links” in each section to change image URLs, alt text, button text, or link destinations.</p>
-      <div class="d-flex flex-wrap gap-2 mb-3"><label class="visually-hidden" for="cms-page-select">Select a page</label><select class="form-select" id="cms-page-select" data-cms-page>${cmsPages.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select><button class="btn btn-outline-navy" type="button" data-cms-load>Load page</button><button class="btn btn-primary-navy" type="button" data-cms-save>Save page</button><button class="btn btn-outline-navy" type="button" data-cms-import>Import all current pages</button></div>
-      <p class="admin-status" role="status" aria-live="polite" data-cms-status>Select a page to edit its content.</p>
-      <div class="cms-section-editor-list" data-cms-sections aria-describedby="cms-page-help"></div>
-      <small id="cms-page-help">Click any outlined text to edit it. Use Save page when finished. Existing interactive attributes and form IDs are preserved.</small>
-      <iframe title="Page template loader" data-cms-frame hidden></iframe>
-    </section>
-  </div></div></section>`;
+    <div class="admin-submissions" id="admin-submission-results" data-admin-submissions></div>`;
 }
 function currentDeparturesPage() {
   return `${pageHero("Explore current journey options", "Live departure dates and availability are not published here. Review the routes below, then confirm dates, conditions, inclusions, and pricing before booking.", photo("photo-1483728642387-6c3bdd6c93e5"))}<section class="page-content"><div class="container"><div class="content-panel mb-4"><h2 class="h4">Availability is confirmed by enquiry</h2><p class="mb-0">Mountain access and travel arrangements can change with conditions. Ask for a current itinerary and written quote for the dates you have in mind.</p></div><div class="row g-4">${trips.map(trip => `<div class="col-md-6 col-lg-4">${tripCard(trip)}</div>`).join("")}</div></div></section>`;
@@ -3640,6 +3700,108 @@ function setupBookingAccess() {
   }, { signal: controller.signal });
 }
 
+function setupAdminAccounts() {
+  const search = main.querySelector("[data-admin-account-search]");
+  const list = main.querySelector("[data-admin-account-list]");
+  const status = main.querySelector("[data-admin-account-status]");
+  const refresh = main.querySelector("[data-admin-refresh]");
+  const pagination = main.querySelector("[data-admin-account-pagination]");
+  const previous = pagination.querySelector("[data-admin-account-previous]");
+  const next = pagination.querySelector("[data-admin-account-next]");
+  const endpoint = "/api/admin/accounts";
+  let page = 1;
+  let query = "";
+  let hasMore = false;
+  let busy = false;
+  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+  const dateLabel = value => Number.isFinite(new Date(value).getTime()) ? dateFormat.format(new Date(value)) : "Unknown";
+  const setBusy = value => {
+    busy = value;
+    list.inert = value;
+    refresh.disabled = search.querySelector("button").disabled = value;
+    previous.disabled = value || page === 1;
+    next.disabled = value || !hasMore;
+  };
+  const render = accounts => {
+    list.innerHTML = accounts.map(account => {
+      const email = escapeHtml(account.email);
+      const name = escapeHtml(account.name || account.email);
+      const blocked = Boolean(account.blocked_until);
+      const active = Number(account.active_sessions) || 0;
+      return `<article class="admin-submission-card" data-account-id="${escapeHtml(account.id)}" data-account-email="${email}">
+        <div class="admin-submission-header">
+          <h2 class="h5 mb-0">${name}</h2>
+          <span class="admin-status-badge ${blocked ? "is-rejected" : active ? "is-accepted" : ""}">${blocked ? "Blocked" : active ? "Active session" : "Signed out"}</span>
+        </div>
+        <p class="admin-account-email mb-2">${email} ${account.email_verified ? '<span class="admin-account-verified"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Verified</span>' : ""}</p>
+        <p class="admin-status mb-0">Joined ${dateLabel(account.created_at)} · ${active} active session${active === 1 ? "" : "s"}${blocked ? ` · Blocked until ${dateLabel(account.blocked_until)}` : ""}</p>
+        ${account.is_admin ? '<p class="admin-status mb-0">Protected administrator account</p>' : `<div class="admin-submission-actions flex-wrap">
+          ${blocked ? '<button class="btn btn-outline-navy btn-sm" type="button" data-account-action="unblock">Unblock</button>' : `<select class="form-select form-select-sm admin-account-duration" aria-label="Block duration for ${name}" data-account-duration>
+            <option value="1h">1 hour</option><option value="24h" selected>24 hours</option><option value="7d">7 days</option>
+          </select><button class="btn btn-outline-navy btn-sm" type="button" data-account-action="block">Block temporarily</button>`}
+          <button class="btn btn-outline-danger btn-sm" type="button" data-account-action="remove">Remove account</button>
+        </div>`}
+      </article>`;
+    }).join("");
+  };
+  const load = async (targetPage = page, feedback = "") => {
+    const response = await fetch(`${endpoint}?${new URLSearchParams({ page: targetPage, q: query })}`, { cache: "no-store" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      list.replaceChildren();
+      pagination.hidden = true;
+      throw new Error(data.error || "Accounts could not be loaded.");
+    }
+    if (!data.accounts.length && targetPage > 1) return load(targetPage - 1, feedback);
+    page = targetPage;
+    hasMore = data.hasMore;
+    render(data.accounts);
+    pagination.hidden = page === 1 && !hasMore;
+    status.textContent = [feedback, data.accounts.length
+      ? `Page ${page} · ${data.accounts.length} account${data.accounts.length === 1 ? "" : "s"} shown`
+      : "No accounts found."].filter(Boolean).join(" ");
+  };
+  const run = async action => {
+    if (busy) return;
+    setBusy(true);
+    status.classList.remove("text-danger");
+    status.textContent = "Updating accounts…";
+    try { await action(); }
+    catch (error) {
+      status.classList.add("text-danger");
+      status.textContent = error.message || "The action could not be completed.";
+    } finally { setBusy(false); }
+  };
+  refresh.addEventListener("click", () => run(() => load()));
+  previous.addEventListener("click", () => run(() => load(page - 1)));
+  next.addEventListener("click", () => run(() => load(page + 1)));
+  search.addEventListener("submit", event => {
+    event.preventDefault();
+    if (busy) return;
+    query = String(new FormData(search).get("q")).trim();
+    run(() => load(1));
+  });
+  list.addEventListener("click", event => {
+    const button = event.target.closest("[data-account-action]");
+    if (!button || busy) return;
+    const account = button.closest("[data-account-id]");
+    const { accountId, accountEmail } = account.dataset;
+    const action = button.dataset.accountAction;
+    const duration = account.querySelector("[data-account-duration]");
+    if (action === "remove" && !window.confirm(`Remove ${accountEmail} and their profile and gallery data? They will be signed out and can create a new account later.`)) return;
+    if (action === "block" && !window.confirm(`Block ${accountEmail} for ${duration.selectedOptions[0].textContent}? Their current sessions will end immediately.`)) return;
+    run(async () => {
+      const response = await fetch(`${endpoint}/${encodeURIComponent(accountId)}`, action === "remove"
+        ? { method: "DELETE" }
+        : { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, duration: duration?.value }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "The account could not be updated.");
+      await load(page, { remove: "Account removed.", block: "Account blocked.", unblock: "Account unblocked." }[action]);
+    });
+  });
+  run(() => load());
+}
+
 function setupAdminDashboard() {
   const status = main.querySelector("[data-admin-status]");
   const submissions = main.querySelector("[data-admin-submissions]");
@@ -3647,14 +3809,7 @@ function setupAdminDashboard() {
   const destinationTabs = main.querySelector("[data-admin-destinations]");
   const typeFilters = main.querySelector("[data-admin-types]");
   const sort = main.querySelector("#admin-sort");
-  const refresh = main.querySelector("[data-admin-refresh]");
-  const liveIndicator = main.querySelector("[data-admin-countdown]");
-  if (!status || !submissions || !controls || !destinationTabs || !typeFilters || !sort || !refresh || !liveIndicator) return;
-  const photoStatus = main.querySelector("[data-admin-photo-status]");
-  const photoSubmissions = main.querySelector("[data-admin-photo-submissions]");
-  const photoCount = main.querySelector("[data-admin-photo-count]");
-  liveIndicator.innerHTML = `<i class="bi bi-broadcast" aria-hidden="true"></i><span data-admin-live-state>Connecting live updates…</span>`;
-  const liveState = liveIndicator.querySelector("[data-admin-live-state]");
+  if (!status || !submissions || !controls || !destinationTabs || !typeFilters || !sort) return;
 
   const typeLabels = { booking: "Booking request", planner: "Trip plan", contact: "Contact message", newsletter: "Newsletter signup" };
   const typeOptions = [
@@ -3751,43 +3906,6 @@ function setupAdminDashboard() {
     detail.textContent = String(value);
     row.append(term, detail);
     list.append(row);
-  };
-
-  const loadTravelPhotos = async () => {
-    if (!photoStatus || !photoSubmissions) return;
-    photoStatus.textContent = "Loading photo submissions…";
-    try {
-      const response = await fetch("/api/admin/travel-photos", { cache: "no-store" });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Photo submissions could not be loaded.");
-      const photos = Array.isArray(result.photos) ? result.photos : [];
-      photoCount.textContent = String(photos.length);
-      photoSubmissions.replaceChildren();
-      photoStatus.textContent = photos.length ? `${photos.length} photo${photos.length === 1 ? "" : "s"} waiting for approval.` : "No traveller photos are waiting for approval.";
-      for (const photoItem of photos) {
-        const card = document.createElement("article"); card.className = "admin-photo-card";
-        const image = document.createElement("img"); image.src = photoItem.imageUrl; image.alt = photoItem.caption || "Photo awaiting approval"; image.loading = "lazy";
-        const content = document.createElement("div"); content.className = "admin-photo-card-content";
-        const title = document.createElement("h3"); title.textContent = photoItem.caption || photoItem.location || "Traveller photo";
-        const meta = document.createElement("p"); meta.className = "admin-submission-meta"; meta.textContent = `${photoItem.uploader_name || "Member"} · ${photoItem.uploader_email || ""} · ${photoItem.created_at ? new Date(photoItem.created_at).toLocaleString() : ""}`;
-        const location = document.createElement("p"); location.textContent = photoItem.location || "No location provided.";
-        const actions = document.createElement("div"); actions.className = "admin-submission-actions";
-        for (const [decision, label, style] of [["approved", "Approve photo", "btn-primary-navy"], ["rejected", "Reject photo", "btn-outline-navy"]]) {
-          const button = document.createElement("button"); button.type = "button"; button.className = `btn btn-sm ${style}`; button.textContent = label;
-          button.addEventListener("click", async () => {
-            actions.querySelectorAll("button").forEach(item => { item.disabled = true; });
-            photoStatus.textContent = decision === "approved" ? "Approving photo…" : "Rejecting photo…";
-            try {
-              const result = await postLocalRequest(`/api/admin/travel-photos/${encodeURIComponent(photoItem.id)}`, { status: decision }, "PATCH");
-              photoStatus.textContent = result.status === "approved" ? "Photo approved and added to the members gallery." : "Photo rejected and kept out of the members gallery.";
-              await loadTravelPhotos();
-            } catch (error) { photoStatus.textContent = error.message || "The photo review could not be saved."; actions.querySelectorAll("button").forEach(item => { item.disabled = false; }); }
-          });
-          actions.append(button);
-        }
-        content.append(title, meta, location, actions); card.append(image, content); photoSubmissions.append(card);
-      }
-    } catch (error) { photoStatus.textContent = error.message || "Photo submissions could not be loaded."; }
   };
 
   const render = () => {
@@ -3889,8 +4007,6 @@ function setupAdminDashboard() {
     if (loading) return;
     loading = true;
     status.textContent = "Loading submitted forms…";
-    loadTravelPhotos();
-    refresh.disabled = true;
     try {
       const response = await fetch("/api/admin/inquiries", { cache: "no-store" });
       const result = await response.json();
@@ -3922,7 +4038,6 @@ function setupAdminDashboard() {
       status.textContent = error.message || "Submitted forms could not be loaded.";
     } finally {
       loading = false;
-      refresh.disabled = false;
     }
   };
   buildDestinationTabs();
@@ -3931,9 +4046,84 @@ function setupAdminDashboard() {
     buildDestinationTabs();
     if (!controls.hidden) render();
   }, { once: true });
-  refresh.addEventListener("click", load);
-  window.addEventListener("trekking-auth-state", load);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+  setupAdminLiveUpdates(load);
+}
+
+function setupAdminPhotoReview() {
+  const photoStatus = main.querySelector("[data-admin-photo-status]");
+  const photoSubmissions = main.querySelector("[data-admin-photo-submissions]");
+  const photoCount = main.querySelector("[data-admin-photo-count]");
+  const loadTravelPhotos = async () => {
+    photoStatus.textContent = "Loading photo submissions…";
+    try {
+      const response = await fetch("/api/admin/travel-photos", { cache: "no-store" });
+      const result = await response.json();
+      if (response.status === 401 || response.status === 403) {
+        photoSubmissions.replaceChildren();
+        photoCount.hidden = true;
+        if (response.status === 401) {
+          const signIn = document.createElement("button");
+          signIn.className = "btn btn-primary-navy";
+          signIn.type = "button";
+          signIn.dataset.openAuth = "";
+          signIn.textContent = "Sign in";
+          photoSubmissions.append(signIn);
+        }
+      }
+      if (!response.ok) throw new Error(result.error || "Photo submissions could not be loaded.");
+      const photos = Array.isArray(result.photos) ? result.photos : [];
+      photoCount.textContent = String(photos.length);
+      photoCount.hidden = false;
+      photoSubmissions.replaceChildren();
+      photoStatus.textContent = photos.length ? `${photos.length} photo${photos.length === 1 ? "" : "s"} waiting for approval.` : "No traveller photos are waiting for approval.";
+      for (const photoItem of photos) {
+        const card = document.createElement("article"); card.className = "admin-photo-card";
+        const image = document.createElement("img"); image.src = photoItem.imageUrl; image.alt = photoItem.caption || "Photo awaiting approval"; image.loading = "lazy";
+        const content = document.createElement("div"); content.className = "admin-photo-card-content";
+        const title = document.createElement("h3"); title.textContent = photoItem.caption || photoItem.location || "Traveller photo";
+        const meta = document.createElement("p"); meta.className = "admin-submission-meta"; meta.textContent = `${photoItem.uploader_name || "Member"} · ${photoItem.uploader_email || ""} · ${photoItem.created_at ? new Date(photoItem.created_at).toLocaleString() : ""}`;
+        const location = document.createElement("p"); location.textContent = photoItem.location || "No location provided.";
+        const actions = document.createElement("div"); actions.className = "admin-submission-actions";
+        for (const [decision, label, style] of [["approved", "Approve photo", "btn-primary-navy"], ["rejected", "Reject photo", "btn-outline-navy"]]) {
+          const button = document.createElement("button"); button.type = "button"; button.className = `btn btn-sm ${style}`; button.textContent = label;
+          button.addEventListener("click", async () => {
+            actions.querySelectorAll("button").forEach(item => { item.disabled = true; });
+            photoStatus.textContent = decision === "approved" ? "Approving photo…" : "Rejecting photo…";
+            try {
+              const result = await postLocalRequest(`/api/admin/travel-photos/${encodeURIComponent(photoItem.id)}`, { status: decision }, "PATCH");
+              photoStatus.textContent = result.status === "approved" ? "Photo approved and added to the members gallery." : "Photo rejected and kept out of the members gallery.";
+              await loadTravelPhotos();
+            } catch (error) { photoStatus.textContent = error.message || "The photo review could not be saved."; actions.querySelectorAll("button").forEach(item => { item.disabled = false; }); }
+          });
+          actions.append(button);
+        }
+        content.append(title, meta, location, actions); card.append(image, content); photoSubmissions.append(card);
+      }
+    } catch (error) { photoStatus.textContent = error.message || "Photo submissions could not be loaded."; }
+  };
+
+  setupAdminLiveUpdates(loadTravelPhotos);
+}
+
+function setupAdminLiveUpdates(load) {
+  const refresh = main.querySelector("[data-admin-refresh]");
+  const liveIndicator = main.querySelector("[data-admin-countdown]");
+  liveIndicator.innerHTML = '<i class="bi bi-broadcast" aria-hidden="true"></i><span data-admin-live-state></span>';
+  const liveState = liveIndicator.querySelector("[data-admin-live-state]");
+  let loading = false;
+  const refreshPage = async () => {
+    if (loading || !refresh.isConnected) return;
+    loading = true;
+    refresh.disabled = true;
+    try { await load(); }
+    finally {
+      loading = false;
+      refresh.disabled = false;
+    }
+  };
+  refresh.addEventListener("click", refreshPage);
+  window.addEventListener("trekking-auth-state", refreshPage);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshPage(); });
 
   let liveSocket = null;
   let reconnectDelay = 1_000;
@@ -3945,43 +4135,52 @@ function setupAdminDashboard() {
     liveIndicator.classList.toggle("is-connected", connected);
   };
   const connectLiveUpdates = () => {
-    if (leavingPage) return;
+    if (leavingPage || !refresh.isConnected) return;
     setLiveState("Connecting live updates…");
     const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-    liveSocket = new WebSocket(`${protocol}//${location.host}/api/admin/events`);
-    liveSocket.addEventListener("open", () => {
+    const socket = new WebSocket(`${protocol}//${location.host}/api/admin/events`);
+    liveSocket = socket;
+    socket.addEventListener("open", () => {
       reconnectDelay = 1_000;
       setLiveState("Live updates", true);
-      load();
+      refreshPage();
     });
-    liveSocket.addEventListener("message", event => {
+    socket.addEventListener("message", event => {
       try {
         const message = JSON.parse(event.data);
-        if (message.type === "submissions_changed") load();
+        if (message.type === "submissions_changed") refreshPage();
       } catch { /* Ignore malformed events; the fallback refresh will reconcile state. */ }
     });
-    liveSocket.addEventListener("close", () => {
-      if (leavingPage) return;
+    socket.addEventListener("close", () => {
+      if (leavingPage || socket !== liveSocket || !refresh.isConnected) return;
       setLiveState("Reconnecting…");
       reconnectTimer = window.setTimeout(connectLiveUpdates, reconnectDelay);
       reconnectDelay = Math.min(reconnectDelay * 2, 30_000);
     });
-    liveSocket.addEventListener("error", () => liveSocket?.close());
+    socket.addEventListener("error", () => socket.close());
   };
-  fallbackTimer = window.setInterval(() => {
-    if (!document.hidden && liveSocket?.readyState !== WebSocket.OPEN) load();
-  }, 30_000);
+  const startLiveUpdates = () => {
+    leavingPage = false;
+    reconnectDelay = 1_000;
+    fallbackTimer = window.setInterval(() => {
+      if (!document.hidden && liveSocket?.readyState !== WebSocket.OPEN) refreshPage();
+    }, 30_000);
+    connectLiveUpdates();
+    refreshPage();
+  };
   window.addEventListener("pagehide", () => {
     leavingPage = true;
     window.clearTimeout(reconnectTimer);
     window.clearInterval(fallbackTimer);
     liveSocket?.close(1000, "Page closed");
-  }, { once: true });
-  connectLiveUpdates();
-  load();
+  });
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) startLiveUpdates();
+  });
+  startLiveUpdates();
 }
 
-function setupSitePageEditor() {
+function setupSitePageEditor(section) {
   const select = main.querySelector("[data-cms-page]");
   const editor = main.querySelector("[data-cms-sections]");
   const status = main.querySelector("[data-cms-status]");
@@ -3991,6 +4190,25 @@ function setupSitePageEditor() {
   const importButton = main.querySelector("[data-cms-import]");
   if (!select || !editor || !status || !frame) return;
   let editorEntries = [];
+  let loadedKey = "";
+  let dirty = false;
+  const warnBeforeLeaving = event => {
+    event.preventDefault();
+    event.returnValue = true;
+  };
+  const setDirty = value => {
+    dirty = value;
+    if (dirty) window.addEventListener("beforeunload", warnBeforeLeaving);
+    else window.removeEventListener("beforeunload", warnBeforeLeaving);
+  };
+  editor.addEventListener("input", () => setDirty(true));
+  const setBusy = busy => {
+    select.disabled = busy;
+    loadButton.disabled = busy;
+    if (importButton) importButton.disabled = busy;
+    saveButton.disabled = busy || !loadedKey;
+    editor.inert = busy;
+  };
   const setStatus = (message, isError = false) => {
     status.textContent = message;
     status.classList.toggle("text-danger", isError);
@@ -4022,6 +4240,9 @@ function setupSitePageEditor() {
       if (node.hasAttribute("data-cms-editable")) {
         node.removeAttribute("data-cms-editable");
         node.removeAttribute("contenteditable");
+      }
+      if (node.hasAttribute("data-cms-added-label")) {
+        node.removeAttribute("data-cms-added-label");
         node.removeAttribute("aria-label");
       }
       if (node.hasAttribute("data-cms-preview-disabled")) {
@@ -4038,7 +4259,7 @@ function setupSitePageEditor() {
     const parsed = new DOMParser().parseFromString(html, "text/html");
     editor.replaceChildren();
     editorEntries = [];
-    [...parsed.body.childNodes].forEach((node, index) => {
+    [...parsed.body.childNodes].forEach(node => {
       if (node.nodeType === Node.TEXT_NODE && !node.textContent.trim()) {
         editorEntries.push({ staticHtml: node.textContent });
         return;
@@ -4047,46 +4268,49 @@ function setupSitePageEditor() {
         editorEntries.push({ staticHtml: node.nodeType === Node.COMMENT_NODE ? `<!--${node.data}-->` : node.textContent });
         return;
       }
-      const section = document.importNode(node, true);
-      cleanEditorMarkup(section);
-      const candidates = [...section.querySelectorAll("h1,h2,h3,h4,h5,h6,p,li,blockquote,figcaption,label,.eyebrow,.journey-badge,.experience-badge,a.btn,a.text-link")];
-      candidates.filter(candidate => !candidate.querySelector("h1,h2,h3,h4,h5,h6,p,li,blockquote,figcaption,label,.eyebrow,.journey-badge,.experience-badge,a.btn,a.text-link"))
-        .forEach((candidate, editableIndex) => {
-          if (!candidate.textContent.trim()) return;
-          candidate.setAttribute("contenteditable", "true");
-          candidate.setAttribute("data-cms-editable", "true");
-          candidate.setAttribute("aria-label", `Edit text ${editableIndex + 1}`);
-        });
-      section.querySelectorAll("input,select,textarea,button").forEach(control => {
-        if (!control.disabled) {
-          control.disabled = true;
-          control.setAttribute("data-cms-preview-disabled", "true");
-        }
-      });
-      const titleNode = section.querySelector("h1,h2,h3,h4,h5,h6,.eyebrow") || section;
-      const title = (titleNode.textContent || "").replace(/\s+/g, " ").trim().slice(0, 90) || `Content section ${index + 1}`;
+      const markup = document.importNode(node, true);
+      cleanEditorMarkup(markup);
+      editorEntries.push({ markup });
+      const titleNode = markup.querySelector("h1,h2,h3,h4,h5,h6,.eyebrow");
+      const title = titleNode?.textContent.replace(/\s+/g, " ").trim().slice(0, 90) || "Page section";
       const card = document.createElement("article");
       card.className = "cms-section-card";
       const heading = document.createElement("h3");
       heading.className = "cms-section-card-title";
-      heading.textContent = `${index + 1}. ${title}`;
-      const hint = document.createElement("p");
-      hint.className = "cms-section-card-hint";
-      hint.textContent = "Click outlined text to edit";
-      const preview = document.createElement("div");
-      preview.className = "cms-section-preview";
-      preview.addEventListener("click", event => {
-        if (event.target.closest("a,button")) event.preventDefault();
-      });
-      preview.addEventListener("submit", event => event.preventDefault());
-      preview.append(section);
-      const mediaEditor = document.createElement("details");
-      mediaEditor.className = "cms-section-media-editor";
-      const mediaSummary = document.createElement("summary");
-      mediaSummary.textContent = "Edit images and buttons / links";
+      heading.textContent = title;
+      card.append(heading);
+      if (section === "content") {
+        const textSelector = "h1,h2,h3,h4,h5,h6,p,li,blockquote,figcaption,label,.eyebrow,.journey-badge,.experience-badge,a.btn,a.text-link";
+        [...markup.querySelectorAll(textSelector)]
+          .filter(candidate => candidate.textContent.trim() && !candidate.querySelector(textSelector))
+          .forEach((candidate, index) => {
+            candidate.setAttribute("contenteditable", "plaintext-only");
+            candidate.setAttribute("data-cms-editable", "true");
+            if (!candidate.hasAttribute("aria-label")) {
+              candidate.setAttribute("aria-label", `Edit text ${index + 1}`);
+              candidate.setAttribute("data-cms-added-label", "");
+            }
+          });
+        if (!markup.querySelector("[data-cms-editable]")) return;
+        markup.querySelectorAll("input,select,textarea,button").forEach(control => {
+          if (!control.disabled) {
+            control.disabled = true;
+            control.setAttribute("data-cms-preview-disabled", "true");
+          }
+        });
+        const preview = document.createElement("div");
+        preview.className = "cms-section-preview";
+        preview.addEventListener("click", event => {
+          if (event.target.closest("a,button")) event.preventDefault();
+        });
+        preview.addEventListener("submit", event => event.preventDefault());
+        preview.append(markup);
+        card.append(preview);
+        editor.append(card);
+        return;
+      }
       const mediaFields = document.createElement("div");
       mediaFields.className = "cms-section-media-fields";
-      mediaEditor.append(mediaSummary, mediaFields);
       const addMediaField = (labelText, value, onInput) => {
         const label = document.createElement("label");
         label.className = "cms-section-media-field";
@@ -4100,24 +4324,45 @@ function setupSitePageEditor() {
         label.append(labelCopy, input);
         mediaFields.append(label);
       };
-      [...section.querySelectorAll("img")].forEach((image, imageIndex) => {
-        image.dataset.cmsImageIndex = String(imageIndex);
+      const images = section === "images" ? [...markup.querySelectorAll("img:not([data-gallery-image])")] : [];
+      if (section === "images" && markup.matches(".page-hero")) {
+        const imageUrl = markup.style.getPropertyValue("--page-image").match(/^url\((['"]?)(.*)\1\)$/)?.[2];
+        addMediaField("Hero image URL", imageUrl, value => {
+          const url = value.trim();
+          markup.classList.toggle("has-image", Boolean(url));
+          if (url) markup.style.setProperty("--page-image", `url(${JSON.stringify(url)})`);
+          else markup.style.removeProperty("--page-image");
+        });
+      }
+      images.forEach((image, imageIndex) => {
+        const thumbnail = document.createElement("img");
+        thumbnail.className = "cms-image-thumbnail";
+        thumbnail.loading = "lazy";
+        thumbnail.alt = "";
+        const updateThumbnail = value => {
+          const src = value.trim();
+          thumbnail.hidden = !src;
+          if (src) thumbnail.setAttribute("src", src);
+          else thumbnail.removeAttribute("src");
+        };
+        updateThumbnail(image.getAttribute("src") || "");
+        mediaFields.append(thumbnail);
         addMediaField(`Image ${imageIndex + 1} URL`, image.getAttribute("src"), value => {
           if (value.trim()) image.setAttribute("src", value.trim());
           else image.removeAttribute("src");
+          updateThumbnail(value);
         });
         addMediaField(`Image ${imageIndex + 1} alt text`, image.getAttribute("alt"), value => image.setAttribute("alt", value));
         const picture = image.closest("picture");
         [...(picture?.querySelectorAll("source") || [])].forEach((source, sourceIndex) => {
-          source.dataset.cmsPictureSourceIndex = String(sourceIndex);
           addMediaField(`Image ${imageIndex + 1} responsive source ${sourceIndex + 1}`, source.getAttribute("srcset"), value => {
             if (value.trim()) source.setAttribute("srcset", value.trim());
             else source.removeAttribute("srcset");
           });
         });
       });
-      [...section.querySelectorAll("a")].forEach((link, linkIndex) => {
-        link.dataset.cmsLinkIndex = String(linkIndex);
+      const links = section === "links" ? markup.querySelectorAll("a") : [];
+      [...links].forEach((link, linkIndex) => {
         addMediaField(`Link ${linkIndex + 1} URL`, link.getAttribute("href"), value => {
           if (value.trim()) link.setAttribute("href", value.trim());
           else link.removeAttribute("href");
@@ -4134,27 +4379,23 @@ function setupSitePageEditor() {
           } else link.insertBefore(document.createTextNode(value), link.firstChild);
         });
       });
-      if (!mediaFields.childElementCount) {
-        const emptyMessage = document.createElement("p");
-        emptyMessage.className = "cms-section-media-empty";
-        emptyMessage.textContent = "This section has no images or links.";
-        mediaFields.append(emptyMessage);
-      }
-      card.append(heading, hint, preview, mediaEditor);
+      if (!mediaFields.childElementCount) return;
+      card.append(mediaFields);
       editor.append(card);
-      editorEntries.push({ preview });
     });
+    if (!editor.childElementCount) {
+      const notice = document.createElement("p");
+      notice.textContent = `This page has no editable ${section === "content" ? "text" : section}.`;
+      editor.append(notice);
+    }
   };
   const getEditedContent = () => editorEntries.map(entry => {
     if (entry.staticHtml !== undefined) return entry.staticHtml;
-    const section = entry.preview.firstElementChild;
-    if (!section) return "";
-    const clone = section.cloneNode(true);
+    const clone = entry.markup.cloneNode(true);
     cleanEditorMarkup(clone);
     return clone.outerHTML;
   }).join("");
-  const loadPage = async () => {
-    const key = select.value;
+  const loadPage = async key => {
     const response = await fetch(`/api/site-pages?key=${encodeURIComponent(key)}`, { cache: "no-store" });
     if (response.ok) {
       const result = await response.json();
@@ -4177,25 +4418,52 @@ function setupSitePageEditor() {
     renderSections(await loadTemplate(key));
     setStatus("This page has not been imported yet. Review its sections, then save it.");
   };
-  loadButton?.addEventListener("click", () => loadPage().catch(error => setStatus(error.message, true)));
-  select.addEventListener("change", () => loadPage().catch(error => setStatus(error.message, true)));
-  saveButton?.addEventListener("click", async () => {
-    saveButton.disabled = true;
+  const selectPage = async () => {
+    if (dirty && !window.confirm("Discard your unsaved changes?")) {
+      select.value = loadedKey;
+      return;
+    }
+    setDirty(false);
+    const key = select.value;
+    loadedKey = "";
+    editor.replaceChildren();
+    editorEntries = [];
+    setBusy(true);
+    const url = new URL(location.href);
+    url.searchParams.set("page", key);
+    history.replaceState(history.state, "", url);
+    main.querySelectorAll("[data-admin-section]").forEach(link => {
+      link.href = adminHref(link.dataset.adminSection, key);
+    });
+    setStatus("Loading page…");
+    try {
+      await loadPage(key);
+      loadedKey = key;
+    } catch (error) { setStatus(error.message, true); }
+    finally { setBusy(false); }
+  };
+  loadButton.addEventListener("click", selectPage);
+  select.addEventListener("change", selectPage);
+  saveButton.addEventListener("click", async () => {
+    if (!loadedKey) return;
+    setBusy(true);
     try {
       const html = getEditedContent();
       const response = await fetch("/api/admin/site-pages", {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pages: [{ key: select.value, html }] })
+        body: JSON.stringify({ pages: [{ key: loadedKey, html }] })
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not save this page.");
-      sitePageOverrides.set(select.value, html);
+      sitePageOverrides.set(loadedKey, html);
+      setDirty(false);
       setStatus("Page saved. Visitors will see this content on their next page load.");
     } catch (error) { setStatus(error.message, true); }
-    finally { saveButton.disabled = false; }
+    finally { setBusy(false); }
   });
   importButton?.addEventListener("click", async () => {
-    importButton.disabled = true;
+    if (!window.confirm("Import the current templates for all website pages? This replaces saved edits.")) return;
+    setBusy(true);
     const pages = [];
     try {
       for (let index = 0; index < cmsPages.length; index += 1) {
@@ -4212,12 +4480,14 @@ function setupSitePageEditor() {
         if (!response.ok) throw new Error(result.error || "Could not save imported pages.");
       }
       pages.forEach(page => sitePageOverrides.set(page.key, page.html));
-      setStatus(`Imported ${pages.length} pages to Cloudflare D1. You can edit each page section by section.`);
-      await loadPage();
+      setDirty(false);
+      renderSections(pages.find(({ key }) => key === select.value).html);
+      loadedKey = select.value;
+      setStatus(`Imported ${pages.length} website pages.`);
     } catch (error) { setStatus(error.message, true); }
-    finally { importButton.disabled = false; }
+    finally { setBusy(false); }
   });
-  loadPage().catch(error => setStatus(error.message, true));
+  selectPage();
 }
 
 function currentRoute() {
@@ -4309,6 +4579,7 @@ function route() {
     communityPhotosAuthListener = null;
   }
   const path = currentRoute();
+  const admin = path === "admin" && main.dataset.staticPage === "admin" ? adminSection() : null;
   const parts = path.split("/");
   const enquiry = path === "journey-enquiry" ? requestedJourneyEnquiry() : null;
   updateMobileAppNavigation(path, enquiry);
@@ -4321,7 +4592,7 @@ function route() {
     const selectedTrip = trips.find(trip => trip.slug === new URLSearchParams(location.search).get("trip"));
     html = selectedTrip ? tripDetail(selectedTrip.slug) : `${pageHero("Trip not found", "This journey is no longer available. Browse our current trips to find another route.")}<section class="page-content"><div class="container">${noResultsMarkup("Browse the current trip collection to find a journey that suits you.")}<div class="text-center mt-3"><a class="btn btn-primary-navy" href="tour-packages.html">Browse all journeys</a></div></div></section>`;
   }
-  else if (path === "admin" && main.dataset.staticPage === "admin") html = adminPage();
+  else if (admin) html = adminPage(admin);
   else if (path === "confirmation" || path === "payment-success" || path === "payment-failed" || path === "payment") html = honestStatusPage(path === "payment" ? "confirmation" : path);
   else if (path === "reset-password") html = passwordResetPage();
   if (!html) html = `<section class="section section-soft"><div class="container text-center py-5"><div class="error-code">404</div><h1 class="h2">Well, this is a scenic detour.</h1><p class="mx-auto error-description">We can't find the page you're looking for. Let's get you back on the trail.</p><a class="btn btn-primary-navy mt-3" href="#/">Take me home</a></div></section>`;
@@ -4505,7 +4776,10 @@ function route() {
     setupBookingAccess();
     setupBookingMap();
   }
-  if (path === "admin" && main.dataset.staticPage === "admin") { setupAdminDashboard(); setupSitePageEditor(); }
+  if (admin === "forms") setupAdminDashboard();
+  else if (admin === "photos") setupAdminPhotoReview();
+  else if (admin === "accounts") setupAdminAccounts();
+  else if (admin) setupSitePageEditor(admin);
   if (path === "planner") {
     const previewNote = main.querySelector("#plannerForm .alert");
     if (previewNote) previewNote.textContent = "Your trip preferences will be saved securely as an enquiry. Submitting does not confirm a booking.";

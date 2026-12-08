@@ -633,7 +633,10 @@ async function handleAuth(request, response, action) {
     clearSessionCookie(response);
     return sendJson(response, 200, { user: null });
   }
-  if (!["register", "login", "change-email"].includes(action) || request.method !== "POST") {
+  if (action === "register" && request.method === "POST") {
+    return sendJson(response, 405, { error: "Use a connected sign-in provider to create your account." });
+  }
+  if (!["login", "change-email"].includes(action) || request.method !== "POST") {
     return sendJson(response, 405, { error: "Unsupported account action." });
   }
   let body;
@@ -665,41 +668,20 @@ async function handleAuth(request, response, action) {
   }
   const store = await readStore();
   let user = store.users.find(item => item.email === email);
-  if (action === "register") {
-    const name = cleanText(body.name, 120);
-    if (name.length < 2) return sendJson(response, 400, { error: "Enter your name." });
-    if (user) return sendJson(response, 409, { error: "An account with that email already exists. Sign in instead." });
-    if (await requireEmailProof(email, "register", body, response)) return;
-    const salt = randomBytes(16).toString("hex");
-    const passwordHash = (await scrypt(password, salt, 64)).toString("hex");
-    user = { id: randomBytes(12).toString("hex"), name, email, salt, passwordHash, emailVerified: true, createdAt: new Date().toISOString() };
-    let duplicate = false;
-    try {
-      await updateStore(current => {
-        if (current.users.some(item => item.email === email)) { duplicate = true; return; }
-        current.users.push(user);
-      });
-    } catch (error) {
-      console.error("Account storage failed:", error.code || error.name || "Error");
-      return sendJson(response, 500, { error: "We couldn’t create your account. Please try again." });
-    }
-    if (duplicate) return sendJson(response, 409, { error: "An account with that email already exists. Sign in instead." });
-  } else {
-    const passwordAccount = Boolean(user?.salt && user?.passwordHash);
-    const salt = passwordAccount ? user.salt : "00000000000000000000000000000000";
-    const candidate = Buffer.from(await scrypt(password, salt, 64));
-    const expected = passwordAccount ? Buffer.from(user.passwordHash, "hex") : Buffer.alloc(64);
-    if (!passwordAccount || !timingSafeEqual(candidate, expected)) return sendJson(response, 401, { error: "Email or password is incorrect." });
-    if (!verifiedAccount(user)) {
-      if (await requireEmailProof(email, `login:${user.id}`, body, response)) return;
-      user = await updateStore(current => {
-        const account = current.users.find(item => item.id === user.id && item.email === email && item.passwordHash === user.passwordHash);
-        if (!account) return null;
-        account.emailVerified = true;
-        return account;
-      });
-      if (!user) return sendJson(response, 409, { error: "Account details changed. Please sign in again." });
-    }
+  const passwordAccount = Boolean(user?.salt && user?.passwordHash);
+  const salt = passwordAccount ? user.salt : "00000000000000000000000000000000";
+  const candidate = Buffer.from(await scrypt(password, salt, 64));
+  const expected = passwordAccount ? Buffer.from(user.passwordHash, "hex") : Buffer.alloc(64);
+  if (!passwordAccount || !timingSafeEqual(candidate, expected)) return sendJson(response, 401, { error: "Email or password is incorrect." });
+  if (!verifiedAccount(user)) {
+    if (await requireEmailProof(email, `login:${user.id}`, body, response)) return;
+    user = await updateStore(current => {
+      const account = current.users.find(item => item.id === user.id && item.email === email && item.passwordHash === user.passwordHash);
+      if (!account) return null;
+      account.emailVerified = true;
+      return account;
+    });
+    if (!user) return sendJson(response, 409, { error: "Account details changed. Please sign in again." });
   }
   let publicUser;
   try { publicUser = await createSession(user, response); }
@@ -707,7 +689,7 @@ async function handleAuth(request, response, action) {
     console.error("Session storage failed:", error.code || error.name || "Error");
     return sendJson(response, 500, { error: "Your account is ready, but sign-in could not be completed. Please try again." });
   }
-  return sendJson(response, action === "register" ? 201 : 200, { user: publicUser });
+  return sendJson(response, 200, { user: publicUser });
 }
 
 async function sendPasswordResetEmail(email, resetUrl) {

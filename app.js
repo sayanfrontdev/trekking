@@ -761,15 +761,15 @@ function authPopupTemplate() {
       </header>
       <div class="auth-panel-body">
         <div class="auth-guest-view">
+          <div class="auth-tabs" role="tablist" aria-label="Account access">
+            <button class="auth-tab active" id="authLoginTab" type="button" role="tab" aria-selected="true" aria-controls="authLoginPanel" data-auth-mode="login">Sign in</button>
+            <button class="auth-tab" id="authSignupTab" type="button" role="tab" aria-selected="false" aria-controls="authSignupPanel" data-auth-mode="signup" tabindex="-1">Create account</button>
+          </div>
           <div class="auth-social-buttons" hidden>
             <button class="auth-social-button" type="button" data-auth-provider="Google"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.7c3.9-3.6 6-8.8 6-15Z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.7-5.1c-1.8 1.2-4 2-6.8 2-5.2 0-9.7-3.5-11.3-8.2H5.8v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.7 27.9a12 12 0 0 1 0-7.8v-5.3H5.8a20 20 0 0 0 0 18.4l6.9-5.3Z"/><path fill="#EA4335" d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6.1 29.5 4 24 4A20 20 0 0 0 5.8 14.8l6.9 5.3c1.6-4.7 6.1-8 11.3-8Z"/></svg><span>Continue with Google</span></button>
             <button class="auth-social-button" type="button" data-auth-provider="Apple"><i class="bi bi-apple" aria-hidden="true"></i><span>Continue with Apple</span></button>
           </div>
           <div class="auth-divider" hidden><span>or use email</span></div>
-          <div class="auth-tabs" role="tablist" aria-label="Email account access">
-            <button class="auth-tab active" id="authLoginTab" type="button" role="tab" aria-selected="true" aria-controls="authLoginPanel" data-auth-mode="login">Sign in</button>
-            <button class="auth-tab" id="authSignupTab" type="button" role="tab" aria-selected="false" aria-controls="authSignupPanel" data-auth-mode="signup" tabindex="-1">Create account</button>
-          </div>
           <form id="authLoginPanel" data-auth-panel="login" role="tabpanel" aria-labelledby="authLoginTab">
             <label class="form-label" for="authLoginEmail">Email address</label>
             <input class="form-control" id="authLoginEmail" type="email" autocomplete="email" required>
@@ -780,20 +780,9 @@ function authPopupTemplate() {
             <button class="btn btn-primary-navy w-100 mt-3" type="submit">Sign in</button>
               <button class="auth-forgot-link" type="submit" data-resend-code hidden formnovalidate>Send another code</button>
           </form>
-          <form id="authSignupPanel" data-auth-panel="signup" role="tabpanel" aria-labelledby="authSignupTab" hidden>
-            <label class="form-label" for="authSignupName">Your name</label>
-            <input class="form-control" id="authSignupName" autocomplete="name" required>
-            <label class="form-label mt-3" for="authSignupEmail">Email address</label>
-            <input class="form-control" id="authSignupEmail" type="email" autocomplete="email" required>
-            <label class="form-label mt-3" for="authSignupPassword">Create a password</label>
-            <input class="form-control" id="authSignupPassword" type="password" autocomplete="new-password" required minlength="12" aria-describedby="authPasswordHelp">
-            <small class="form-text" id="authPasswordHelp">Use at least 12 characters.</small>
-            <label class="form-label mt-3" for="authSignupConfirm">Confirm password</label>
-            <input class="form-control" id="authSignupConfirm" type="password" autocomplete="new-password" required minlength="12">
-            ${emailCodeFields("signupEmailCode")}
-            <button class="btn btn-primary-navy w-100 mt-3" type="submit">Verify email to create account</button>
-              <button class="auth-forgot-link" type="submit" data-resend-code hidden formnovalidate>Send another code</button>
-          </form>
+          <div id="authSignupPanel" data-auth-panel="signup" role="tabpanel" aria-labelledby="authSignupTab" hidden>
+            <p class="form-text mb-3" data-auth-signup-copy role="status">Checking available sign-up options…</p>
+          </div>
           <form id="authForgotPanel" data-auth-panel="forgot" aria-label="Request a password reset" hidden>
             <label class="form-label" for="authForgotEmail">Email address</label>
             <input class="form-control" id="authForgotEmail" type="email" autocomplete="email" required>
@@ -812,7 +801,7 @@ function authPopupTemplate() {
             <div class="auth-profile-identity">
               <p class="auth-profile-name" data-auth-name></p>
               <p class="auth-profile-email" data-auth-email></p>
-              <p class="auth-profile-verification" data-auth-email-verified hidden><i class="bi bi-patch-check-fill" aria-hidden="true"></i> Email verified</p>
+              <p class="auth-profile-verification" data-auth-email-verified hidden><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Email verified</p>
               <button class="auth-profile-photo-remove" type="button" data-remove-profile-photo hidden>Remove photo</button>
               <p class="auth-profile-photo-status" data-profile-photo-status role="status"></p>
             </div>
@@ -888,15 +877,20 @@ function setupAuthPopup() {
   const memberView = overlay.querySelector(".auth-member-view");
   const tabs = [...overlay.querySelectorAll("[data-auth-mode]")];
   const tabList = overlay.querySelector(".auth-tabs");
+  const signupPanel = overlay.querySelector("#authSignupPanel");
+  const signupCopy = signupPanel.querySelector("[data-auth-signup-copy]");
   const providers = overlay.querySelector(".auth-social-buttons");
   const providerButtons = [...providers.querySelectorAll("[data-auth-provider]")];
   const divider = overlay.querySelector(".auth-divider");
   const status = overlay.querySelector("#authFormStatus");
   const sessionKey = "trekking-auth-prompt-seen";
+  const signupKey = "trekking-view-account-after-signup";
   let returnFocus = null;
   let closeTimer;
   let signedInUser;
   let enabledProviders = {};
+  let providersLoaded = false;
+  let activeMode = "login";
   let authPopupOpenedAutomatically = false;
   const emailForm = memberView.querySelector("#authChangeEmail");
   const editEmail = memberView.querySelector("[data-edit-email]");
@@ -1114,14 +1108,21 @@ function setupAuthPopup() {
     providerButtons.forEach(button => {
       button.hidden = !enabledProviders[button.dataset.authProvider.toLowerCase()];
     });
-    providers.hidden = tabList.hidden || providerButtons.every(button => button.hidden);
-    divider.hidden = providers.hidden;
+    const availableProviders = providerButtons.filter(button => !button.hidden);
+    providers.hidden = activeMode === "forgot" || !availableProviders.length;
+    divider.hidden = activeMode !== "login" || providers.hidden;
+    if (providersLoaded) signupCopy.textContent = availableProviders.length
+      ? `Use your ${availableProviders.map(button => button.dataset.authProvider).join(" or ")} account to verify your email without a code.`
+      : "Account creation is temporarily unavailable. Please try again later.";
   }
 
   function setMode(mode) {
     const forgotPassword = mode === "forgot";
+    activeMode = mode;
     title.textContent = { login: "Sign in", signup: "Create account", forgot: "Reset password" }[mode];
     tabList.hidden = forgotPassword;
+    if (mode === "signup") signupPanel.append(providers);
+    else tabList.after(providers);
     updateProviderVisibility();
     tabs.forEach(tab => {
       const active = tab.dataset.authMode === mode;
@@ -1172,6 +1173,13 @@ function setupAuthPopup() {
     dialog.focus({ preventScroll: true });
     if (signedInUser) loadAccountRequests();
   }
+  function showAccountAfterSignup() {
+    if (!sessionStorage.getItem(signupKey) || !signedInUser?.emailVerified) return false;
+    open(true);
+    if (overlay.hidden) return false;
+    sessionStorage.removeItem(signupKey);
+    return true;
+  }
 
   overlay.addEventListener("click", async event => {
     const modeTab = event.target.closest("[data-auth-mode]");
@@ -1186,7 +1194,11 @@ function setupAuthPopup() {
     }
     else if (event.target.closest("[data-auth-provider]")) {
       const provider = event.target.closest("[data-auth-provider]").dataset.authProvider.toLowerCase();
-      if (enabledProviders[provider]) location.assign(`/auth/${provider}`);
+      if (enabledProviders[provider]) {
+        if (activeMode === "signup") sessionStorage.setItem(signupKey, "true");
+        else sessionStorage.removeItem(signupKey);
+        location.assign(`/auth/${provider}`);
+      }
     }
     else if (event.target.closest("[data-auth-logout]")) {
       try {
@@ -1205,7 +1217,7 @@ function setupAuthPopup() {
     else if (event.target === overlay || event.target.closest("[data-auth-close]")) close();
   });
   overlay.addEventListener("submit", async event => {
-    if (!event.target.matches("[data-auth-panel], #authChangeEmail")) return;
+    if (!event.target.matches("form[data-auth-panel], #authChangeEmail")) return;
     event.preventDefault();
     if (event.target.dataset.authPanel === "forgot") {
       const button = event.target.querySelector('button[type="submit"]');
@@ -1228,12 +1240,6 @@ function setupAuthPopup() {
       }
       return;
     }
-    const isSignup = event.target.dataset.authPanel === "signup";
-    if (isSignup && event.target.querySelector("#authSignupPassword").value !== event.target.querySelector("#authSignupConfirm").value) {
-      status.textContent = "Those passwords don’t match. Please check them and try again.";
-      event.target.querySelector("#authSignupConfirm").focus();
-      return;
-    }
     const form = event.target;
     const changeEmail = form === emailForm;
     const email = form.querySelector('input[type="email"]').value.trim();
@@ -1244,15 +1250,14 @@ function setupAuthPopup() {
     button.disabled = resend.disabled = true;
     status.textContent = "Connecting securely…";
     try {
-      const action = changeEmail ? "change-email" : isSignup ? "register" : "login";
+      const action = changeEmail ? "change-email" : "login";
       const response = await fetch(`/api/auth/${action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email,
           code: code.disabled || event.submitter === resend ? undefined : code.value,
-          name: isSignup ? form.querySelector("#authSignupName").value : undefined,
-          password: changeEmail ? undefined : form.querySelector(isSignup ? "#authSignupPassword" : "#authLoginPassword").value,
+          password: changeEmail ? undefined : form.querySelector("#authLoginPassword").value,
           recaptchaToken: activeRecaptchaToken
         })
       });
@@ -1267,7 +1272,7 @@ function setupAuthPopup() {
         code.required = true;
         code.value = "";
         button.dataset.originalLabel ||= button.textContent;
-        button.textContent = changeEmail ? "Verify and update email" : isSignup ? "Verify and create account" : "Verify and sign in";
+        button.textContent = changeEmail ? "Verify and update email" : "Verify and sign in";
         status.textContent = "";
         code.focus();
         return;
@@ -1308,12 +1313,15 @@ function setupAuthPopup() {
 
   fetch("/api/auth/providers").then(response => response.ok ? response.json() : null).then(result => {
     enabledProviders = result?.providers || {};
+  }).catch(() => {}).finally(() => {
+    providersLoaded = true;
     updateProviderVisibility();
-  }).catch(() => {});
+  });
   fetch("/api/auth/me").then(response => response.json()).then(result => {
     if (signedInUser !== undefined) return;
     signedInUser = result.user || null;
     renderAccountState();
+    showAccountAfterSignup();
   }).catch(() => {});
   window.setInterval(() => {
     if (signedInUser && !document.hidden) loadAccountRequests();
@@ -1326,7 +1334,9 @@ function setupAuthPopup() {
   });
 
   if (localStorage.getItem("trekking-cookie-consent") === "saved") window.setTimeout(open, 300);
-  else document.addEventListener("trekking-cookie-consent-closed", () => window.setTimeout(open, 260), { once: true });
+  else document.addEventListener("trekking-cookie-consent-closed", () => {
+    window.setTimeout(() => { if (!showAccountAfterSignup()) open(); }, 260);
+  }, { once: true });
   return { close, open };
 }
 function setupBlogPagination(root) {
@@ -2168,18 +2178,21 @@ async function loadDestinationHotels(slug, root) {
       const name = escapeHtml(hotel.name);
       const phoneDetails = `<i class="bi bi-telephone" aria-hidden="true"></i><span><small>${escapeHtml(hotel.phoneLabel === "Phone" ? "Call property" : hotel.phoneLabel)}</small><strong>${escapeHtml(hotel.phone)}</strong></span>`;
       return `<article class="hotel-card">
-        ${photo?.protocol === "https:" ? `<img class="hotel-card-photo" src="${escapeHtml(photo.href)}" alt="Photo of ${name}" width="640" height="400" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}
-        <div class="hotel-card-body">
+        <div class="hotel-card-media">
+          <i class="bi bi-building" aria-hidden="true"></i>
+          ${photo?.protocol === "https:" ? `<img class="hotel-card-photo" src="${escapeHtml(photo.href)}" alt="Photo of ${name}" width="640" height="400" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}
+        </div>
+        <div class="hotel-card-details">
           <h3>${name}</h3>
           <p class="hotel-card-address"><i class="bi bi-geo-alt" aria-hidden="true"></i><span>${escapeHtml(hotel.address)}</span></p>
-          <div class="hotel-card-actions">
-            ${canCall ? `<a class="hotel-card-call" href="tel:${phone}">${phoneDetails}</a>` : `<div class="hotel-card-call">${phoneDetails}</div>`}
-            <a class="hotel-card-map" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener" aria-label="Directions to ${name}"><i class="bi bi-signpost-2" aria-hidden="true"></i>Directions</a>
-          </div>
-          <div class="hotel-card-sources">
-            ${source?.protocol === "https:" ? `<a href="${escapeHtml(source.href)}" target="_blank" rel="noopener">Contact source</a>` : ""}
-            ${photo?.protocol === "https:" && photoSource?.protocol === "https:" ? `<a data-hotel-photo-source href="${escapeHtml(photoSource.href)}" target="_blank" rel="noopener">Photo source</a>` : ""}
-          </div>
+        </div>
+        <div class="hotel-card-actions">
+          ${canCall ? `<a class="hotel-card-call" href="tel:${phone}">${phoneDetails}</a>` : `<div class="hotel-card-call">${phoneDetails}</div>`}
+          <a class="hotel-card-map" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener" aria-label="Directions to ${name}"><i class="bi bi-signpost-2" aria-hidden="true"></i>Directions</a>
+        </div>
+        <div class="hotel-card-sources">
+          ${source?.protocol === "https:" ? `<a href="${escapeHtml(source.href)}" target="_blank" rel="noopener">Contact source</a>` : ""}
+          ${photo?.protocol === "https:" && photoSource?.protocol === "https:" ? `<a data-hotel-photo-source href="${escapeHtml(photoSource.href)}" target="_blank" rel="noopener">Photo source</a>` : ""}
         </div>
       </article>`;
     }).join("");
@@ -2738,6 +2751,7 @@ async function resolveBookingStatus(kind) {
 }
 const adminSections = {
   forms: { title: "Submitted forms", icon: "inbox", description: "Review booking requests, enquiries, and newsletter signups." },
+  accounts: { title: "Accounts", icon: "people", description: "View members, check active sign-ins, and manage account access." },
   content: { title: "Page content", icon: "file-text", description: "Choose a website page and click outlined text to edit it." },
   images: { title: "Page images", icon: "images", description: "Replace image URLs and update alternative text and responsive sources." },
   links: { title: "Buttons and links", icon: "link-45deg", description: "Change button labels, link text, and where links take visitors." },
@@ -2761,6 +2775,16 @@ function adminPage(section) {
   const page = new URLSearchParams(location.search).get("page");
   const reviewsSubmissions = section === "forms" || section === "photos";
   const screen = section === "forms" ? adminFormsMarkup()
+    : section === "accounts" ? `<form class="admin-account-search d-flex flex-wrap align-items-end gap-2 mb-3" data-admin-account-search>
+      <div><label for="admin-account-query" class="form-label">Search accounts</label><input class="form-control" id="admin-account-query" type="search" name="q" maxlength="120" placeholder="Name or email"></div>
+      <button class="btn btn-outline-navy" type="submit">Search</button>
+    </form>
+    <p class="admin-status" role="status" data-admin-account-status>Loading accounts…</p>
+    <div class="admin-submissions" data-admin-account-list></div>
+    <nav class="d-flex flex-wrap gap-2 mt-3" data-admin-account-pagination aria-label="Account pages" hidden>
+      <button class="btn btn-outline-navy" type="button" data-admin-account-previous>Previous</button>
+      <button class="btn btn-outline-navy" type="button" data-admin-account-next>Next</button>
+    </nav>`
     : section === "photos" ? `<div class="admin-photo-review-heading mb-3">
       <h2 class="h5 mb-0">Awaiting approval</h2><span class="admin-photo-pending-count" data-admin-photo-count hidden></span>
     </div>
@@ -2785,7 +2809,7 @@ function adminPage(section) {
     <div class="content-panel">
       <header class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
         <div><span class="eyebrow">Site administration</span><h1 class="h2 mt-2 mb-2">${title}</h1><p class="mb-0">${description}</p></div>
-        ${reviewsSubmissions ? `<div class="admin-refresh-controls"><span class="admin-refresh-countdown" data-admin-countdown aria-label="Live update connection status"></span><button class="btn btn-outline-navy" type="button" data-admin-refresh><i class="bi bi-arrow-clockwise me-2" aria-hidden="true"></i>Refresh</button></div>` : ""}
+        ${reviewsSubmissions || section === "accounts" ? `<div class="admin-refresh-controls">${reviewsSubmissions ? '<span class="admin-refresh-countdown" data-admin-countdown aria-label="Live update connection status"></span>' : ""}<button class="btn btn-outline-navy" type="button" data-admin-refresh><i class="bi bi-arrow-clockwise me-2" aria-hidden="true"></i>Refresh</button></div>` : ""}
       </header>
       ${screen}
     </div>
@@ -3674,6 +3698,108 @@ function setupBookingAccess() {
     sessionUpdated = true;
     setUser(event.detail?.user || null);
   }, { signal: controller.signal });
+}
+
+function setupAdminAccounts() {
+  const search = main.querySelector("[data-admin-account-search]");
+  const list = main.querySelector("[data-admin-account-list]");
+  const status = main.querySelector("[data-admin-account-status]");
+  const refresh = main.querySelector("[data-admin-refresh]");
+  const pagination = main.querySelector("[data-admin-account-pagination]");
+  const previous = pagination.querySelector("[data-admin-account-previous]");
+  const next = pagination.querySelector("[data-admin-account-next]");
+  const endpoint = "/api/admin/accounts";
+  let page = 1;
+  let query = "";
+  let hasMore = false;
+  let busy = false;
+  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+  const dateLabel = value => Number.isFinite(new Date(value).getTime()) ? dateFormat.format(new Date(value)) : "Unknown";
+  const setBusy = value => {
+    busy = value;
+    list.inert = value;
+    refresh.disabled = search.querySelector("button").disabled = value;
+    previous.disabled = value || page === 1;
+    next.disabled = value || !hasMore;
+  };
+  const render = accounts => {
+    list.innerHTML = accounts.map(account => {
+      const email = escapeHtml(account.email);
+      const name = escapeHtml(account.name || account.email);
+      const blocked = Boolean(account.blocked_until);
+      const active = Number(account.active_sessions) || 0;
+      return `<article class="admin-submission-card" data-account-id="${escapeHtml(account.id)}" data-account-email="${email}">
+        <div class="admin-submission-header">
+          <h2 class="h5 mb-0">${name}</h2>
+          <span class="admin-status-badge ${blocked ? "is-rejected" : active ? "is-accepted" : ""}">${blocked ? "Blocked" : active ? "Active session" : "Signed out"}</span>
+        </div>
+        <p class="admin-account-email mb-2">${email} ${account.email_verified ? '<span class="admin-account-verified"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Verified</span>' : ""}</p>
+        <p class="admin-status mb-0">Joined ${dateLabel(account.created_at)} · ${active} active session${active === 1 ? "" : "s"}${blocked ? ` · Blocked until ${dateLabel(account.blocked_until)}` : ""}</p>
+        ${account.is_admin ? '<p class="admin-status mb-0">Protected administrator account</p>' : `<div class="admin-submission-actions flex-wrap">
+          ${blocked ? '<button class="btn btn-outline-navy btn-sm" type="button" data-account-action="unblock">Unblock</button>' : `<select class="form-select form-select-sm admin-account-duration" aria-label="Block duration for ${name}" data-account-duration>
+            <option value="1h">1 hour</option><option value="24h" selected>24 hours</option><option value="7d">7 days</option>
+          </select><button class="btn btn-outline-navy btn-sm" type="button" data-account-action="block">Block temporarily</button>`}
+          <button class="btn btn-outline-danger btn-sm" type="button" data-account-action="remove">Remove account</button>
+        </div>`}
+      </article>`;
+    }).join("");
+  };
+  const load = async (targetPage = page, feedback = "") => {
+    const response = await fetch(`${endpoint}?${new URLSearchParams({ page: targetPage, q: query })}`, { cache: "no-store" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      list.replaceChildren();
+      pagination.hidden = true;
+      throw new Error(data.error || "Accounts could not be loaded.");
+    }
+    if (!data.accounts.length && targetPage > 1) return load(targetPage - 1, feedback);
+    page = targetPage;
+    hasMore = data.hasMore;
+    render(data.accounts);
+    pagination.hidden = page === 1 && !hasMore;
+    status.textContent = [feedback, data.accounts.length
+      ? `Page ${page} · ${data.accounts.length} account${data.accounts.length === 1 ? "" : "s"} shown`
+      : "No accounts found."].filter(Boolean).join(" ");
+  };
+  const run = async action => {
+    if (busy) return;
+    setBusy(true);
+    status.classList.remove("text-danger");
+    status.textContent = "Updating accounts…";
+    try { await action(); }
+    catch (error) {
+      status.classList.add("text-danger");
+      status.textContent = error.message || "The action could not be completed.";
+    } finally { setBusy(false); }
+  };
+  refresh.addEventListener("click", () => run(() => load()));
+  previous.addEventListener("click", () => run(() => load(page - 1)));
+  next.addEventListener("click", () => run(() => load(page + 1)));
+  search.addEventListener("submit", event => {
+    event.preventDefault();
+    if (busy) return;
+    query = String(new FormData(search).get("q")).trim();
+    run(() => load(1));
+  });
+  list.addEventListener("click", event => {
+    const button = event.target.closest("[data-account-action]");
+    if (!button || busy) return;
+    const account = button.closest("[data-account-id]");
+    const { accountId, accountEmail } = account.dataset;
+    const action = button.dataset.accountAction;
+    const duration = account.querySelector("[data-account-duration]");
+    if (action === "remove" && !window.confirm(`Remove ${accountEmail} and their profile and gallery data? They will be signed out and can create a new account later.`)) return;
+    if (action === "block" && !window.confirm(`Block ${accountEmail} for ${duration.selectedOptions[0].textContent}? Their current sessions will end immediately.`)) return;
+    run(async () => {
+      const response = await fetch(`${endpoint}/${encodeURIComponent(accountId)}`, action === "remove"
+        ? { method: "DELETE" }
+        : { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, duration: duration?.value }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "The account could not be updated.");
+      await load(page, { remove: "Account removed.", block: "Account blocked.", unblock: "Account unblocked." }[action]);
+    });
+  });
+  run(() => load());
 }
 
 function setupAdminDashboard() {
@@ -4652,6 +4778,7 @@ function route() {
   }
   if (admin === "forms") setupAdminDashboard();
   else if (admin === "photos") setupAdminPhotoReview();
+  else if (admin === "accounts") setupAdminAccounts();
   else if (admin) setupSitePageEditor(admin);
   if (path === "planner") {
     const previewNote = main.querySelector("#plannerForm .alert");

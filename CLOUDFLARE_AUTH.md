@@ -1,8 +1,10 @@
 # Cloudflare authentication setup
 
-Email/password accounts and sessions are stored in D1 by the Cloudflare Worker. Apply database schema changes with `npm run migrate:d1:seed` (this applies pending D1 migrations) and deploy with `npm run build` followed by `npx wrangler deploy`.
+Accounts and sessions are stored in D1 by the Cloudflare Worker. Apply database schema changes with `npm run migrate:d1:seed` (this applies pending D1 migrations) and deploy with `npm run build` followed by `npx wrangler deploy`.
 
 Booking, trip-planner, and contact submissions are stored in the D1 `inquiries` table and shown in the admin page. Admin access is restricted to the verified Google account `sayanmandal72011902@gmail.com`.
+
+Apply migration `0019_admin_accounts.sql` before deploying the Accounts page. The page counts unexpired sessions, even when a member has closed their browser. Blocking an account ends its sessions and prevents sign-in until the block expires or an administrator unblocks it. Removing an account deletes its profile, sessions, and gallery data. Submitted forms are kept separately.
 
 ## Member travel photo gallery
 
@@ -66,7 +68,7 @@ Resend sends password-reset email and acceptance/rejection messages for every su
 
 ## Account email verification
 
-Configure the existing Resend credentials (`RESEND_API_KEY` and `EMAIL_FROM` using a verified sender) on each host. Apply D1 migration `0016_email_verification.sql` before deploying the Worker. New password accounts and existing unverified members must enter the code from their inbox. Codes expire after ten minutes. Members can request another after one minute. **Your account → Change email** requires verification of the replacement address before saving it.
+New members create accounts through Google or Apple after the provider confirms their email address. Existing password accounts can still sign in. Existing unverified password accounts and **Your account → Change email** use emailed codes. Configure `RESEND_API_KEY` and `EMAIL_FROM` with a verified sender for these flows, and apply D1 migration `0016_email_verification.sql`. Codes expire after ten minutes. Members can request another after one minute.
  
 ## Existing Firebase accounts
 

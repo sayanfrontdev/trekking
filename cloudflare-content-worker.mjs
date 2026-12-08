@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { handleAuthRequest, readCurrentUser } from "./functions/auth.mjs";
+import { handleAdminAccounts } from "./functions/admin-accounts.mjs";
 import { handleGalleryReactionAvatar, handleGalleryReactionRequest } from "./functions/gallery-reactions.mjs";
 import { ADMIN_EMAIL, handleSubmissionRequest } from "./functions/submissions.mjs";
 import { verifyRecaptcha } from "./functions/recaptcha.mjs";
@@ -182,6 +183,8 @@ export default {
     if (url.pathname === "/api/gallery-reactions/avatar") return handleGalleryReactionAvatar(request, env, url);
     const authResponse = await handleAuthRequest(request, env);
     if (authResponse) return authResponse;
+    const accountResponse = await handleAdminAccounts(request, env);
+    if (accountResponse) return accountResponse;
     const submissionResponse = await handleSubmissionRequest(request, env);
     if (submissionResponse) return submissionResponse;
 

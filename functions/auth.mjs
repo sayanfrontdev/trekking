@@ -7,6 +7,7 @@ const SESSION_SECONDS = 7 * 24 * 60 * 60;
 // Cloudflare Workers Web Crypto caps PBKDF2 at 100,000 iterations.
 const PASSWORD_ITERATIONS = 100_000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const BLOCKED_ACCOUNT_MESSAGE = "This account is temporarily blocked.";
 
 function json(body, status = 200, headers = {}) {
   return Response.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
@@ -100,12 +101,13 @@ export async function readCurrentUser(request, env) {
   const token = cookieToken(request);
   if (!token) return null;
   const tokenHash = await sha256(token);
+  const now = Date.now();
   const row = await env.DB.prepare(`
     SELECT s.provider_email, u.id, u.name, u.email, u.avatar_url, u.email_verified, i.updated_at AS profile_image_updated_at
     FROM auth_sessions s JOIN auth_users u ON u.id = s.user_id
     LEFT JOIN auth_profile_images i ON i.user_id = u.id
-    WHERE s.token_hash = ? AND s.expires_at > ? AND u.email_verified = 1
-  `).bind(tokenHash, Date.now()).first();
+    WHERE s.token_hash = ? AND s.expires_at > ? AND u.email_verified = 1 AND u.blocked_until <= ?
+  `).bind(tokenHash, now, now).first();
   return row ? { ...userPayload(row), providerVerified: row.provider_email === row.email } : null;
 }
 
@@ -197,48 +199,18 @@ async function createSessionCookie(env, userId, providerEmail = null) {
   const token = randomToken();
   const now = Date.now();
   await env.DB.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").bind(now).run();
-  await env.DB.prepare(
-    "INSERT INTO auth_sessions (token_hash, user_id, expires_at, created_at, provider_email) VALUES (?, ?, ?, ?, ?)"
-  ).bind(await sha256(token), userId, now + SESSION_SECONDS * 1000, new Date(now).toISOString(), providerEmail).run();
-  return sessionCookie(token);
+  const result = await env.DB.prepare(`
+    INSERT INTO auth_sessions (token_hash, user_id, expires_at, created_at, provider_email)
+    SELECT ?, id, ?, ?, ? FROM auth_users WHERE id = ? AND email_verified = 1 AND blocked_until <= ?
+  `).bind(await sha256(token), now + SESSION_SECONDS * 1000, new Date(now).toISOString(), providerEmail, userId, now).run();
+  return result.meta.changes ? sessionCookie(token) : null;
 }
 
-async function createSession(env, user, status = 200) {
+async function createSession(env, user) {
   const cookie = await createSessionCookie(env, user.id);
-  return json({ user: userPayload(user) }, status, { "Set-Cookie": cookie });
-}
-
-async function register(request, env) {
-  let body;
-  try { body = await parseJson(request); } catch { return json({ error: "The account details could not be read." }, 400); }
-  const email = accountEmail(body.email);
-  const name = cleanText(body.name, 120);
-  const password = typeof body.password === "string" ? body.password : "";
-  if (!EMAIL_RE.test(email) || password.length < 12 || password.length > 128) {
-    return json({ error: "Use a valid email and a password between 12 and 128 characters." }, 400);
-  }
-  if (name.length < 2) return json({ error: "Enter your name." }, 400);
-  if (await env.DB.prepare("SELECT id FROM auth_users WHERE email=?").bind(email).first()) return json({ error: "That email is already registered. Sign in instead." }, 409);
-  const pending = await requireEmailProof(env, email, "register", body);
-  if (pending) return pending;
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const hash = await derivePassword(password, salt);
-  const user = {
-    id: crypto.randomUUID(), name, email,
-    password_salt: bytesToBase64Url(salt), password_hash: bytesToBase64Url(hash),
-    avatar_url: null, email_verified: 1
-  };
-  try {
-    await env.DB.prepare(`INSERT INTO auth_users
-      (id, email, name, password_salt, password_hash, created_at, email_verified)
-      VALUES (?, ?, ?, ?, ?, ?, 1)`)
-      .bind(user.id, email, name, user.password_salt, user.password_hash, new Date().toISOString()).run();
-  } catch {
-    const existing = await env.DB.prepare("SELECT id FROM auth_users WHERE email = ?").bind(email).first();
-    if (existing) return json({ error: "An account with that email already exists. Sign in instead." }, 409);
-    throw new Error("account_storage_failed");
-  }
-  return createSession(env, user, 201);
+  return cookie
+    ? json({ user: userPayload(user) }, 200, { "Set-Cookie": cookie })
+    : json({ error: "Account access changed. Please try again later." }, 403);
 }
 
 async function login(request, env) {
@@ -254,6 +226,7 @@ async function login(request, env) {
   const candidate = await derivePassword(password, salt);
   const expected = row?.password_hash ? base64UrlToBytes(row.password_hash) : new Uint8Array(32);
   if (!row?.password_hash || !equalBytes(candidate, expected)) return json({ error: "Email or password is incorrect." }, 401);
+  if (row.blocked_until > Date.now()) return json({ error: BLOCKED_ACCOUNT_MESSAGE }, 403);
   if (!row.email_verified) {
     const pending = await requireEmailProof(env, email, `login:${row.id}`, body);
     if (pending) return pending;
@@ -356,6 +329,7 @@ async function oauthCallback(provider, request, env) {
         .bind(id, email, name, new Date().toISOString()).run();
       user = await env.DB.prepare("SELECT * FROM auth_users WHERE email = ?").bind(email).first();
     }
+    if (user?.blocked_until > Date.now()) return oauthError(BLOCKED_ACCOUNT_MESSAGE, 403);
     const avatar = provider === "google" && /^https:\/\/(?:[^/]+\.)?googleusercontent\.com\//.test(claims.picture || "") ? claims.picture : user.avatar_url;
     user = await env.DB.prepare(`UPDATE auth_users SET password_hash=CASE WHEN email_verified=1 THEN password_hash END, password_salt=CASE WHEN email_verified=1 THEN password_salt END, ${subColumn} = ?, avatar_url = ?, email_verified = 1
       WHERE id = ? AND (${subColumn} IS NULL OR ${subColumn} = ?) RETURNING *`)
@@ -363,6 +337,7 @@ async function oauthCallback(provider, request, env) {
     if (!user) return oauthError("That email is already linked to a different social account.", 409);
     stage = "session creation";
     const cookie = await createSessionCookie(env, user.id, google ? email : null);
+    if (!cookie) return oauthError("Account access changed. Please try again later.", 403);
     const destination = state.endsWith(".admin") ? "/admin" : "/";
     return new Response(null, { status: 303, headers: { Location: destination, "Set-Cookie": cookie, "Cache-Control": "no-store" } });
   } catch (error) {
@@ -451,7 +426,10 @@ export async function handleAuthRequest(request, env) {
       if (token) await env.DB.prepare("DELETE FROM auth_sessions WHERE token_hash = ?").bind(await sha256(token)).run();
       return json({ user: null }, 200, { "Set-Cookie": sessionCookie("", 0) });
     }
-    if (!["change-email", "register", "login", "forgot-password", "reset-password"].includes(action) || request.method !== "POST") {
+    if (action === "register" && request.method === "POST") {
+      return json({ error: "Use a connected sign-in provider to create your account." }, 405);
+    }
+    if (!["change-email", "login", "forgot-password", "reset-password"].includes(action) || request.method !== "POST") {
       return json({ error: "Unsupported account action." }, 405);
     }
     let captchaBody;
@@ -464,7 +442,6 @@ export async function handleAuthRequest(request, env) {
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     if (await rateLimitReached(env, `${action}:${ip}`, 60_000, 8)) return json({ error: "Too many sign-in attempts. Please wait one minute." }, 429);
     if (action === "change-email") return await changeEmail(request, env, captchaBody);
-    if (action === "register") return await register(request, env);
     if (action === "login") return await login(request, env);
     if (action === "forgot-password") return await forgotPassword(request, env);
     return await resetPassword(request, env);
