@@ -398,6 +398,7 @@ let blogPaginationCleanup;
 let cookieConsentController;
 let authPopupController;
 let supportChatController;
+let destinationWeatherController;
 let cookieConsentInitialized = false;
 let cookieFocusReturn = null;
 let sectionNavigationCleanup;
@@ -4677,6 +4678,7 @@ function loadSitePageOverride(path) {
 let homeDestinationTimer;
 function route() {
   supportChatController?.abort();
+  destinationWeatherController?.abort();
   window.clearInterval(homeDestinationTimer);
   bookingAccessController?.abort();
   bookingMap?.destroy();
@@ -4733,6 +4735,13 @@ function route() {
   blogPaginationCleanup?.();
   blogPaginationCleanup = null;
   main.innerHTML = html;
+  if (parts[0] === "destination" && !new URLSearchParams(location.search).has("cms-import")) {
+    destinationWeatherController = new AbortController();
+    const { signal } = destinationWeatherController;
+    import("./destination-weather.js").then(({ mountDestinationWeather }) => {
+      if (!signal.aborted) mountDestinationWeather(main, parts[1], signal);
+    }).catch(() => {});
+  }
   if (path === "contact" && !main.querySelector('a[href="/support-chat"]')) {
     const contactChatLink = '<a class="btn btn-primary-navy my-3" href="/support-chat">Start live chat</a>';
     (main.querySelector(".sidebar-card") || main).insertAdjacentHTML("afterbegin", contactChatLink);

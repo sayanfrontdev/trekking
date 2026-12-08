@@ -1,4 +1,5 @@
 import { bookingDestinations } from "./booking-destinations.js";
+import { labelCondition } from "./destination-weather.js";
 
 const localTime = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 const numbers = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 });
@@ -48,16 +49,6 @@ function element(tag, text, className) {
   if (text) node.textContent = text;
   if (className) node.className = className;
   return node;
-}
-
-function labelCondition(code) {
-  const name = typeof code === "string" ? code.split("_")[0] : "";
-  const labels = { clearsky: "Clear", fair: "Mostly clear", partlycloudy: "Partly cloudy", cloudy: "Cloudy", fog: "Fog" };
-  if (labels[name]) return labels[name];
-  const match = /^(light|heavy)?(rain|sleet|snow)(showers)?(andthunder)?$/.exec(name);
-  if (!match) return "";
-  const label = [match[1], match[2], match[3], match[4] && "with thunder"].filter(Boolean).join(" ");
-  return label[0].toUpperCase() + label.slice(1);
 }
 
 function renderWeather(container, weather) {
