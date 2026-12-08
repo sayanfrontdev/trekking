@@ -2129,12 +2129,12 @@ function destinationHotelsPage(destination) {
     { label: "Destinations", href: routeHref("destinations") },
     { label: escapeHtml(destination.title), href: routeHref(`destination/${destination.slug}`) }
   ])}
-    <section class="page-content section-soft" aria-labelledby="destination-hotels-title">
+    <section class="page-content hotel-directory" aria-labelledby="destination-hotels-title">
       <div class="container">
         <h2 class="h3 mb-4" id="destination-hotels-title">Places to stay</h2>
         ${destination.slug === "sandakphu" ? '<p class="mb-4">The route follows the India–Nepal border. Confirm access and overnight stay rules with your guide before booking a lodge in Nepal.</p>' : ""}
         <p data-hotel-status role="status">Loading hotel listings…</p>
-        <div class="row g-4" data-hotel-list></div>
+        <div class="hotel-grid" data-hotel-list></div>
         <a class="btn btn-outline-navy mt-4" href="${routeHref(`destination/${destination.slug}`)}"><i class="bi bi-arrow-left me-2" aria-hidden="true"></i>Back to ${escapeHtml(destination.title)}</a>
       </div>
     </section>`;
@@ -2160,25 +2160,28 @@ async function loadDestinationHotels(slug, root) {
     if (!list.isConnected) return;
     list.innerHTML = hotels.map(hotel => {
       const phone = hotel.phone.replaceAll(" ", "");
+      const canCall = /^\+\d{7,15}$/.test(phone);
       const source = URL.canParse(hotel.sourceUrl) && new URL(hotel.sourceUrl);
       const photo = URL.canParse(hotel.imageUrl) && new URL(hotel.imageUrl);
       const photoSource = URL.canParse(hotel.imageSourceUrl) && new URL(hotel.imageSourceUrl);
       const mapUrl = `https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: `${hotel.name}, ${hotel.address}` })}`;
-      return `<div class="col-md-6 col-xl-4">
-        <article class="content-panel h-100 d-flex flex-column overflow-hidden p-0">
-          ${photo?.protocol === "https:" ? `<img class="hotel-card-photo" src="${escapeHtml(photo.href)}" alt="${escapeHtml(`Photo of ${hotel.name}`)}" width="640" height="400" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}
-          <div class="d-flex flex-column flex-grow-1 p-4">
-            <h3 class="h4 mb-3">${escapeHtml(hotel.name)}</h3>
-            <p class="mb-2"><i class="bi bi-geo-alt me-2" aria-hidden="true"></i>${escapeHtml(hotel.address)}</p>
-            <p class="mb-3"><i class="bi bi-telephone me-2" aria-hidden="true"></i>${escapeHtml(hotel.phoneLabel)} <a class="text-decoration-underline" href="tel:${/^\+\d{7,15}$/.test(phone) ? phone : ""}">${escapeHtml(hotel.phone)}</a></p>
-            <div class="d-flex flex-wrap gap-3 mt-auto">
-              <a class="text-decoration-underline" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener">View on map</a>
-              ${source?.protocol === "https:" ? `<a class="text-decoration-underline" href="${escapeHtml(source.href)}" target="_blank" rel="noopener">Contact source</a>` : ""}
-              ${photo?.protocol === "https:" && photoSource?.protocol === "https:" ? `<a class="text-decoration-underline" data-hotel-photo-source href="${escapeHtml(photoSource.href)}" target="_blank" rel="noopener">Photo source</a>` : ""}
-            </div>
+      const name = escapeHtml(hotel.name);
+      const phoneDetails = `<i class="bi bi-telephone" aria-hidden="true"></i><span><small>${escapeHtml(hotel.phoneLabel === "Phone" ? "Call property" : hotel.phoneLabel)}</small><strong>${escapeHtml(hotel.phone)}</strong></span>`;
+      return `<article class="hotel-card">
+        ${photo?.protocol === "https:" ? `<img class="hotel-card-photo" src="${escapeHtml(photo.href)}" alt="Photo of ${name}" width="640" height="400" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}
+        <div class="hotel-card-body">
+          <h3>${name}</h3>
+          <p class="hotel-card-address"><i class="bi bi-geo-alt" aria-hidden="true"></i><span>${escapeHtml(hotel.address)}</span></p>
+          <div class="hotel-card-actions">
+            ${canCall ? `<a class="hotel-card-call" href="tel:${phone}">${phoneDetails}</a>` : `<div class="hotel-card-call">${phoneDetails}</div>`}
+            <a class="hotel-card-map" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener" aria-label="Directions to ${name}"><i class="bi bi-signpost-2" aria-hidden="true"></i>Directions</a>
           </div>
-        </article>
-      </div>`;
+          <div class="hotel-card-sources">
+            ${source?.protocol === "https:" ? `<a href="${escapeHtml(source.href)}" target="_blank" rel="noopener">Contact source</a>` : ""}
+            ${photo?.protocol === "https:" && photoSource?.protocol === "https:" ? `<a data-hotel-photo-source href="${escapeHtml(photoSource.href)}" target="_blank" rel="noopener">Photo source</a>` : ""}
+          </div>
+        </div>
+      </article>`;
     }).join("");
     list.querySelectorAll(".hotel-card-photo").forEach(photo => {
       const removeBrokenPhoto = () => {
