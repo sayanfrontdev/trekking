@@ -4702,7 +4702,10 @@ function route() {
   else if (admin) html = adminPage(admin);
   else if (path === "support-chat") html = `<section class="section section-soft">
     <div class="container"><div class="content-panel support-page">
-      <h1 class="h2">Chat with TREKKING</h1>
+      <header class="support-page-heading">
+        <a class="support-page-back" href="/contact" aria-label="Back to Contact"><i class="bi bi-arrow-left" aria-hidden="true"></i></a>
+        <div><h1 class="h2">Chat with TREKKING</h1><p>Private support</p></div>
+      </header>
       <div data-support-chat></div>
     </div></div></section>`;
   else if (path === "confirmation" || path === "payment-success" || path === "payment-failed" || path === "payment") html = honestStatusPage(path === "payment" ? "confirmation" : path);
@@ -5961,3 +5964,40 @@ function initializeAiChat() {
   });
 }
 initializeAiChat();
+
+function initializeSupportLauncher() {
+  const seenKey = "trekking-support-chat-intro-seen";
+  const remember = () => {
+    try { localStorage.setItem(seenKey, "true"); } catch { /* The link still works without local storage. */ }
+  };
+  const page = currentRoute();
+  if (page === "support-chat") {
+    remember();
+    return;
+  }
+  if (page === "admin") return;
+
+  let seen = false;
+  try { seen = localStorage.getItem(seenKey) === "true"; } catch { /* Show the hint for this visit. */ }
+  document.body.insertAdjacentHTML("beforeend", `<aside class="support-launcher" aria-label="Customer support">
+    <div class="support-launcher-hint"${seen ? " hidden" : ""}>
+      <p>Need help? Chat with the TREKKING team.</p>
+      <button type="button" aria-label="Dismiss support chat hint" data-dismiss-support-hint><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    </div>
+    <a class="support-launcher-link" href="/support-chat"><i class="bi bi-chat-dots" aria-hidden="true"></i><span>Support chat</span></a>
+  </aside>`);
+  const launcher = document.querySelector(".support-launcher");
+  const hint = launcher.querySelector(".support-launcher-hint");
+  const link = launcher.querySelector(".support-launcher-link");
+  const dismissHint = () => {
+    hint.hidden = true;
+    remember();
+  };
+  launcher.querySelector("[data-dismiss-support-hint]").addEventListener("click", () => {
+    dismissHint();
+    link.focus({ preventScroll: true });
+  });
+  link.addEventListener("click", dismissHint);
+}
+
+initializeSupportLauncher();

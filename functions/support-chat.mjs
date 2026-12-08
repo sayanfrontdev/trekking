@@ -171,15 +171,15 @@ async function readAttachment(request, env, id, user, admin) {
   return new Response(body, { status: range ? 206 : 200, headers });
 }
 
-async function readInbox(env, url) {
+async function readInbox(env, url, adminId) {
   const before = Number(url.searchParams.get("before") || 0);
   if (!Number.isSafeInteger(before) || before < 0) return json({ error: "Invalid conversation cursor." }, 400);
   const { results } = await env.DB.prepare(`
     SELECT u.id, u.name, u.email, m.id AS latest, m.created_at AS lastActivity, m.body, m.file_name
     FROM auth_users u
     JOIN support_messages m ON m.id = (SELECT MAX(id) FROM support_messages WHERE member_id = u.id)
-    WHERE ? = 0 OR m.id < ? ORDER BY m.id DESC LIMIT ?
-  `).bind(before, before, pageSize + 1).all();
+    WHERE u.id <> ? AND (? = 0 OR m.id < ?) ORDER BY m.id DESC LIMIT ?
+  `).bind(adminId, before, before, pageSize + 1).all();
   return json({ conversations: results.slice(0, pageSize), hasMore: results.length > pageSize });
 }
 
@@ -200,7 +200,7 @@ export async function handleSupportChat(request, env, ctx) {
       return chatHub(env).fetch(new Request(`https://support-chat/connect?tag=${encodeURIComponent(tag)}`, request));
     }
     if (action === "inbox" && request.method === "GET") {
-      return admin ? await readInbox(env, url) : json({ error: "Admin access is required." }, 403);
+      return admin ? await readInbox(env, url, user.id) : json({ error: "Admin access is required." }, 403);
     }
     const file = /^files\/([1-9][0-9]{0,14})$/.exec(action);
     if (file && ["GET", "HEAD"].includes(request.method)) return await readAttachment(request, env, file[1], user, admin);
@@ -208,6 +208,12 @@ export async function handleSupportChat(request, env, ctx) {
     const target = url.searchParams.get("member");
     if (target !== null && !admin) return json({ error: "Admin access is required." }, 403);
     if (target !== null && !memberIdPattern.test(target)) return json({ error: "Invalid member." }, 400);
+    if (admin && target === null) {
+      return request.method === "GET"
+        ? json({ adminInbox: true })
+        : json({ error: "Open Live chat in the admin panel and choose the member you want to reply to." }, 400);
+    }
+    if (admin && target === user.id) return json({ error: "Choose a member conversation from the inbox." }, 400);
     const member = target || user.id;
     return request.method === "GET"
       ? await readMessages(env, url, member)

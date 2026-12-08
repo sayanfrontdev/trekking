@@ -1,6 +1,7 @@
 const endpoint = "/api/support-chat";
 const fileLimit = 10 * 1024 * 1024;
 const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const clockFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const formatTime = time => timeFormat.format(new Date(time));
 
 async function request(path, { signal, ...options }) {
@@ -18,10 +19,16 @@ function messageElement(message, admin) {
   const bubble = document.createElement("article");
   bubble.className = "support-message";
   if (message.fromAdmin === admin) bubble.classList.add("is-mine");
-  const meta = document.createElement("p");
+  const meta = document.createElement("div");
   meta.className = "support-message-meta";
-  meta.textContent = `${message.fromAdmin === admin ? "You" : admin ? "Member" : "TREKKING"} · ${formatTime(message.createdAt)}`;
-  bubble.append(meta);
+  const sender = document.createElement("span");
+  sender.className = "visually-hidden";
+  sender.textContent = message.fromAdmin === admin ? "You, " : admin ? "Member, " : "TREKKING, ";
+  const timestamp = document.createElement("time");
+  timestamp.dateTime = new Date(message.createdAt).toISOString();
+  timestamp.title = formatTime(message.createdAt);
+  timestamp.textContent = clockFormat.format(new Date(message.createdAt));
+  meta.append(sender, timestamp);
   if (message.text) {
     const text = document.createElement("p");
     text.className = "support-message-text";
@@ -52,6 +59,7 @@ function messageElement(message, admin) {
     download.textContent = `Download ${name}`;
     bubble.append(download);
   }
+  bubble.append(meta);
   return bubble;
 }
 
@@ -65,7 +73,10 @@ export function setupSupportChat(root, { admin, signal }) {
         <button type="button" class="btn btn-outline-navy btn-sm mt-2" data-support-more hidden>More conversations</button>
       </aside>` : ""}
       <div class="support-thread">
-        ${admin ? '<h2 class="h5" data-support-title>Choose a conversation</h2>' : ""}
+        ${admin ? `<div class="support-thread-heading">
+          <button type="button" class="support-thread-back" aria-label="Back to conversations" data-support-back><i class="bi bi-arrow-left" aria-hidden="true"></i></button>
+          <h2 class="h5" data-support-title>Choose a conversation</h2>
+        </div>` : ""}
         <p class="support-muted" data-support-status role="status">Connecting…</p>
         <button type="button" class="btn btn-primary-navy" data-open-auth data-support-signin hidden>Sign in to chat</button>
         <div data-support-conversation hidden>
@@ -74,15 +85,13 @@ export function setupSupportChat(root, { admin, signal }) {
             <div class="support-message-list" data-support-messages></div>
           </div>
           <form class="support-composer" data-support-form>
-            <label class="visually-hidden" for="support-message">Your message</label>
-            <textarea class="form-control" id="support-message" name="message" rows="2" maxlength="4000" placeholder="Write a message"></textarea>
             <div class="support-composer-actions">
-              <div>
-                <input type="file" class="visually-hidden" id="support-file" name="file" aria-describedby="support-file-hint">
-                <label class="btn btn-outline-navy btn-sm support-attachment-label" for="support-file"><i class="bi bi-paperclip" aria-hidden="true"></i> Attach file</label>
-                <small class="support-muted" id="support-file-hint">Up to 10 MB</small>
-              </div>
-              <button type="submit" class="btn btn-primary-navy">Send</button>
+              <input type="file" class="visually-hidden" id="support-file" name="file" aria-describedby="support-file-hint">
+              <label class="btn btn-outline-navy btn-sm support-attachment-label" for="support-file"><i class="bi bi-paperclip" aria-hidden="true"></i><span class="visually-hidden">Attach file</span></label>
+              <small class="visually-hidden" id="support-file-hint">Up to 10 MB</small>
+              <label class="visually-hidden" for="support-message">Your message</label>
+              <textarea class="form-control" id="support-message" name="message" rows="1" maxlength="4000" placeholder="Write a message"></textarea>
+              <button type="submit" class="btn btn-primary-navy support-send" aria-label="Send message"><i class="bi bi-send-fill" aria-hidden="true"></i><span>Send</span></button>
             </div>
             <div class="support-file-selection" data-support-file-selection hidden>
               <span data-support-filename></span>
@@ -95,6 +104,7 @@ export function setupSupportChat(root, { admin, signal }) {
     </div>`;
 
   const get = selector => root.querySelector(selector);
+  const layout = get(".support-layout");
   const inbox = get("[data-support-inbox]");
   const inboxStatus = get("[data-support-inbox-status]");
   const more = get("[data-support-more]");
@@ -119,6 +129,7 @@ export function setupSupportChat(root, { admin, signal }) {
   let interval;
   let signedOut = false;
   let owner;
+  let showingInbox = false;
 
   function showError(error, element = status) {
     if (signal.aborted || error.name === "AbortError") return;
@@ -135,6 +146,7 @@ export function setupSupportChat(root, { admin, signal }) {
       form.reset();
       updateFile();
       thread = undefined;
+      layout.classList.remove("is-thread-open");
       if (more) more.hidden = true;
       signedOut = true;
       socket?.close();
@@ -171,8 +183,12 @@ export function setupSupportChat(root, { admin, signal }) {
       if (before || !loadedOlderInbox) nextInbox = result.hasMore ? result.conversations.at(-1).latest : 0;
       if (before) loadedOlderInbox = true;
       more.hidden = !nextInbox;
-      renderInbox();
-      status.textContent = "";
+      const latestMember = result.conversations[0];
+      if (!thread && !showingInbox && latestMember) selectThread(latestMember.id, latestMember.name || latestMember.email);
+      else {
+        renderInbox();
+        if (!thread) status.textContent = "New member messages appear here.";
+      }
     } catch (error) { showError(error, inboxStatus); }
     finally {
       inboxLoading = false;
@@ -218,6 +234,10 @@ export function setupSupportChat(root, { admin, signal }) {
         const firstLoad = !current.ready;
         const result = await request(threadPath(current, firstLoad ? {} : { after: current.last }), { signal });
         if (thread !== current || signal.aborted) return;
+        if (!admin && result.adminInbox) {
+          location.replace("/admin?section=chat");
+          return;
+        }
         signIn.hidden = true;
         conversation.hidden = false;
         appendMessages(current, result.messages);
@@ -237,6 +257,8 @@ export function setupSupportChat(root, { admin, signal }) {
   }
 
   function selectThread(member, label) {
+    showingInbox = false;
+    layout.classList.add("is-thread-open");
     thread = { member, seen: new Set(), first: 0, last: 0, ready: false };
     messages.replaceChildren();
     log.scrollTop = 0;
@@ -249,7 +271,7 @@ export function setupSupportChat(root, { admin, signal }) {
     conversation.hidden = true;
     status.textContent = "Loading conversation…";
     if (admin) {
-      get("[data-support-title]").textContent = label;
+      get("[data-support-title]").textContent = `Chat with ${label}`;
       renderInbox();
     }
     syncMessages();
@@ -334,6 +356,17 @@ export function setupSupportChat(root, { admin, signal }) {
     const item = entries.get(event.target.closest("button[data-support-member]")?.dataset.supportMember);
     if (item && thread?.member !== item.id) selectThread(item.id, item.name || item.email);
   });
+  get("[data-support-back]")?.addEventListener("click", () => {
+    const selected = thread?.member;
+    showingInbox = true;
+    thread = undefined;
+    layout.classList.remove("is-thread-open");
+    conversation.hidden = true;
+    status.textContent = "Choose a conversation.";
+    get("[data-support-title]").textContent = "Choose a conversation";
+    renderInbox();
+    [...inbox.children].find(button => button.dataset.supportMember === selected)?.focus();
+  });
   more?.addEventListener("click", () => loadInbox(nextInbox));
   window.addEventListener("trekking-auth-state", event => {
     const member = event.detail.user?.id || null;
@@ -365,6 +398,17 @@ export function setupSupportChat(root, { admin, signal }) {
     clearTimeout(retry);
     socket?.close();
   }, { once: true });
+  if (!admin && window.visualViewport) {
+    const page = root.closest(".support-page");
+    const viewport = window.visualViewport;
+    const sizeChat = () => {
+      page.style.setProperty("--support-height", `${viewport.height}px`);
+      page.style.setProperty("--support-top", `${viewport.offsetTop}px`);
+    };
+    viewport.addEventListener("resize", sizeChat, { signal });
+    viewport.addEventListener("scroll", sizeChat, { signal });
+    sizeChat();
+  }
   interval = setInterval(() => { if (!document.hidden) sync(); }, 12_000);
   if (admin) loadInbox();
   else selectThread();
