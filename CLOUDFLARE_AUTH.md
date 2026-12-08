@@ -68,7 +68,7 @@ Resend sends password-reset email and acceptance/rejection messages for every su
 
 ## Account email verification
 
-New members create accounts through Google or Apple after the provider confirms their email address. Existing password accounts can still sign in. Existing unverified password accounts and **Your account → Change email** use emailed codes. Configure `RESEND_API_KEY` and `EMAIL_FROM` with a verified sender for these flows, and apply D1 migration `0016_email_verification.sql`. Codes expire after ten minutes. Members can request another after one minute.
+New members can confirm their address with Google and then choose a username and password. The signup flow sends no email code. Existing unverified password accounts and **Your account → Change email** use emailed codes. Configure `RESEND_API_KEY` and `EMAIL_FROM` with a verified sender for these flows, and apply D1 migration `0016_email_verification.sql`. Codes expire after ten minutes. Members can request another after one minute.
  
 ## Existing Firebase accounts
 

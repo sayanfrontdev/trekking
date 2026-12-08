@@ -103,12 +103,38 @@ export async function readCurrentUser(request, env) {
   const tokenHash = await sha256(token);
   const now = Date.now();
   const row = await env.DB.prepare(`
-    SELECT s.provider_email, u.id, u.name, u.email, u.avatar_url, u.email_verified, i.updated_at AS profile_image_updated_at
+    SELECT s.provider_email, u.id, u.name, u.email, u.avatar_url, u.email_verified,
+      u.password_hash IS NULL AS password_unset, i.updated_at AS profile_image_updated_at
     FROM auth_sessions s JOIN auth_users u ON u.id = s.user_id
     LEFT JOIN auth_profile_images i ON i.user_id = u.id
     WHERE s.token_hash = ? AND s.expires_at > ? AND u.email_verified = 1 AND u.blocked_until <= ?
   `).bind(tokenHash, now, now).first();
-  return row ? { ...userPayload(row), providerVerified: row.provider_email === row.email } : null;
+  if (!row) return null;
+  const providerVerified = row.provider_email === row.email;
+  return { ...userPayload(row), providerVerified, canSetPassword: providerVerified && Boolean(row.password_unset) };
+}
+
+async function setupPassword(request, env, body) {
+  const user = await readCurrentUser(request, env);
+  if (!user?.providerVerified) return json({ error: "Verify your email with Google before setting a password." }, 403);
+  if (!user.canSetPassword) return json({ error: "A password is already set for this account." }, 409);
+  const name = cleanText(body.name, 120);
+  const password = typeof body.password === "string" ? body.password : "";
+  if (name.length < 2 || password.length < 12 || password.length > 128) {
+    return json({ error: "Enter a username and a password between 12 and 128 characters." }, 400);
+  }
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const hash = await derivePassword(password, salt);
+  const tokenHash = await sha256(cookieToken(request));
+  const now = Date.now();
+  const result = await env.DB.prepare(`
+    UPDATE auth_users SET name = ?, password_salt = ?, password_hash = ?
+    WHERE id = ? AND email = ? AND email_verified = 1 AND blocked_until <= ? AND password_hash IS NULL
+      AND EXISTS (SELECT 1 FROM auth_sessions WHERE token_hash = ? AND user_id = auth_users.id
+                  AND provider_email = auth_users.email AND expires_at > ?)
+  `).bind(name, bytesToBase64Url(salt), bytesToBase64Url(hash), user.id, user.email, now, tokenHash, now).run();
+  if (!result.meta.changes) return json({ error: "Account access changed. Sign in with Google and try again." }, 409);
+  return json({ user: await readCurrentUser(request, env) });
 }
 
 async function requireEmailProof(env, email, scope, body) {
@@ -262,7 +288,7 @@ async function beginOAuth(provider, request, env) {
     state,
     nonce
   });
-  if (google && returnToAdmin) params.set("prompt", "select_account");
+  if (google && (returnToAdmin || new URL(request.url).searchParams.get("signup") === "1")) params.set("prompt", "select_account");
   const endpoint = google ? "https://accounts.google.com/o/oauth2/v2/auth" : "https://appleid.apple.com/auth/authorize";
   return new Response(null, { status: 302, headers: {
     Location: `${endpoint}?${params}`,
@@ -429,7 +455,7 @@ export async function handleAuthRequest(request, env) {
     if (action === "register" && request.method === "POST") {
       return json({ error: "Use a connected sign-in provider to create your account." }, 405);
     }
-    if (!["change-email", "login", "forgot-password", "reset-password"].includes(action) || request.method !== "POST") {
+    if (!["change-email", "login", "forgot-password", "reset-password", "setup-password"].includes(action) || request.method !== "POST") {
       return json({ error: "Unsupported account action." }, 405);
     }
     let captchaBody;
@@ -437,9 +463,14 @@ export async function handleAuthRequest(request, env) {
     if (!captchaBody || typeof captchaBody !== "object" || Array.isArray(captchaBody)) {
       return json({ error: "The account request could not be read." }, 400);
     }
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    if (action === "setup-password") {
+      if (request.headers.get("Origin") !== url.origin) return json({ error: "This request could not be verified." }, 403);
+      if (await rateLimitReached(env, `${action}:${ip}`, 60_000, 8)) return json({ error: "Too many password setup attempts. Please wait one minute." }, 429);
+      return await setupPassword(request, env, captchaBody);
+    }
     const captcha = await verifyRecaptcha(captchaBody.recaptchaToken, env.RECAPTCHA_API_KEY, request);
     if (!captcha.ok) return json({ error: captcha.error }, 400);
-    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     if (await rateLimitReached(env, `${action}:${ip}`, 60_000, 8)) return json({ error: "Too many sign-in attempts. Please wait one minute." }, 429);
     if (action === "change-email") return await changeEmail(request, env, captchaBody);
     if (action === "login") return await login(request, env);

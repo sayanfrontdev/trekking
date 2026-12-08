@@ -781,7 +781,21 @@ function authPopupTemplate() {
               <button class="auth-forgot-link" type="submit" data-resend-code hidden formnovalidate>Send another code</button>
           </form>
           <div id="authSignupPanel" data-auth-panel="signup" role="tabpanel" aria-labelledby="authSignupTab" hidden>
-            <p class="form-text mb-3" data-auth-signup-copy role="status">Checking available sign-up options…</p>
+            <form id="authSignupForm">
+              <label class="form-label" for="authSignupEmail">Email address</label>
+              <input class="form-control" id="authSignupEmail" type="email" autocomplete="email" maxlength="254" required>
+              <p class="auth-profile-verification" data-signup-email-verified hidden><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Email verified</p>
+              <label class="form-label mt-3" for="authSignupName">Username</label>
+              <input class="form-control" id="authSignupName" autocomplete="nickname" minlength="2" maxlength="120" required>
+              <fieldset data-signup-passwords disabled>
+                <label class="form-label mt-3" for="authSignupPassword">Password</label>
+                <input class="form-control" id="authSignupPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+                <label class="form-label mt-3" for="authSignupConfirm">Confirm password</label>
+                <input class="form-control" id="authSignupConfirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+              </fieldset>
+              <p class="form-text mt-2" data-auth-signup-copy>Checking Google verification…</p>
+              <button class="btn btn-primary-navy w-100 mt-2" type="submit" disabled>Verify with Google</button>
+            </form>
           </div>
           <form id="authForgotPanel" data-auth-panel="forgot" aria-label="Request a password reset" hidden>
             <label class="form-label" for="authForgotEmail">Email address</label>
@@ -805,6 +819,10 @@ function authPopupTemplate() {
               <button class="auth-profile-photo-remove" type="button" data-remove-profile-photo hidden>Remove photo</button>
               <p class="auth-profile-photo-status" data-profile-photo-status role="status"></p>
             </div>
+          </section>
+          <section class="auth-account-email" data-auth-password-setup hidden>
+            <button class="btn btn-outline-navy w-100" type="button" data-auth-start-password>Set a password</button>
+            <div data-auth-signup-slot></div>
           </section>
           <section class="auth-account-email" aria-labelledby="authEmailTitle">
             <div class="auth-account-email-heading">
@@ -879,6 +897,14 @@ function setupAuthPopup() {
   const tabList = overlay.querySelector(".auth-tabs");
   const signupPanel = overlay.querySelector("#authSignupPanel");
   const signupCopy = signupPanel.querySelector("[data-auth-signup-copy]");
+  const signupForm = signupPanel.querySelector("#authSignupForm");
+  const signupEmail = signupForm.querySelector("#authSignupEmail");
+  const signupName = signupForm.querySelector("#authSignupName");
+  const signupButton = signupForm.querySelector('button[type="submit"]');
+  const signupPasswords = signupForm.querySelector("[data-signup-passwords]");
+  const signupVerified = signupForm.querySelector("[data-signup-email-verified]");
+  const passwordSetup = overlay.querySelector("[data-auth-password-setup]");
+  const startPassword = passwordSetup.querySelector("[data-auth-start-password]");
   const providers = overlay.querySelector(".auth-social-buttons");
   const providerButtons = [...providers.querySelectorAll("[data-auth-provider]")];
   const divider = overlay.querySelector(".auth-divider");
@@ -1057,6 +1083,17 @@ function setupAuthPopup() {
     const focusWasInGuestView = guestView.contains(document.activeElement);
     guestView.hidden = Boolean(signedInUser);
     memberView.hidden = !signedInUser;
+    passwordSetup.hidden = !signedInUser?.canSetPassword;
+    if (!signedInUser?.canSetPassword && signupForm.parentElement !== signupPanel) {
+      signupPanel.append(signupForm);
+      signupForm.reset();
+      signupEmail.readOnly = false;
+      signupPasswords.disabled = true;
+      signupVerified.hidden = true;
+      signupButton.textContent = "Verify with Google";
+      startPassword.hidden = false;
+      updateProviderVisibility();
+    }
     if (!signedInUser) {
       pendingDecisionStatuses.clear();
       document.querySelector("#siteDecisionNotification")?.remove();
@@ -1109,11 +1146,14 @@ function setupAuthPopup() {
       button.hidden = !enabledProviders[button.dataset.authProvider.toLowerCase()];
     });
     const availableProviders = providerButtons.filter(button => !button.hidden);
-    providers.hidden = activeMode === "forgot" || !availableProviders.length;
-    divider.hidden = activeMode !== "login" || providers.hidden;
-    if (providersLoaded) signupCopy.textContent = availableProviders.length
-      ? `Use your ${availableProviders.map(button => button.dataset.authProvider).join(" or ")} account to verify your email without a code.`
-      : "Account creation is temporarily unavailable. Please try again later.";
+    providers.hidden = activeMode !== "login" || !availableProviders.length;
+    divider.hidden = providers.hidden;
+    if (providersLoaded && signupForm.parentElement === signupPanel) {
+      signupButton.disabled = !enabledProviders.google;
+      signupCopy.textContent = enabledProviders.google
+        ? "Confirm this address with Google, then set a password. You won’t receive an email code."
+        : "Google verification is temporarily unavailable.";
+    }
   }
 
   function setMode(mode) {
@@ -1121,8 +1161,6 @@ function setupAuthPopup() {
     activeMode = mode;
     title.textContent = { login: "Sign in", signup: "Create account", forgot: "Reset password" }[mode];
     tabList.hidden = forgotPassword;
-    if (mode === "signup") signupPanel.append(providers);
-    else tabList.after(providers);
     updateProviderVisibility();
     tabs.forEach(tab => {
       const active = tab.dataset.authMode === mode;
@@ -1177,9 +1215,64 @@ function setupAuthPopup() {
     if (!sessionStorage.getItem(signupKey) || !signedInUser?.emailVerified) return false;
     open(true);
     if (overlay.hidden) return false;
+    let pending;
+    try { pending = JSON.parse(sessionStorage.getItem(signupKey)); } catch { /* Discard an incomplete signup. */ }
     sessionStorage.removeItem(signupKey);
+    if (pending?.email && pending.email !== signedInUser.email.toLowerCase()) {
+      status.textContent = "Google confirmed a different email. Sign out and choose the address you entered to continue.";
+    } else if (signedInUser.canSetPassword) {
+      showPasswordSetup(pending?.name);
+    }
     return true;
   }
+  function showPasswordSetup(name = signedInUser.name) {
+    if (!signedInUser?.canSetPassword) return;
+    passwordSetup.querySelector("[data-auth-signup-slot]").append(signupForm);
+    signupEmail.value = signedInUser.email;
+    signupEmail.readOnly = true;
+    signupName.value = name;
+    signupVerified.hidden = false;
+    signupPasswords.disabled = false;
+    signupButton.disabled = false;
+    signupButton.textContent = "Save username and password";
+    signupCopy.textContent = "Use at least 12 characters for your password.";
+    startPassword.hidden = true;
+    signupName.focus();
+  }
+
+  startPassword.addEventListener("click", () => showPasswordSetup());
+  signupForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (signupButton.disabled) return;
+    if (!signedInUser) {
+      sessionStorage.setItem(signupKey, JSON.stringify({
+        email: signupEmail.value.trim().toLowerCase(),
+        name: signupName.value.trim()
+      }));
+      location.assign("/auth/google?signup=1");
+      return;
+    }
+    if (!signedInUser.canSetPassword) return;
+    const password = signupForm.querySelector("#authSignupPassword").value;
+    if (password !== signupForm.querySelector("#authSignupConfirm").value) {
+      status.textContent = "The passwords don’t match.";
+      signupForm.querySelector("#authSignupConfirm").focus();
+      return;
+    }
+    signupButton.disabled = true;
+    status.textContent = "Saving your account…";
+    try {
+      const result = await postLocalRequest("/api/auth/setup-password", { name: signupName.value.trim(), password });
+      signedInUser = result.user;
+      renderAccountState();
+      status.textContent = "Your password is ready. You can sign in with your email and password.";
+      dialog.focus({ preventScroll: true });
+    } catch (error) {
+      status.textContent = error.message || "Your password could not be saved.";
+    } finally {
+      signupButton.disabled = !signedInUser?.canSetPassword && !enabledProviders.google;
+    }
+  });
 
   overlay.addEventListener("click", async event => {
     const modeTab = event.target.closest("[data-auth-mode]");
@@ -1195,8 +1288,7 @@ function setupAuthPopup() {
     else if (event.target.closest("[data-auth-provider]")) {
       const provider = event.target.closest("[data-auth-provider]").dataset.authProvider.toLowerCase();
       if (enabledProviders[provider]) {
-        if (activeMode === "signup") sessionStorage.setItem(signupKey, "true");
-        else sessionStorage.removeItem(signupKey);
+        sessionStorage.removeItem(signupKey);
         location.assign(`/auth/${provider}`);
       }
     }
@@ -2187,7 +2279,7 @@ async function loadDestinationHotels(slug, root) {
           <p class="hotel-card-address"><i class="bi bi-geo-alt" aria-hidden="true"></i><span>${escapeHtml(hotel.address)}</span></p>
         </div>
         <div class="hotel-card-actions">
-          ${canCall ? `<a class="hotel-card-call" href="tel:${phone}">${phoneDetails}</a>` : `<div class="hotel-card-call">${phoneDetails}</div>`}
+          ${canCall ? `<a class="hotel-card-call" href="tel:${phone}" aria-label="Call ${name} at ${escapeHtml(hotel.phone)}">${phoneDetails}<span class="hotel-card-call-compact">Call hotel</span></a>` : `<div class="hotel-card-call">${phoneDetails}</div>`}
           <a class="hotel-card-map" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener" aria-label="Directions to ${name}"><i class="bi bi-signpost-2" aria-hidden="true"></i>Directions</a>
         </div>
         <div class="hotel-card-sources">

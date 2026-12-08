@@ -200,7 +200,7 @@ async function currentUser(request) {
   if (!session || session.expiresAt <= Date.now()) return null;
   const user = store.users.find(item => item.id === session.userId);
   return user && session.emailVerified && verifiedAccount(user)
-    ? { ...publicAccount(user), providerVerified: session.providerEmail === user.email || (session.providerEmail === undefined && !user.emailChanged && Boolean(user.providers?.google || user.providers?.apple)) }
+    ? { ...publicAccount(user), providerVerified: session.providerEmail === user.email || (session.providerEmail === undefined && !user.emailChanged && Boolean(user.providers?.google || user.providers?.apple)), canSetPassword: session.providerEmail === user.email && !user.passwordHash }
     : null;
 }
 
@@ -308,7 +308,7 @@ async function oauthLogin(provider, claims, name, response) {
   response.end();
 }
 
-async function beginOAuth(provider, response) {
+async function beginOAuth(provider, response, signup) {
   if (!oauthProviderReady(provider)) return sendOAuthError(response, 503, `${provider === "google" ? "Google" : "Apple"} sign-in credentials are not configured on the server.`);
   const { state, nonce } = await createOAuthState(provider);
   const google = provider === "google";
@@ -324,6 +324,7 @@ async function beginOAuth(provider, response) {
     nonce
   });
   if (google) params.set("access_type", "online");
+  if (google && signup) params.set("prompt", "select_account");
   response.writeHead(302, {
     Location: `${endpoint}?${params}`,
     "Set-Cookie": oauthStateCookie(provider, state, new URL(callback).protocol === "https:"),
@@ -378,7 +379,7 @@ async function finishOAuth(provider, request, response, params) {
 async function handleOAuthRequest(request, response, url) {
   const [, , provider, action = "start"] = url.pathname.split("/");
   if (!["google", "apple"].includes(provider)) return sendOAuthError(response, 404, "Identity provider not found.");
-  if (action === "start" && request.method === "GET") return beginOAuth(provider, response);
+  if (action === "start" && request.method === "GET") return beginOAuth(provider, response, url.searchParams.get("signup") === "1");
   if (provider === "google" && action === "callback" && request.method === "GET") return finishOAuth(provider, request, response, url.searchParams);
   if (provider === "apple" && action === "callback" && request.method === "POST") {
     let body = "";
@@ -636,12 +637,35 @@ async function handleAuth(request, response, action) {
   if (action === "register" && request.method === "POST") {
     return sendJson(response, 405, { error: "Use a connected sign-in provider to create your account." });
   }
-  if (!["login", "change-email"].includes(action) || request.method !== "POST") {
+  if (!["login", "change-email", "setup-password"].includes(action) || request.method !== "POST") {
     return sendJson(response, 405, { error: "Unsupported account action." });
   }
   let body;
   try { body = await readJson(request); } catch { return sendJson(response, 400, { error: "The account details could not be read." }); }
   if (!body || typeof body !== "object") return sendJson(response, 400, { error: "Invalid account request." });
+  if (action === "setup-password") {
+    if (!request.headers.origin) return sendJson(response, 403, { error: "This request could not be verified." });
+    const member = await currentUser(request);
+    if (!member?.canSetPassword) return sendJson(response, 403, { error: "A verified sign-in and an account without a password are required." });
+    const name = cleanText(body.name, 120);
+    const password = typeof body.password === "string" ? body.password : "";
+    if (name.length < 2 || password.length < 12 || password.length > 128) {
+      return sendJson(response, 400, { error: "Enter a username and a password between 12 and 128 characters." });
+    }
+    const salt = randomBytes(16).toString("hex");
+    const passwordHash = (await scrypt(password, salt, 64)).toString("hex");
+    const sessionHash = createHash("sha256").update(parseCookies(request).trekking_session).digest("hex");
+    const updated = await updateStore(store => {
+      const user = store.users.find(item => item.id === member.id && item.email === member.email);
+      const session = store.sessions.find(item => item.tokenHash === sessionHash && item.userId === member.id);
+      if (!user || user.passwordHash || !session?.emailVerified || session.expiresAt <= Date.now() || session.providerEmail !== user.email) return null;
+      Object.assign(user, { name, salt, passwordHash });
+      return { ...publicAccount(user), canSetPassword: false };
+    });
+    return updated
+      ? sendJson(response, 200, { user: updated })
+      : sendJson(response, 409, { error: "Account access changed. Sign in with Google and try again." });
+  }
   const email = accountEmail(body.email);
   if (action === "change-email") {
     const member = await currentUser(request);
