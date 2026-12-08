@@ -159,6 +159,25 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/api/booking-map-config" && request.method === "GET") return getBookingMapConfig({ env });
     if (url.pathname === "/api/destination-weather") return handleDestinationWeather(request.method, url);
+    if (url.pathname === "/api/destination-hotels") {
+      if (request.method !== "GET") return json({ error: "Use GET to read hotel listings." }, 405);
+      const destination = url.searchParams.get("destination") || "";
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(destination) || destination.length > 80) {
+        return json({ error: "A valid destination is required." }, 400);
+      }
+      try {
+        const { results } = await env.DB.prepare(
+          `SELECT name, address, phone, phone_label AS phoneLabel, source_url AS sourceUrl,
+                  image_url AS imageUrl, image_source_url AS imageSourceUrl
+           FROM destination_hotels WHERE destination_slug = ?
+           ORDER BY sort_order, hotel_slug`
+        ).bind(destination).all();
+        return json({ hotels: results }, 200, "public, max-age=300");
+      } catch (error) {
+        console.error("Destination hotel lookup failed:", error?.name);
+        return json({ error: "Hotel listings could not be loaded." }, 503);
+      }
+    }
     if (url.pathname === "/api/gallery-reactions") return handleGalleryReactionRequest(request, env, url);
     if (url.pathname === "/api/gallery-reactions/avatar") return handleGalleryReactionAvatar(request, env, url);
     const authResponse = await handleAuthRequest(request, env);

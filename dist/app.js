@@ -431,7 +431,7 @@ function updateMobileAppNavigation(path, enquiry) {
   const [section, detail] = path.split("/");
   const bookingStatus = ["confirmation", "payment", "payment-success", "payment-failed"].includes(path);
   const journey = section === "trip" || path === "trip-detail";
-  const explores = ["destination", "destinations", "packages", "trip-results", "journey-enquiry", "trekking", "weekend-trips", "departures", "blog", "gallery", "community-photos"].includes(section);
+  const explores = ["destination", "destinations", "hotels", "packages", "trip-results", "journey-enquiry", "trekking", "weekend-trips", "departures", "blog", "gallery", "community-photos"].includes(section);
   const activeTab = bookingStatus ? "booking" : journey || explores ? "destinations" : path;
   document.body.classList.toggle("app-home", !path);
   document.body.classList.toggle("app-form-screen", ["booking", "planner", "contact", "journey-enquiry", "reset-password", "admin"].includes(path) || bookingStatus);
@@ -450,23 +450,25 @@ function updateMobileAppNavigation(path, enquiry) {
     "journey-enquiry": "Send an enquiry",
     "trip-results": "Trip results"
   };
-  const title = section === "destination"
-    ? destinations.find(destination => destination.slug === detail)?.title
+  const destination = ["destination", "hotels"].includes(section) && destinations.find(item => item.slug === detail);
+  const title = destination
+    ? section === "hotels" ? `${destination.title} stays` : destination.title
     : routeTitles[path] || cmsPages.find(([key]) => key === path)?.[1];
   const backPath = bookingStatus ? "booking"
     : journey || path === "trip-results" ? "packages"
+    : section === "hotels" && destination ? `destination/${destination.slug}`
     : section === "destination" || path === "journey-enquiry" ? "destinations"
     : path === "blog/article" ? "blog"
     : path === "community-photos" ? "gallery"
     : "";
   const back = document.querySelector(".app-back");
   back.href = enquiry?.href || pageFile(backPath);
-  back.setAttribute("aria-label", `Back to ${enquiry?.item.title || cmsPages.find(([key]) => key === backPath)?.[1] || "Home"}`);
+  back.setAttribute("aria-label", `Back to ${enquiry?.item.title || (section === "hotels" && destination?.title) || cmsPages.find(([key]) => key === backPath)?.[1] || "Home"}`);
   document.querySelector(".app-screen-title").textContent = title || "Trekking";
 }
 function seoImageFor(path, trip) {
   if (trip?.image) return trip.image;
-  if (path.startsWith("destination/")) {
+  if (path.startsWith("destination/") || path.startsWith("hotels/")) {
     const destination = destinations.find(item => item.slug === path.split("/")[1]);
     if (destination?.image) return destination.image;
   }
@@ -1580,6 +1582,10 @@ function updateJourneyEnquiryLinks(root, destination) {
     const overview = root.querySelector(".feature-split > div:first-child") || root.querySelector(".page-hero > .container");
     overview?.insertAdjacentHTML("beforeend", `<div class="mt-3"><a class="btn btn-outline-navy" data-destination-enquiry href="${journeyEnquiryHref("destination", destination.slug)}">Enquire about ${escapeHtml(destination.title)} <i class="bi bi-arrow-right ms-2" aria-hidden="true"></i></a></div>`);
   }
+  if (destination && !root.querySelector("[data-destination-hotels-link]")) {
+    const overview = root.querySelector(".feature-split > div:first-child") || root.querySelector(".page-hero > .container") || root;
+    overview.insertAdjacentHTML("beforeend", `<div class="mt-3"><a class="btn btn-outline-navy" data-destination-hotels-link href="${routeHref(`hotels/${destination.slug}`)}"><i class="bi bi-building me-2" aria-hidden="true"></i>Hotels and stays in ${escapeHtml(destination.title)}</a></div>`);
+  }
 }
 function tripCard(trip) {
   const detailHref = tripDetailHref(trip.slug);
@@ -2116,6 +2122,82 @@ function destinationDetail(slug) {
     : noResultsMarkup(`We don't have a published journey for ${dest.title} just yet. Check back soon.`);
   return `${pageHero(dest.title, `Explore the landscapes, routes, and local character of ${dest.title}, ${dest.sub}. Compare the journeys below and ask about current conditions and plans before you book.`, dest.image, [{ label: "Destinations", href: "#/destinations" }])}<section class="section"><div class="container"><div class="feature-split"><div><span class="eyebrow">A place to find your pace</span><h2>Explore with curiosity.<br>Travel with care.</h2><p>Start by deciding what you want from the journey: a walking route, time in town, a cultural visit, or a mix of all three. The right balance depends on the season and the people travelling with you.</p><p>Use the trips below as a starting point. Confirm route access, accommodation, transport, inclusions, and current pricing with the trip team before making plans.</p><div class="feature-list"><div><i class="bi bi-signpost-split"></i> Compare route styles</div><div><i class="bi bi-cloud-sun"></i> Check conditions before travel</div><div><i class="bi bi-person-walking"></i> Choose a comfortable pace</div><div><i class="bi bi-chat-dots"></i> Ask for current trip details</div></div><a class="btn btn-primary-navy" href="#/planner">Plan a ${dest.title} journey</a></div><div class="feature-image">${image(dest.image, `${dest.title} landscape`)}${image(dest.aboutImage, `A different view of ${dest.title}`, "image-inset")}</div></div></div></section><section class="section section-soft"><div class="container">${sectionHeading("Explore this region", `Journeys in ${dest.title}`, "Review the trip styles below, then ask for the latest dates and inclusions.")}${listings}</div></section>`;
 }
+function destinationHotelsPage(destination) {
+  const title = destination.slug === "sandakphu" ? "Stays on the Sandakphu route" : `Hotels in ${destination.title}`;
+  const intro = "Browse selected places to stay, check their locations and call the property before booking.";
+  return `${pageHero(escapeHtml(title), intro, escapeHtml(destination.image), [
+    { label: "Destinations", href: routeHref("destinations") },
+    { label: escapeHtml(destination.title), href: routeHref(`destination/${destination.slug}`) }
+  ])}
+    <section class="page-content section-soft" aria-labelledby="destination-hotels-title">
+      <div class="container">
+        <h2 class="h3 mb-4" id="destination-hotels-title">Places to stay</h2>
+        ${destination.slug === "sandakphu" ? '<p class="mb-4">The route follows the India–Nepal border. Confirm access and overnight stay rules with your guide before booking a lodge in Nepal.</p>' : ""}
+        <p data-hotel-status role="status">Loading hotel listings…</p>
+        <div class="row g-4" data-hotel-list></div>
+        <a class="btn btn-outline-navy mt-4" href="${routeHref(`destination/${destination.slug}`)}"><i class="bi bi-arrow-left me-2" aria-hidden="true"></i>Back to ${escapeHtml(destination.title)}</a>
+      </div>
+    </section>`;
+}
+
+const destinationHotelRequests = new Map();
+async function loadDestinationHotels(slug, root) {
+  const status = root.querySelector("[data-hotel-status]");
+  const list = root.querySelector("[data-hotel-list]");
+  if (!status || !list) return;
+  status.textContent = "Loading hotel listings…";
+  if (!destinationHotelRequests.has(slug)) {
+    const url = `${siteContentApiBase}/api/destination-hotels?${new URLSearchParams({ destination: slug })}`;
+    destinationHotelRequests.set(slug, fetch(url, { signal: AbortSignal.timeout(10000) }).then(async response => {
+      if (!response.ok) throw new Error("Hotel lookup failed");
+      const { hotels } = await response.json();
+      if (!Array.isArray(hotels)) throw new Error("Invalid hotel listings");
+      return hotels;
+    }));
+  }
+  try {
+    const hotels = await destinationHotelRequests.get(slug);
+    if (!list.isConnected) return;
+    list.innerHTML = hotels.map(hotel => {
+      const phone = hotel.phone.replaceAll(" ", "");
+      const source = URL.canParse(hotel.sourceUrl) && new URL(hotel.sourceUrl);
+      const photo = URL.canParse(hotel.imageUrl) && new URL(hotel.imageUrl);
+      const photoSource = URL.canParse(hotel.imageSourceUrl) && new URL(hotel.imageSourceUrl);
+      const mapUrl = `https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: `${hotel.name}, ${hotel.address}` })}`;
+      return `<div class="col-md-6 col-xl-4">
+        <article class="content-panel h-100 d-flex flex-column overflow-hidden p-0">
+          ${photo?.protocol === "https:" ? `<img class="hotel-card-photo" src="${escapeHtml(photo.href)}" alt="${escapeHtml(`Photo of ${hotel.name}`)}" width="640" height="400" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}
+          <div class="d-flex flex-column flex-grow-1 p-4">
+            <h3 class="h4 mb-3">${escapeHtml(hotel.name)}</h3>
+            <p class="mb-2"><i class="bi bi-geo-alt me-2" aria-hidden="true"></i>${escapeHtml(hotel.address)}</p>
+            <p class="mb-3"><i class="bi bi-telephone me-2" aria-hidden="true"></i>${escapeHtml(hotel.phoneLabel)} <a class="text-decoration-underline" href="tel:${/^\+\d{7,15}$/.test(phone) ? phone : ""}">${escapeHtml(hotel.phone)}</a></p>
+            <div class="d-flex flex-wrap gap-3 mt-auto">
+              <a class="text-decoration-underline" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener">View on map</a>
+              ${source?.protocol === "https:" ? `<a class="text-decoration-underline" href="${escapeHtml(source.href)}" target="_blank" rel="noopener">Contact source</a>` : ""}
+              ${photo?.protocol === "https:" && photoSource?.protocol === "https:" ? `<a class="text-decoration-underline" data-hotel-photo-source href="${escapeHtml(photoSource.href)}" target="_blank" rel="noopener">Photo source</a>` : ""}
+            </div>
+          </div>
+        </article>
+      </div>`;
+    }).join("");
+    list.querySelectorAll(".hotel-card-photo").forEach(photo => {
+      const removeBrokenPhoto = () => {
+        photo.closest("article")?.querySelector("[data-hotel-photo-source]")?.remove();
+        photo.remove();
+      };
+      photo.addEventListener("error", removeBrokenPhoto, { once: true });
+      if (photo.complete && !photo.naturalWidth) removeBrokenPhoto();
+    });
+    status.textContent = hotels.length ? "" : "There are no published hotel listings for this destination yet.";
+    if (hotels.length) status.classList.add("visually-hidden");
+  } catch {
+    destinationHotelRequests.delete(slug);
+    if (!status.isConnected) return;
+    status.innerHTML = 'Hotel listings are temporarily unavailable. <button class="btn btn-outline-navy btn-sm ms-2" type="button">Try again</button>';
+    status.querySelector("button").addEventListener("click", () => loadDestinationHotels(slug, root), { once: true });
+  }
+}
+
 function tripDetail(slug) {
   const trip = trips.find(t => t.slug === slug) || trips[0];
   return `${pageHero(trip.title, trip.description, trip.image, [{ label: "Tour packages", href: "#/packages" }])}<section class="section"><div class="container"><div class="row g-5"><div class="col-lg-8"><span class="tag">${trip.category}</span><h2 class="mt-3">The long way is the lovely way.</h2><p>Come experience the hills at a human pace. This thoughtfully planned journey makes room for local stories, easy moments and time to take it all in. Our trip leaders are on hand to make the days feel seamless, while keeping the experience genuinely local.</p><h3 class="mt-4">The journey, at a glance</h3><div class="row g-3 my-2"><div class="col-6 col-md-3"><div class="content-panel"><small>Duration</small><br><strong>${trip.days}</strong></div></div><div class="col-6 col-md-3"><div class="content-panel"><small>Pace</small><br><strong>${trip.level}</strong></div></div><div class="col-6 col-md-3"><div class="content-panel"><small>Group size</small><br><strong>6–10 people</strong></div></div><div class="col-6 col-md-3"><div class="content-panel"><small>Region</small><br><strong>${trip.region}</strong></div></div></div><h3 class="mt-4">A few things to know</h3><ul><li>Local trip leader and thoughtfully planned daily route</li><li>Handpicked stays and select meals, as detailed in your confirmation</li><li>Small group setting with time to explore independently</li><li>Trip-specific packing and arrival notes shared before departure</li></ul><div class="accordion mt-4" id="tripFaq"><div class="accordion-item"><h3 class="accordion-header"><button class="accordion-button" data-bs-toggle="collapse" data-bs-target="#tripFaqOne">What should I bring?</button></h3><div id="tripFaqOne" class="accordion-collapse collapse show" data-bs-parent="#tripFaq"><div class="accordion-body small>We send a practical packing list based on the season and route before your trip. Good walking shoes and layers are a great place to start.</div></div></div><div class="accordion-item"><h3 class="accordion-header"><button class="accordion-button collapsed" data-bs-toggle="collapse" data-bs-target="#tripFaqTwo">Can I join solo?</button></h3><div id="tripFaqTwo" class="accordion-collapse collapse" data-bs-parent="#tripFaq"><div class="accordion-body small">Absolutely. Many travellers join on their own and meet their group along the way.</div></div></div></div></div><div class="col-lg-4"><div class="sidebar-card trip-summary-sidebar"><span class="tag">Small groups</span><h3 class="mt-3">${trip.title}</h3><p class="small">Starting from</p><div class="h3">${trip.price} <small class="fs-6">/ person</small></div><hr><p><i class="bi bi-calendar3 me-2"></i>Next departure: Nov 18, 2026</p><p><i class="bi bi-check-circle me-2"></i>Flexible date options</p><a class="btn btn-primary-navy w-100 mt-2" href="#/booking">Check availability <i class="bi bi-arrow-right ms-2"></i></a><a class="btn btn-outline-navy w-100 mt-2" href="${journeyEnquiryHref("trip", trip.slug)}">Ask us a question</a><small class="d-block mt-3">Trip details and terms confirmed before booking.</small></div></div></div></div></section>`;
@@ -4144,6 +4226,10 @@ function publicPageMarkup(path) {
   if (!path) return homePage();
   if (["destinations", "packages", "trekking", "weekend-trips"].includes(path)) return collectionPage(path);
   if (section === "destination") return destinationDetail(slug);
+  if (section === "hotels") {
+    const destination = destinations.find(item => item.slug === slug);
+    if (destination) return destinationHotelsPage(destination);
+  }
   if (section === "trip") return tripDetail(slug);
   if (section === "legal" && Object.hasOwn(legalData, slug)) return legalPage(slug);
   switch (path) {
@@ -4439,6 +4525,7 @@ function route() {
   rewritePageLinks(main);
   const detailDestination = parts[0] === "destination" ? destinations.find(item => item.slug === parts[1]) : null;
   updateJourneyEnquiryLinks(main, detailDestination);
+  if (parts[0] === "hotels") loadDestinationHotels(parts[1], main);
   setupSectionNavigation(main);
   if (path === "blog") blogPaginationCleanup = setupBlogPagination(main);
   if (path === "faq") main.querySelector(".page-content")?.classList.add("faq-page");
