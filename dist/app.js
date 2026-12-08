@@ -787,14 +787,14 @@ function authPopupTemplate() {
               <p class="auth-profile-verification" data-signup-email-verified hidden><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Email verified</p>
               <label class="form-label mt-3" for="authSignupName">Username</label>
               <input class="form-control" id="authSignupName" autocomplete="nickname" minlength="2" maxlength="120" required>
-              <fieldset data-signup-passwords disabled>
+              <fieldset data-signup-passwords hidden disabled>
                 <label class="form-label mt-3" for="authSignupPassword">Password</label>
                 <input class="form-control" id="authSignupPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
                 <label class="form-label mt-3" for="authSignupConfirm">Confirm password</label>
                 <input class="form-control" id="authSignupConfirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
               </fieldset>
-              <p class="form-text mt-2" data-auth-signup-copy>Checking Google verification…</p>
-              <button class="btn btn-primary-navy w-100 mt-2" type="submit" disabled>Verify with Google</button>
+              <button class="btn btn-primary-navy w-100 mt-2" type="submit" aria-describedby="authSignupHelp" disabled>Verify with Google</button>
+              <p class="form-text mt-2 mb-0" id="authSignupHelp" data-auth-signup-copy>Checking Google verification…</p>
             </form>
           </div>
           <form id="authForgotPanel" data-auth-panel="forgot" aria-label="Request a password reset" hidden>
@@ -806,6 +806,10 @@ function authPopupTemplate() {
           <button class="auth-guest-link" type="button" data-auth-close>Continue browsing as a guest</button>
         </div>
         <div class="auth-member-view" hidden>
+          <section class="auth-account-email" data-auth-password-setup hidden>
+            <button class="btn btn-outline-navy w-100" type="button" data-auth-start-password>Set a password</button>
+            <div data-auth-signup-slot></div>
+          </section>
           <section class="auth-profile-photo" aria-label="Profile">
             <div class="auth-profile-avatar">
               <img class="auth-profile-photo-preview" data-profile-photo-preview alt="">
@@ -819,10 +823,6 @@ function authPopupTemplate() {
               <button class="auth-profile-photo-remove" type="button" data-remove-profile-photo hidden>Remove photo</button>
               <p class="auth-profile-photo-status" data-profile-photo-status role="status"></p>
             </div>
-          </section>
-          <section class="auth-account-email" data-auth-password-setup hidden>
-            <button class="btn btn-outline-navy w-100" type="button" data-auth-start-password>Set a password</button>
-            <div data-auth-signup-slot></div>
           </section>
           <section class="auth-account-email" aria-labelledby="authEmailTitle">
             <div class="auth-account-email-heading">
@@ -1089,6 +1089,7 @@ function setupAuthPopup() {
       signupForm.reset();
       signupEmail.readOnly = false;
       signupPasswords.disabled = true;
+      signupPasswords.hidden = true;
       signupVerified.hidden = true;
       signupButton.textContent = "Verify with Google";
       startPassword.hidden = false;
@@ -1151,7 +1152,7 @@ function setupAuthPopup() {
     if (providersLoaded && signupForm.parentElement === signupPanel) {
       signupButton.disabled = !enabledProviders.google;
       signupCopy.textContent = enabledProviders.google
-        ? "Confirm this address with Google, then set a password. You won’t receive an email code."
+        ? "Set your password after Google confirms your email. No email code is needed."
         : "Google verification is temporarily unavailable.";
     }
   }
@@ -1232,12 +1233,14 @@ function setupAuthPopup() {
     signupEmail.readOnly = true;
     signupName.value = name;
     signupVerified.hidden = false;
+    signupPasswords.hidden = false;
     signupPasswords.disabled = false;
     signupButton.disabled = false;
     signupButton.textContent = "Save username and password";
     signupCopy.textContent = "Use at least 12 characters for your password.";
     startPassword.hidden = true;
-    signupName.focus();
+    panelBody.scrollTop = 0;
+    signupName.focus({ preventScroll: true });
   }
 
   startPassword.addEventListener("click", () => showPasswordSetup());

@@ -197,6 +197,7 @@ html.auth-popup-open { overflow: hidden; overscroll-behavior: none; scrollbar-gu
 .auth-panel-body .form-label ~ .form-label { margin-top: calc(12 * var(--design-px)); }
 .auth-panel-body .form-control { display: block; width: 100%; min-height: calc(42 * var(--design-px)); padding: calc(8 * var(--design-px)) calc(10 * var(--design-px)); border: var(--design-px) solid var(--line); border-radius: calc(9 * var(--design-px)); color: var(--ink); }
 .auth-panel-body form .form-text { color: var(--muted); }
+.auth-member-view [data-auth-password-setup] { margin: 0 0 calc(12 * var(--design-px)); }
 .auth-panel-body form button[type="submit"] { display: block; width: 100%; min-height: calc(42 * var(--design-px)); margin-top: calc(14 * var(--design-px)); }
 .auth-form-status { margin: calc(12 * var(--design-px)) 0 0; color: var(--navy); font-size: .8rem; }
 .auth-form-status:empty { margin: 0; }
@@ -230,7 +231,8 @@ html.auth-popup-open { overflow: hidden; overscroll-behavior: none; scrollbar-gu
 .auth-dialog :focus-visible { outline: calc(2 * var(--design-px)) solid var(--accent); outline-offset: calc(2 * var(--design-px)); }
 .auth-dialog [hidden] { display: none !important; }
 @media (max-width: 575.98px) {
-  .auth-popup { justify-items: center; padding: var(--auth-panel-top) calc(10 * var(--design-px)) max(calc(10 * var(--design-px)), env(safe-area-inset-bottom)); }
+  .auth-popup { justify-items: center; padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)); }
+  .auth-popup::before { inset: 0; }
   .auth-panel-header { padding-left: calc(16 * var(--design-px)); }
   .auth-panel-body { padding: calc(12 * var(--design-px)); }
 }
