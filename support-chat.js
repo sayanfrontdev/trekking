@@ -15,7 +15,6 @@ async function request(path, { signal, ...options }) {
   return data;
 }
 
-<<<<<<< HEAD
 function renderMessageAvatar(avatar, fromAdmin, member) {
   const initials = (member?.name || "").trim().split(/\s+/).slice(0, 2)
     .map(part => part.match(/[\p{L}\p{N}]/u)?.[0] || "").join("").toUpperCase();
@@ -43,12 +42,6 @@ function messageElement(message, admin, member) {
   renderMessageAvatar(avatar, message.fromAdmin, member);
   const bubble = document.createElement("article");
   bubble.className = "support-message";
-=======
-function messageElement(message, admin) {
-  const bubble = document.createElement("article");
-  bubble.className = "support-message";
-  if (message.fromAdmin === admin) bubble.classList.add("is-mine");
->>>>>>> b7ea6968498f1a6cd69ace4838d08a5821c065a7
   const meta = document.createElement("div");
   meta.className = "support-message-meta";
   const sender = document.createElement("span");
@@ -90,12 +83,8 @@ function messageElement(message, admin) {
     bubble.append(download);
   }
   bubble.append(meta);
-<<<<<<< HEAD
   row.append(avatar, bubble);
   return row;
-=======
-  return bubble;
->>>>>>> b7ea6968498f1a6cd69ace4838d08a5821c065a7
 }
 
 export function setupSupportChat(root, { admin, signal }) {
@@ -239,11 +228,7 @@ export function setupSupportChat(root, { admin, signal }) {
     for (const message of newRows) current.seen.add(message.id);
     const height = log.scrollHeight;
     const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 120;
-<<<<<<< HEAD
     const nodes = newRows.map(message => messageElement(message, admin, current.memberProfile));
-=======
-    const nodes = newRows.map(message => messageElement(message, admin));
->>>>>>> b7ea6968498f1a6cd69ace4838d08a5821c065a7
     if (prepend) {
       messages.prepend(...nodes);
       log.scrollTop += log.scrollHeight - height;
@@ -255,7 +240,6 @@ export function setupSupportChat(root, { admin, signal }) {
     current.last = Math.max(current.last, newRows.at(-1).id);
   }
 
-<<<<<<< HEAD
   function updateMemberProfile(current, memberProfile) {
     if (current.memberProfile?.name === memberProfile?.name && current.memberProfile?.avatarUrl === memberProfile?.avatarUrl) return;
     current.memberProfile = memberProfile;
@@ -264,8 +248,6 @@ export function setupSupportChat(root, { admin, signal }) {
     }
   }
 
-=======
->>>>>>> b7ea6968498f1a6cd69ace4838d08a5821c065a7
   function threadPath(current, params = {}) {
     const query = new URLSearchParams(params);
     if (current.member) query.set("member", current.member);
@@ -292,10 +274,7 @@ export function setupSupportChat(root, { admin, signal }) {
         }
         signIn.hidden = true;
         conversation.hidden = false;
-<<<<<<< HEAD
         updateMemberProfile(current, result.memberProfile);
-=======
->>>>>>> b7ea6968498f1a6cd69ace4838d08a5821c065a7
         appendMessages(current, result.messages);
         if (firstLoad) older.hidden = !result.hasMore;
         current.ready ||= result.messages.length > 0;

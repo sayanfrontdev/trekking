@@ -1,9 +1,5 @@
-<<<<<<< HEAD
 import { profileImageResponse, rateLimitReached, readCurrentUser } from "./auth.mjs";
 import { googleAvatarUrl } from "./oauth-identity.mjs";
-=======
-import { rateLimitReached, readCurrentUser } from "./auth.mjs";
->>>>>>> b7ea6968498f1a6cd69ace4838d08a5821c065a7
 import { ADMIN_EMAIL } from "./submissions.mjs";
 
 const maxFileBytes = 10 * 1024 * 1024;
@@ -67,7 +63,6 @@ function messagePayload(row) {
 
 const messageFields = "id, from_admin, body, file_name, file_type, file_size, created_at";
 
-<<<<<<< HEAD
 async function readChatMember(env, user, memberId) {
   if (user.id === memberId) {
     const avatarUrl = user.avatarUrl?.startsWith("/api/auth/profile-image?")
@@ -95,9 +90,6 @@ async function readChatAvatar(env, memberId) {
 }
 
 async function readMessages(env, url, user, memberId) {
-=======
-async function readMessages(env, url, memberId) {
->>>>>>> b7ea6968498f1a6cd69ace4838d08a5821c065a7
   const before = Number(url.searchParams.get("before") || 0);
   const after = Number(url.searchParams.get("after") || 0);
   if ([before, after].some(value => !Number.isSafeInteger(value) || value < 0) || (before && after)) {
@@ -106,18 +98,10 @@ async function readMessages(env, url, memberId) {
   const query = env.DB.prepare(after
     ? `SELECT ${messageFields} FROM support_messages WHERE member_id = ? AND id > ? ORDER BY id ASC LIMIT ?`
     : `SELECT ${messageFields} FROM support_messages WHERE member_id = ? AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT ?`);
-<<<<<<< HEAD
   const page = after ? query.bind(memberId, after, pageSize + 1) : query.bind(memberId, before, before, pageSize + 1);
   const [{ results }, memberProfile] = await Promise.all([page.all(), readChatMember(env, user, memberId)]);
   const messages = results.slice(0, pageSize).map(messagePayload);
   return json({ messages: after ? messages : messages.reverse(), hasMore: results.length > pageSize, memberProfile });
-=======
-  const { results } = (after
-    ? await query.bind(memberId, after, pageSize + 1).all()
-    : await query.bind(memberId, before, before, pageSize + 1).all());
-  const messages = results.slice(0, pageSize).map(messagePayload);
-  return json({ messages: after ? messages : messages.reverse(), hasMore: results.length > pageSize });
->>>>>>> b7ea6968498f1a6cd69ace4838d08a5821c065a7
 }
 
 async function sendMessage(request, env, ctx, user, memberId, fromAdmin) {
@@ -244,15 +228,12 @@ export async function handleSupportChat(request, env, ctx) {
     if (action === "inbox" && request.method === "GET") {
       return admin ? await readInbox(env, url, user.id) : json({ error: "Admin access is required." }, 403);
     }
-<<<<<<< HEAD
     if (action === "avatar" && request.method === "GET") {
       if (!admin) return json({ error: "Admin access is required." }, 403);
       const member = url.searchParams.get("member");
       if (!member || !memberIdPattern.test(member) || member === user.id) return profileImageResponse(null);
       return await readChatAvatar(env, member);
     }
-=======
->>>>>>> b7ea6968498f1a6cd69ace4838d08a5821c065a7
     const file = /^files\/([1-9][0-9]{0,14})$/.exec(action);
     if (file && ["GET", "HEAD"].includes(request.method)) return await readAttachment(request, env, file[1], user, admin);
     if (action !== "messages" || !["GET", "POST"].includes(request.method)) return json({ error: "Unknown chat request." }, 404);
@@ -267,11 +248,7 @@ export async function handleSupportChat(request, env, ctx) {
     if (admin && target === user.id) return json({ error: "Choose a member conversation from the inbox." }, 400);
     const member = target || user.id;
     return request.method === "GET"
-<<<<<<< HEAD
       ? await readMessages(env, url, user, member)
-=======
-      ? await readMessages(env, url, member)
->>>>>>> b7ea6968498f1a6cd69ace4838d08a5821c065a7
       : await sendMessage(request, env, ctx, user, member, target !== null);
   } catch (error) {
     console.error("Support chat request failed", error.name || "Error");
