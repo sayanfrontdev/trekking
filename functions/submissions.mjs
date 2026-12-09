@@ -1,9 +1,9 @@
-import { readCurrentUser } from "./auth.mjs";
+import { ADMIN_EMAIL, readCurrentUser } from "./auth.mjs";
 import { verifyRecaptcha } from "./recaptcha.mjs";
 import { resolveJourneyEnquiry, validateJourneyEnquiry } from "./journey-enquiry.mjs";
 import { accountDecisionHub, accountRequest } from "./account-decisions.mjs";
 
-export const ADMIN_EMAIL = "sayanmandal72011902@gmail.com";
+export { ADMIN_EMAIL };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const tripNames = {
   sandakphu: "Sandakphu: the trail above the clouds",

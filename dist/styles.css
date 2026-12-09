@@ -96,17 +96,22 @@ p { color: var(--muted); }
 .notice-ticker-track .bi-circle-fill { font-size: calc(5 * var(--design-px)); }
 .notice-ticker:hover .notice-ticker-track, .notice-ticker:focus-within .notice-ticker-track { animation-play-state: paused; }
 @keyframes notice-ticker-scroll { to { transform: translateX(-50%); } }
-.offer-banner { padding: calc(8 * var(--design-px)) 0; border-bottom: var(--design-px) solid var(--line); color: var(--ink); background: color-mix(in srgb, var(--brand) 8%, var(--surface)); }
+.offer-banner { padding: .65rem 0; border-bottom: 1px solid color-mix(in srgb, var(--brand) 22%, var(--line)); color: var(--ink); background: var(--guide-tint); }
 .offer-banner [hidden] { display: none !important; }
-.offer-banner-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .35rem 1.25rem; text-align: center; }
-.offer-banner-copy { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; min-width: 0; gap: .15rem .5rem; font-size: .875rem; overflow-wrap: anywhere; }
-.offer-banner-copy i, .offer-banner-copy strong { color: var(--navy); }
-.offer-banner-copy [data-banner-message] { white-space: pre-line; }
-.offer-banner-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .35rem .8rem; min-width: 0; }
-.offer-banner-link, .offer-coupon { display: inline-flex; align-items: center; gap: .4rem; color: var(--navy); font-size: .8rem; font-weight: 700; }
-.offer-banner-link { padding-block: .3rem; overflow-wrap: anywhere; text-decoration: underline; }
-.offer-coupon { justify-content: center; flex-wrap: wrap; max-width: 100%; min-height: 2.1rem; padding: .25rem .55rem; border: 1px dashed var(--brand); border-radius: .45rem; background: var(--surface); }
-.offer-coupon code { color: inherit; overflow-wrap: anywhere; }
+.offer-banner-inner { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem 1rem; }
+.offer-banner-copy { display: flex; flex: 1 1 17rem; align-items: flex-start; gap: .65rem; min-width: 0; font-size: .875rem; line-height: 1.4; overflow-wrap: anywhere; }
+.offer-banner-icon { display: grid; flex: 0 0 2rem; min-height: 2rem; place-items: center; border-radius: .6rem; background: color-mix(in srgb, var(--brand) 14%, var(--surface)); color: var(--navy); }
+.offer-banner-copy strong { display: block; color: var(--ink); }
+.offer-banner-copy [data-banner-message] { margin: .15rem 0 0; color: var(--muted); white-space: pre-line; }
+.offer-banner-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; min-width: 0; max-width: 100%; }
+.offer-banner-link, .offer-coupon button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.5rem; font-size: .8rem; font-weight: 700; }
+.offer-banner-link { padding: .35rem .7rem; border-radius: .55rem; background: var(--brand); color: var(--brand-ink); overflow-wrap: anywhere; }
+.offer-banner-link:hover { background: var(--brand-hover); color: var(--brand-ink); }
+.offer-coupon { display: inline-flex; align-items: stretch; min-width: 0; max-width: 100%; border: 1px solid color-mix(in srgb, var(--brand) 35%, var(--line)); border-radius: .55rem; background: var(--surface); }
+.offer-coupon code { display: flex; align-items: center; min-width: 0; padding: .35rem .6rem; color: var(--ink); font-size: .83rem; font-weight: 700; overflow-wrap: anywhere; }
+.offer-coupon button { flex: 0 0 5.5rem; padding: .3rem .45rem; border: 0; border-inline-start: 1px solid var(--line); border-radius: 0 .5rem .5rem 0; color: var(--navy); background: var(--surface-soft); }
+.offer-coupon button:hover { background: color-mix(in srgb, var(--brand) 10%, var(--surface)); }
+.offer-coupon.is-copied button { color: var(--success-text); }
 .offer-banner :is(a, button):focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 .offer-countdown { display: flex; flex: 0 0 auto; align-items: center; gap: calc(7 * var(--design-px)); font-variant-numeric: tabular-nums lining-nums; font-feature-settings: "tnum" 1; }
 .offer-countdown-label { margin-right: var(--design-px); font-size: calc(10 * var(--design-px)); font-weight: 600; }
@@ -222,6 +227,8 @@ html.auth-popup-open { overflow: hidden; overscroll-behavior: none; scrollbar-gu
 .auth-account-requests li .auth-request-notification { display: block; margin-top: calc(5 * var(--design-px)); color: var(--navy); font-weight: 700; text-transform: none; }
 .auth-account-signout { display: flex; width: 100%; min-height: calc(44 * var(--design-px)); align-items: center; gap: calc(10 * var(--design-px)); margin-top: calc(12 * var(--design-px)); padding: calc(8 * var(--design-px)) calc(14 * var(--design-px)); border: var(--design-px) solid var(--line); border-radius: calc(13 * var(--design-px)); color: var(--ink); background: var(--surface-soft); font-size: .875rem; font-weight: 700; }
 .auth-account-signout:hover, .auth-account-refresh:hover:not(:disabled) { border-color: var(--brand); color: var(--navy); }
+.auth-admin-link { display: flex; align-items: center; gap: .55rem; min-height: 2.75rem; margin-top: .75rem; padding: .5rem .75rem; border: 1px solid color-mix(in srgb, var(--brand) 35%, var(--line)); border-radius: .65rem; background: var(--guide-tint); color: var(--navy); font-size: .875rem; font-weight: 700; }
+.auth-admin-link:hover { border-color: var(--brand); }
 .password-field { position: relative; display: block; width: 100%; }
 .password-field .form-control { padding-right: calc(48 * var(--design-px)); }
 .password-visibility-toggle { position: absolute; top: 50%; right: calc(8 * var(--design-px)); display: grid; width: calc(34 * var(--design-px)); height: calc(34 * var(--design-px)); place-items: center; padding: 0; border: 0; border-radius: calc(6 * var(--design-px)); color: var(--muted); background: transparent; transform: translateY(-50%); cursor: pointer; }
@@ -1283,8 +1290,8 @@ textarea { resize: none; }
 }
 @media (max-width: 767.98px) {
   .announcement-bar { padding: calc(8 * var(--design-px)) 0; font-size: calc(10 * var(--design-px)); }
-  .offer-banner-inner { flex-wrap: wrap; gap: calc(6 * var(--design-px)) calc(14 * var(--design-px)); }
-  .offer-banner-copy { flex-wrap: wrap; justify-content: center; gap: calc(6 * var(--design-px)); }
+  .offer-banner-inner { gap: .45rem .65rem; }
+  .offer-banner-copy { flex-basis: 100%; }
   .offer-countdown { gap: calc(5 * var(--design-px)); }
   .offer-countdown-label { font-size: calc(9 * var(--design-px)); }
   .navbar { min-height: calc(66 * var(--design-px)); padding: calc(7 * var(--design-px)) 0; }
@@ -1774,8 +1781,11 @@ html[data-theme="dark"] .site-header .navbar .navbar-nav > li > .nav-link.dropdo
 .admin-status.text-danger { color: var(--danger-text) !important; }
 .admin-status.text-success { color: var(--success-text) !important; }
 .admin-promotion-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .85rem 1rem; }
+.admin-promotion-card { padding: clamp(.8rem, 2vw, 1.25rem); border: 1px solid var(--line); border-radius: .85rem; background: var(--surface-soft); }
+.admin-promotion-card + .admin-promotion-card { margin-top: .75rem; }
 .admin-promotion-message { grid-column: 1 / -1; }
 .admin-promotion-fields label { min-width: 0; }
+.admin-promotion-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
 [data-admin-promotion] [hidden] { display: none; }
 .admin-destination-tabs { display: flex; flex-wrap: wrap; gap: 0 calc(12 * var(--design-px)); border-bottom: var(--design-px) solid var(--line); }
 .admin-destination-tab { padding: calc(10 * var(--design-px)) calc(8 * var(--design-px)); border: 0; border-bottom: calc(2 * var(--design-px)) solid transparent; color: var(--muted); background: none; font-size: calc(13 * var(--design-px)); font-weight: 700; }

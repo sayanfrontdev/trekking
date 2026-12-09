@@ -13,11 +13,13 @@ export function mountPublicPromotion(header) {
   if (!header) return;
   let banner;
   let timer;
+  let copyTimer;
   let lastPromotion;
   let loading = false;
 
   function clearBanner() {
     window.clearInterval(timer);
+    window.clearTimeout(copyTimer);
     banner?.remove();
     banner = null;
   }
@@ -29,9 +31,9 @@ export function mountPublicPromotion(header) {
     banner.className = "offer-banner";
     banner.setAttribute("aria-label", kinds[promotion.kind]);
     banner.innerHTML = `<div class="container offer-banner-inner">
-      <p class="offer-banner-copy mb-0"><i class="bi bi-megaphone" aria-hidden="true"></i><strong></strong><span data-banner-message hidden></span></p>
+      <div class="offer-banner-copy"><span class="offer-banner-icon" aria-hidden="true"><i class="bi bi-megaphone"></i></span><div><strong></strong><p data-banner-message hidden></p></div></div>
       <div class="offer-banner-actions" hidden>
-        <button type="button" class="offer-coupon" hidden><code></code><span>Copy code</span></button>
+        <div class="offer-coupon" hidden><code></code><button type="button"><i class="bi bi-copy" aria-hidden="true"></i><span>Copy</span></button></div>
         <a class="offer-banner-link" hidden><span></span><i class="bi bi-arrow-right" aria-hidden="true"></i></a>
         <span class="visually-hidden" role="status" data-copy-status></span>
       </div>
@@ -56,15 +58,22 @@ export function mountPublicPromotion(header) {
       link.hidden = false;
     }
     if (promotion.code) {
-      const coupon = actions.querySelector("button");
+      const coupon = actions.querySelector(".offer-coupon");
       const code = coupon.querySelector("code");
+      const button = coupon.querySelector("button");
+      const icon = button.querySelector("i");
+      const label = button.querySelector("span");
       const feedback = actions.querySelector("[data-copy-status]");
       code.textContent = promotion.code;
       coupon.hidden = false;
-      coupon.addEventListener("click", async () => {
+      button.setAttribute("aria-label", `Copy coupon code ${promotion.code}`);
+      button.addEventListener("click", async () => {
+        window.clearTimeout(copyTimer);
         try {
           await navigator.clipboard.writeText(promotion.code);
-          coupon.querySelector("span").textContent = "Copied";
+          label.textContent = "Copied";
+          icon.className = "bi bi-check2";
+          coupon.classList.add("is-copied");
           feedback.textContent = "Coupon code copied.";
         } catch {
           const range = document.createRange();
@@ -72,9 +81,15 @@ export function mountPublicPromotion(header) {
           const selection = window.getSelection();
           selection.removeAllRanges();
           selection.addRange(range);
-          coupon.querySelector("span").textContent = "Code selected";
+          label.textContent = "Selected";
           feedback.textContent = "Coupon code selected. Use your device’s copy command.";
         }
+        copyTimer = window.setTimeout(() => {
+          label.textContent = "Copy";
+          icon.className = "bi bi-copy";
+          coupon.classList.remove("is-copied");
+          feedback.textContent = "";
+        }, 2500);
       });
     }
 
@@ -116,14 +131,14 @@ export function mountPublicPromotion(header) {
   refresh();
 }
 
-export function mountAdminPromotion(panel) {
+export function mountAdminPromotion(panel, pages) {
   if (!panel?.isConnected) return;
   panel.innerHTML = `
     <p class="admin-status mb-2" role="status" data-promotion-status>Loading banner…</p>
     <button class="btn btn-outline-navy" type="button" data-promotion-retry hidden>Try again</button>
     <form class="admin-promotion-form" hidden>
       <fieldset disabled>
-        <div class="admin-promotion-fields">
+        <div class="admin-promotion-fields admin-promotion-card">
           <label><span class="form-label">Banner type</span><select class="form-select" name="kind">
             <option value="offer">Special offer</option><option value="coupon">Coupon</option><option value="announcement">Announcement</option>
           </select></label>
@@ -131,10 +146,13 @@ export function mountAdminPromotion(panel) {
           <label class="admin-promotion-message"><span class="form-label">Message</span><textarea class="form-control" name="message" rows="3" maxlength="240"></textarea></label>
           <label><span class="form-label">Coupon code</span><input class="form-control" name="code" maxlength="32" pattern="[A-Za-z0-9_\\-]+" spellcheck="false" autocomplete="off"></label>
           <label><span class="form-label">End date and time (IST)</span><input class="form-control" name="expiresAt" type="datetime-local"></label>
-          <label><span class="form-label">Button text</span><input class="form-control" name="linkLabel" maxlength="32"></label>
-          <label><span class="form-label">Button link</span><input class="form-control" name="href" maxlength="500" inputmode="url" placeholder="/upcoming-departures"></label>
         </div>
-        <div class="d-flex flex-wrap gap-2 mt-3">
+        <div class="admin-promotion-fields admin-promotion-card">
+          <h2 class="h6 admin-promotion-message mb-0">Banner button</h2>
+          <label><span class="form-label">Button link</span><select class="form-select" name="href"><option value="">No link button</option></select></label>
+          <label><span class="form-label">Button text</span><input class="form-control" name="linkLabel" maxlength="32" placeholder="Uses the selected page name"></label>
+        </div>
+        <div class="admin-promotion-actions">
           <button class="btn btn-primary-navy" type="submit">Publish banner</button>
           <button class="btn btn-outline-navy" type="button" data-promotion-unpublish hidden>Unpublish</button>
         </div>
@@ -147,6 +165,27 @@ export function mountAdminPromotion(panel) {
   const fieldset = form.querySelector("fieldset");
   const publish = form.querySelector('[type="submit"]');
   const unpublish = form.querySelector("[data-promotion-unpublish]");
+  const linkSelect = fields.namedItem("href");
+  const linkLabel = fields.namedItem("linkLabel");
+  for (const group of ["Website pages", "Destinations and stays", "Tours", "Policies"]) {
+    const options = document.createElement("optgroup");
+    options.label = group;
+    for (const page of pages.filter(page => page.group === group)) options.append(new Option(page.label, page.href));
+    if (options.childElementCount) linkSelect.append(options);
+  }
+
+  function syncLinkLabel() {
+    linkLabel.disabled = !linkSelect.value;
+  }
+
+  function selectSavedLink(href) {
+    if (!href) return;
+    const url = new URL(href, location.href);
+    const path = url.pathname.replace(/\/index\.html$/i, "/").replace(/\.html$/i, "") + url.search + url.hash;
+    const known = url.origin === location.origin && pages.some(page => page.href === path);
+    if (!known) linkSelect.add(new Option(`Saved link · ${href}`, href));
+    linkSelect.value = known ? path : href;
+  }
 
   function showStatus(message, error = false) {
     status.textContent = message;
@@ -171,10 +210,12 @@ export function mountAdminPromotion(panel) {
     try {
       const promotion = await readPromotion(adminEndpoint);
       if (promotion) {
-        for (const name of ["kind", "title", "message", "code", "href", "linkLabel"]) fields.namedItem(name).value = promotion[name];
+        for (const name of ["kind", "title", "message", "code", "linkLabel"]) fields.namedItem(name).value = promotion[name];
+        selectSavedLink(promotion.href);
         if (promotion.expiresAt) fields.namedItem("expiresAt").value = new Date(Date.parse(promotion.expiresAt) + indiaOffset).toISOString().slice(0, 16);
       }
       updateCodeRequirement();
+      syncLinkLabel();
       showPublication(promotion);
       form.hidden = false;
       fieldset.disabled = false;
@@ -185,10 +226,14 @@ export function mountAdminPromotion(panel) {
   }
 
   fields.namedItem("kind").addEventListener("change", updateCodeRequirement);
+  linkSelect.addEventListener("change", syncLinkLabel);
   retry.addEventListener("click", load);
   form.addEventListener("submit", async event => {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(form));
+    if (values.href && !values.linkLabel?.trim()) {
+      values.linkLabel = linkSelect.selectedOptions[0].textContent.slice(0, 32);
+    }
     fieldset.disabled = true;
     showStatus("Publishing banner…");
     try {

@@ -797,6 +797,7 @@ function authPopupTemplate() {
               <p class="auth-profile-photo-status" data-profile-photo-status role="status"></p>
             </div>
           </section>
+          <a class="auth-admin-link" href="/admin" data-auth-admin hidden><i class="bi bi-speedometer2" aria-hidden="true"></i> Admin panel <i class="bi bi-arrow-up-right ms-auto" aria-hidden="true"></i></a>
           <section class="auth-account-email" aria-labelledby="authEmailTitle">
             <div class="auth-account-email-heading">
               <h3 id="authEmailTitle"><i class="bi bi-envelope" aria-hidden="true"></i> Email address</h3>
@@ -1193,6 +1194,7 @@ function setupAuthPopup() {
     const focusWasInGuestView = guestView.contains(document.activeElement);
     guestView.hidden = Boolean(signedInUser);
     memberView.hidden = !signedInUser;
+    memberView.querySelector("[data-auth-admin]").hidden = !signedInUser?.isAdmin;
     passwordSetup.hidden = !signedInUser?.canSetPassword;
     if (!signedInUser?.canSetPassword && signupForm.parentElement !== signupPanel) {
       signupPanel.append(signupForm);
@@ -1487,6 +1489,10 @@ function setupAuthPopup() {
         return;
       }
       signedInUser = result.user;
+      if (!changeEmail && signedInUser?.isAdmin && currentRoute() !== "admin") {
+        location.replace("/admin");
+        return;
+      }
       form.reset();
       resetChallenge(form);
       if (changeEmail) showEmailForm(false);
@@ -5020,7 +5026,26 @@ function route() {
   else if (admin === "accounts") setupAdminAccounts();
   else if (admin === "promotions") {
     const panel = main.querySelector("[data-admin-promotion]");
-    import("./site-promotion.js").then(({ mountAdminPromotion }) => mountAdminPromotion(panel)).catch(() => {
+    import("./site-promotion.js").then(async ({ mountAdminPromotion }) => {
+      await window.__trekkingContentReady;
+      if (!panel.isConnected) return;
+      const hiddenPages = new Set(["site-footer", "reset-password", "payment-success", "payment-failed"]);
+      const pages = cmsPages.filter(([key]) => !hiddenPages.has(key)).map(([key, label]) => ({
+        label,
+        href: routeHref(key === "home" ? "" : key),
+        group: key.startsWith("destination/") ? "Destinations and stays" : key.startsWith("trip/") ? "Tours" : key.startsWith("legal/") ? "Policies" : "Website pages"
+      }));
+      pages.push({ label: "Live chat", href: routeHref("support-chat"), group: "Website pages" });
+      for (const destination of destinations) {
+        pages.push({ label: `${destination.title} hotels`, href: routeHref(`hotels/${destination.slug}`), group: "Destinations and stays" });
+      }
+      for (const trip of trips) {
+        const href = new URL(tripDetailHref(trip.slug), location.href);
+        const path = href.pathname.replace(/\.html$/, "") + href.search;
+        if (!pages.some(page => page.href === path)) pages.push({ label: trip.title, href: path, group: "Tours" });
+      }
+      mountAdminPromotion(panel, pages);
+    }).catch(() => {
       panel.querySelector("[role=status]").textContent = "The banner editor could not be loaded. Refresh to try again.";
     });
   }

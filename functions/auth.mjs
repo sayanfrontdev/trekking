@@ -2,6 +2,8 @@ import { verifyRecaptcha } from "./recaptcha.mjs";
 import { accountEmail, emailProof } from "./email-verification.mjs";
 import { exchangeOAuthIdentity, OAuthExchangeError, oauthCookieName, oauthDisplayName, oauthStateCookie } from "./oauth-identity.mjs";
 
+export const ADMIN_EMAIL = "sayanmandal72011902@gmail.com";
+
 const encoder = new TextEncoder();
 const SESSION_SECONDS = 7 * 24 * 60 * 60;
 // Cloudflare Workers Web Crypto caps PBKDF2 at 100,000 iterations.
@@ -111,7 +113,12 @@ export async function readCurrentUser(request, env) {
   `).bind(tokenHash, now, now).first();
   if (!row) return null;
   const providerVerified = row.provider_email === row.email;
-  return { ...userPayload(row), providerVerified, canSetPassword: providerVerified && Boolean(row.password_unset) };
+  return {
+    ...userPayload(row),
+    providerVerified,
+    isAdmin: providerVerified && row.email.toLowerCase() === ADMIN_EMAIL,
+    canSetPassword: providerVerified && Boolean(row.password_unset)
+  };
 }
 
 async function setupPassword(request, env, body) {
@@ -366,7 +373,8 @@ async function oauthCallback(provider, request, env) {
     stage = "session creation";
     const cookie = await createSessionCookie(env, user.id, google ? email : null);
     if (!cookie) return oauthError("Account access changed. Please try again later.", 403);
-    const destination = state.endsWith(".admin") ? "/admin" : state.endsWith(".support") ? "/support-chat" : "/";
+    const signedInAsAdmin = google && email === ADMIN_EMAIL && user.email === email;
+    const destination = signedInAsAdmin || state.endsWith(".admin") ? "/admin" : state.endsWith(".support") ? "/support-chat" : "/";
     return new Response(null, { status: 303, headers: { Location: destination, "Set-Cookie": cookie, "Cache-Control": "no-store" } });
   } catch (error) {
     const detail = error instanceof OAuthExchangeError ? `HTTP ${error.status} ${error.reason}` : error.name || "Error";

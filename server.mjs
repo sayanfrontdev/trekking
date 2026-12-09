@@ -201,9 +201,10 @@ async function currentUser(request) {
   const session = store.sessions.find(item => item.tokenHash === tokenHash);
   if (!session || session.expiresAt <= Date.now()) return null;
   const user = store.users.find(item => item.id === session.userId);
-  return user && session.emailVerified && verifiedAccount(user)
-    ? { ...publicAccount(user), providerVerified: session.providerEmail === user.email || (session.providerEmail === undefined && !user.emailChanged && Boolean(user.providers?.google || user.providers?.apple)), canSetPassword: session.providerEmail === user.email && !user.passwordHash }
-    : null;
+  if (!user || !session.emailVerified || !verifiedAccount(user)) return null;
+  const providerVerified = session.providerEmail === user.email
+    || (session.providerEmail === undefined && !user.emailChanged && Boolean(user.providers?.google || user.providers?.apple));
+  return { ...sessionAccount(user, providerVerified), canSetPassword: session.providerEmail === user.email && !user.passwordHash };
 }
 
 function verifiedAccount(user) {
@@ -212,6 +213,16 @@ function verifiedAccount(user) {
 
 function publicAccount(user) {
   return { id: user.id, name: user.name, email: user.email, avatarUrl: user.avatarUrl || null, emailVerified: verifiedAccount(user) };
+}
+
+function adminEmails() {
+  return (process.env.ADMIN_EMAILS || "").split(",").map(email => email.trim().toLowerCase()).filter(Boolean);
+}
+
+function sessionAccount(user, providerVerified) {
+  const isAdmin = adminEmails().includes(user.email.toLowerCase())
+    && (process.env.NODE_ENV !== "production" || providerVerified);
+  return { ...publicAccount(user), providerVerified, isAdmin };
 }
 
 function sameOrigin(request) {
@@ -240,7 +251,7 @@ async function createSession(user, response, providerEmail = null) {
     store.sessions.push({ tokenHash, userId: user.id, expiresAt, emailVerified: true, providerEmail });
   });
   setSessionCookie(response, token);
-  return publicAccount(user);
+  return sessionAccount(user, providerEmail === user.email);
 }
 
 function oauthProviderReady(provider) {
@@ -305,8 +316,8 @@ async function oauthLogin(provider, claims, name, response) {
     return sendOAuthError(response, 500, "Your account could not be saved.");
   }
   if (!user) return sendOAuthError(response, 409, "That email is already linked to a different social account.");
-  await createSession(user, response, email);
-  response.writeHead(303, { Location: "/", "Cache-Control": "no-store" });
+  const account = await createSession(user, response, email);
+  response.writeHead(303, { Location: account.isAdmin ? "/admin" : "/", "Cache-Control": "no-store" });
   response.end();
 }
 
@@ -662,7 +673,7 @@ async function handleAuth(request, response, action) {
       const session = store.sessions.find(item => item.tokenHash === sessionHash && item.userId === member.id);
       if (!user || user.passwordHash || !session?.emailVerified || session.expiresAt <= Date.now() || session.providerEmail !== user.email) return null;
       Object.assign(user, { name, salt, passwordHash });
-      return { ...publicAccount(user), canSetPassword: false };
+      return { ...member, name, canSetPassword: false };
     });
     return updated
       ? sendJson(response, 200, { user: updated })
@@ -684,7 +695,7 @@ async function handleAuth(request, response, action) {
       user.emailChanged = true;
       store.passwordResets = store.passwordResets.filter(item => item.userId !== user.id);
       store.sessions = store.sessions.filter(item => item.userId !== user.id || item.tokenHash === sessionHash);
-      return publicAccount(user);
+      return sessionAccount(user, false);
     });
     return changed ? sendJson(response, 200, { user: changed }) : sendJson(response, 409, { error: "Account details changed. Please try again." });
   }
@@ -836,10 +847,7 @@ async function requireAdmin(request, response) {
     sendJson(response, 401, { error: "Sign in with your admin account to continue." });
     return null;
   }
-  const configuredAdminEmails = (process.env.ADMIN_EMAILS || "")
-    .split(",")
-    .map(email => email.trim().toLowerCase())
-    .filter(Boolean);
+  const configuredAdminEmails = adminEmails();
   if (!configuredAdminEmails.length) {
     sendJson(response, 503, { error: "Admin access is not configured. Add your sign-in email to ADMIN_EMAILS in Netlify, then redeploy." });
     return null;
