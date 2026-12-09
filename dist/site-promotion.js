@@ -149,8 +149,12 @@ export function mountAdminPromotion(panel, pages) {
         </div>
         <div class="admin-promotion-fields admin-promotion-card">
           <h2 class="h6 admin-promotion-message mb-0">Banner button</h2>
-          <label><span class="form-label">Button link</span><select class="form-select" name="href"><option value="">No link button</option></select></label>
+          <label><span class="form-label">Button link</span><select class="form-select" name="href">
+            <button type="button"><selectedcontent></selectedcontent></button>
+            <option value="">No link button</option>
+          </select></label>
           <label><span class="form-label">Button text</span><input class="form-control" name="linkLabel" maxlength="32" placeholder="Uses the selected page name"></label>
+          <details class="admin-promotion-saved-link" hidden><summary>View saved URL</summary><code></code></details>
         </div>
         <div class="admin-promotion-actions">
           <button class="btn btn-primary-navy" type="submit">Publish banner</button>
@@ -167,6 +171,7 @@ export function mountAdminPromotion(panel, pages) {
   const unpublish = form.querySelector("[data-promotion-unpublish]");
   const linkSelect = fields.namedItem("href");
   const linkLabel = fields.namedItem("linkLabel");
+  const savedLinkDetails = form.querySelector(".admin-promotion-saved-link");
   for (const group of ["Website pages", "Destinations and stays", "Tours", "Policies"]) {
     const options = document.createElement("optgroup");
     options.label = group;
@@ -176,6 +181,9 @@ export function mountAdminPromotion(panel, pages) {
 
   function syncLinkLabel() {
     linkLabel.disabled = !linkSelect.value;
+    const saved = linkSelect.selectedOptions[0]?.hasAttribute("data-saved-link");
+    savedLinkDetails.hidden = !saved;
+    if (!saved) savedLinkDetails.open = false;
   }
 
   function selectSavedLink(href) {
@@ -183,7 +191,13 @@ export function mountAdminPromotion(panel, pages) {
     const url = new URL(href, location.href);
     const path = url.pathname.replace(/\/index\.html$/i, "/").replace(/\.html$/i, "") + url.search + url.hash;
     const known = url.origin === location.origin && pages.some(page => page.href === path);
-    if (!known) linkSelect.add(new Option(`Saved link · ${href}`, href));
+    if (!known) {
+      const label = url.origin === location.origin ? "Saved site link" : `Saved link · ${url.hostname}`;
+      const option = new Option(label, href);
+      option.setAttribute("data-saved-link", "");
+      linkSelect.add(option);
+      savedLinkDetails.querySelector("code").textContent = href;
+    }
     linkSelect.value = known ? path : href;
   }
 

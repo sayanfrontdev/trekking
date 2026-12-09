@@ -1780,11 +1780,19 @@ html[data-theme="dark"] .site-header .navbar .navbar-nav > li > .nav-link.dropdo
 .admin-status { min-height: 1.5em; color: var(--muted); font-size: calc(13 * var(--design-px)); }
 .admin-status.text-danger { color: var(--danger-text) !important; }
 .admin-status.text-success { color: var(--success-text) !important; }
+.admin-promotion-form fieldset { min-inline-size: 0; }
 .admin-promotion-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .85rem 1rem; }
 .admin-promotion-card { padding: clamp(.8rem, 2vw, 1.25rem); border: 1px solid var(--line); border-radius: .85rem; background: var(--surface-soft); }
 .admin-promotion-card + .admin-promotion-card { margin-top: .75rem; }
 .admin-promotion-message { grid-column: 1 / -1; }
 .admin-promotion-fields label { min-width: 0; }
+.admin-promotion-fields :is(.form-select, .form-control) { inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; min-block-size: 2.75rem; }
+.admin-promotion-fields .form-select { text-overflow: ellipsis; }
+.admin-promotion-fields .form-select > button { flex: 1 1 0; min-inline-size: 0; overflow: hidden; }
+.admin-promotion-fields selectedcontent { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-promotion-saved-link { grid-column: 1 / -1; min-inline-size: 0; padding-block-start: .65rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .8rem; }
+.admin-promotion-saved-link summary { width: fit-content; cursor: pointer; color: var(--navy); }
+.admin-promotion-saved-link code { display: block; margin-top: .35rem; color: var(--ink); overflow-wrap: anywhere; }
 .admin-promotion-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
 [data-admin-promotion] [hidden] { display: none; }
 .admin-destination-tabs { display: flex; flex-wrap: wrap; gap: 0 calc(12 * var(--design-px)); border-bottom: var(--design-px) solid var(--line); }
