@@ -15,10 +15,33 @@ async function request(path, { signal, ...options }) {
   return data;
 }
 
-function messageElement(message, admin) {
+function renderMessageAvatar(avatar, fromAdmin, member) {
+  const initials = (member?.name || "").trim().split(/\s+/).slice(0, 2)
+    .map(part => part.match(/[\p{L}\p{N}]/u)?.[0] || "").join("").toUpperCase();
+  avatar.textContent = fromAdmin ? "T" : initials || "M";
+  const url = fromAdmin ? "/images/favicon.svg" : member?.avatarUrl;
+  if (!url) return;
+  const image = document.createElement("img");
+  image.alt = "";
+  image.hidden = true;
+  image.decoding = "async";
+  image.referrerPolicy = "no-referrer";
+  image.addEventListener("load", () => { image.hidden = false; }, { once: true });
+  image.addEventListener("error", () => image.remove(), { once: true });
+  image.src = url;
+  avatar.append(image);
+}
+
+function messageElement(message, admin, member) {
+  const row = document.createElement("div");
+  row.className = "support-message-row";
+  if (message.fromAdmin === admin) row.classList.add("is-mine");
+  const avatar = document.createElement("span");
+  avatar.className = message.fromAdmin ? "support-message-avatar" : "support-message-avatar support-member-avatar";
+  avatar.setAttribute("aria-hidden", "true");
+  renderMessageAvatar(avatar, message.fromAdmin, member);
   const bubble = document.createElement("article");
   bubble.className = "support-message";
-  if (message.fromAdmin === admin) bubble.classList.add("is-mine");
   const meta = document.createElement("div");
   meta.className = "support-message-meta";
   const sender = document.createElement("span");
@@ -60,7 +83,8 @@ function messageElement(message, admin) {
     bubble.append(download);
   }
   bubble.append(meta);
-  return bubble;
+  row.append(avatar, bubble);
+  return row;
 }
 
 export function setupSupportChat(root, { admin, signal }) {
@@ -204,7 +228,7 @@ export function setupSupportChat(root, { admin, signal }) {
     for (const message of newRows) current.seen.add(message.id);
     const height = log.scrollHeight;
     const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 120;
-    const nodes = newRows.map(message => messageElement(message, admin));
+    const nodes = newRows.map(message => messageElement(message, admin, current.memberProfile));
     if (prepend) {
       messages.prepend(...nodes);
       log.scrollTop += log.scrollHeight - height;
@@ -214,6 +238,14 @@ export function setupSupportChat(root, { admin, signal }) {
     }
     current.first = Math.min(current.first || Infinity, newRows[0].id);
     current.last = Math.max(current.last, newRows.at(-1).id);
+  }
+
+  function updateMemberProfile(current, memberProfile) {
+    if (current.memberProfile?.name === memberProfile?.name && current.memberProfile?.avatarUrl === memberProfile?.avatarUrl) return;
+    current.memberProfile = memberProfile;
+    for (const avatar of messages.querySelectorAll(".support-member-avatar")) {
+      renderMessageAvatar(avatar, false, memberProfile);
+    }
   }
 
   function threadPath(current, params = {}) {
@@ -242,6 +274,7 @@ export function setupSupportChat(root, { admin, signal }) {
         }
         signIn.hidden = true;
         conversation.hidden = false;
+        updateMemberProfile(current, result.memberProfile);
         appendMessages(current, result.messages);
         if (firstLoad) older.hidden = !result.hasMore;
         current.ready ||= result.messages.length > 0;
