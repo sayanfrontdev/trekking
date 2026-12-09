@@ -893,6 +893,24 @@ function setupAuthPopup() {
   let providersLoaded = false;
   let activeMode = "login";
   let authPopupOpenedAutomatically = false;
+
+  document.addEventListener("contextmenu", event => {
+    if (signedInUser?.isAdmin === true) return;
+    const editable = event.target instanceof Element
+      && event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+    if (!editable) event.preventDefault();
+  }, true);
+
+  document.addEventListener("keydown", event => {
+    if (signedInUser?.isAdmin === true || event.isComposing) return;
+    const key = event.key.toLowerCase();
+    const devTools = ["i", "j", "c", "k"].includes(key);
+    const windowsShortcut = event.ctrlKey && !event.metaKey && !event.altKey
+      && ((event.shiftKey && devTools) || (!event.shiftKey && key === "u"));
+    const macShortcut = event.metaKey && event.altKey && !event.ctrlKey && (devTools || key === "u");
+    if (key === "f12" || windowsShortcut || macShortcut) event.preventDefault();
+  }, true);
+
   const emailForm = memberView.querySelector("#authChangeEmail");
   const editEmail = memberView.querySelector("[data-edit-email]");
   function showEmailForm(show) {
