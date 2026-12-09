@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS auth_phone_profiles (
+  user_id TEXT PRIMARY KEY NOT NULL REFERENCES auth_users(id) ON DELETE CASCADE,
+  profile_json TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1
+);
