@@ -32,10 +32,20 @@ function renderMessageAvatar(avatar, fromAdmin, member) {
   avatar.append(image);
 }
 
+function renderReceipt(receipt, seen) {
+  const label = seen ? "Seen" : "Sent";
+  receipt.title = label;
+  receipt.classList.toggle("is-seen", Boolean(seen));
+  receipt.querySelector("i").className = seen ? "bi bi-check2-all" : "bi bi-check2";
+  receipt.querySelector("span").textContent = label;
+}
+
 function messageElement(message, admin, member) {
   const row = document.createElement("div");
   row.className = "support-message-row";
-  if (message.fromAdmin === admin) row.classList.add("is-mine");
+  row.dataset.messageId = message.id;
+  const mine = message.fromAdmin === admin;
+  if (mine) row.classList.add("is-mine");
   const avatar = document.createElement("span");
   avatar.className = message.fromAdmin ? "support-message-avatar" : "support-message-avatar support-member-avatar";
   avatar.setAttribute("aria-hidden", "true");
@@ -51,14 +61,19 @@ function messageElement(message, admin, member) {
   timestamp.dateTime = new Date(message.createdAt).toISOString();
   timestamp.title = formatTime(message.createdAt);
   timestamp.textContent = clockFormat.format(new Date(message.createdAt));
+  if (message.editedAt && !message.deletedAt) {
+    const edited = document.createElement("span");
+    edited.textContent = "Edited";
+    meta.append(edited);
+  }
   meta.append(sender, timestamp);
-  if (message.text) {
+  if (message.deletedAt || message.text) {
     const text = document.createElement("p");
-    text.className = "support-message-text";
-    text.textContent = message.text;
+    text.className = message.deletedAt ? "support-message-text is-deleted" : "support-message-text";
+    text.textContent = message.deletedAt ? "This message was deleted." : message.text;
     bubble.append(text);
   }
-  if (message.file) {
+  if (!message.deletedAt && message.file) {
     const { name, type, url } = message.file;
     if (type.startsWith("image/")) {
       const photo = document.createElement("img");
@@ -81,6 +96,20 @@ function messageElement(message, admin, member) {
     download.download = name;
     download.textContent = `Download ${name}`;
     bubble.append(download);
+  }
+  if (mine && !message.deletedAt) {
+    const receipt = document.createElement("span");
+    receipt.className = "support-message-receipt";
+    receipt.innerHTML = '<i aria-hidden="true"></i><span class="visually-hidden"></span>';
+    renderReceipt(receipt, message.seenAt);
+    const menu = document.createElement("details");
+    menu.className = "support-message-menu";
+    menu.innerHTML = `<summary aria-label="Message options"><i class="bi bi-three-dots" aria-hidden="true"></i></summary>
+      <div class="support-message-menu-buttons">
+        ${message.text ? '<button type="button" data-message-action="edit">Edit</button>' : ""}
+        <button type="button" data-message-action="delete">Delete</button>
+      </div>`;
+    meta.append(receipt, menu);
   }
   bubble.append(meta);
   row.append(avatar, bubble);
@@ -127,6 +156,18 @@ export function setupSupportChat(root, { admin, signal }) {
           <p class="support-muted support-send-status" data-support-send-status role="status"></p>
         </div>
       </div>
+      <dialog class="support-message-dialog" data-support-message-dialog aria-labelledby="support-message-action-title">
+        <form data-support-message-action-form>
+          <h3 class="h5" id="support-message-action-title"></h3>
+          <label data-support-edit-field><span class="form-label">Message</span><textarea class="form-control" name="text" rows="4" maxlength="4000"></textarea></label>
+          <p data-support-delete-note hidden>This removes the message and any attachment for both people in the chat.</p>
+          <p class="support-muted" role="status" data-support-action-status></p>
+          <div class="support-message-dialog-actions">
+            <button type="button" class="btn btn-outline-navy" data-support-cancel-action>Cancel</button>
+            <button type="submit" class="btn btn-primary-navy"></button>
+          </div>
+        </form>
+      </dialog>
     </div>`;
 
   const get = selector => root.querySelector(selector);
@@ -145,8 +186,15 @@ export function setupSupportChat(root, { admin, signal }) {
   const sendStatus = get("[data-support-send-status]");
   const attachment = get("#support-file");
   const fileSelection = get("[data-support-file-selection]");
+  const actionDialog = get("[data-support-message-dialog]");
+  const actionForm = get("[data-support-message-action-form]");
+  const actionText = actionForm.elements.namedItem("text");
+  const actionStatus = get("[data-support-action-status]");
+  const actionSubmit = actionForm.querySelector('[type="submit"]');
   const entries = new Map();
   let thread;
+  let activeAction;
+  let receiptTimer;
   let inboxLoading = false;
   let nextInbox = 0;
   let loadedOlderInbox = false;
@@ -157,6 +205,26 @@ export function setupSupportChat(root, { admin, signal }) {
   let owner;
   let showingInbox = false;
 
+  const observer = new IntersectionObserver(changes => {
+    if (!thread) return;
+    for (const entry of changes) {
+      const id = Number(entry.target.dataset.messageId);
+      if (thread.rows.get(id)?.node !== entry.target) continue;
+      if (entry.isIntersecting && entry.intersectionRatio > 0) thread.visible.add(id);
+      else thread.visible.delete(id);
+    }
+    queueReceipts();
+  });
+
+  function clearMessageView() {
+    observer.disconnect();
+    clearTimeout(receiptTimer);
+    receiptTimer = undefined;
+    if (actionDialog.open) actionDialog.close();
+    activeAction = null;
+    messages.replaceChildren();
+  }
+
   function showError(error, element = status) {
     if (signal.aborted || error.name === "AbortError") return;
     element.textContent = error.message;
@@ -164,7 +232,7 @@ export function setupSupportChat(root, { admin, signal }) {
       if (error.status === 401) signIn.hidden = false;
       status.textContent = error.message;
       conversation.hidden = true;
-      messages.replaceChildren();
+      clearMessageView();
       inbox?.replaceChildren();
       entries.clear();
       nextInbox = 0;
@@ -223,12 +291,12 @@ export function setupSupportChat(root, { admin, signal }) {
   }
 
   function appendMessages(current, rows, prepend = false) {
-    const newRows = rows.filter(message => !current.seen.has(message.id));
+    const newRows = rows.filter(message => !current.rows.has(message.id))
+      .map(message => current.historyUpdates?.get(message.id) || message);
     if (!newRows.length) return;
-    for (const message of newRows) current.seen.add(message.id);
     const height = log.scrollHeight;
     const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 120;
-    const nodes = newRows.map(message => messageElement(message, admin, current.memberProfile));
+    const nodes = newRows.map(message => registerMessage(current, message));
     if (prepend) {
       messages.prepend(...nodes);
       log.scrollTop += log.scrollHeight - height;
@@ -240,6 +308,40 @@ export function setupSupportChat(root, { admin, signal }) {
     current.last = Math.max(current.last, newRows.at(-1).id);
   }
 
+  function registerMessage(current, message) {
+    const node = messageElement(message, admin, current.memberProfile);
+    current.rows.set(message.id, { message, node });
+    if (message.fromAdmin !== admin && !message.seenAt && !message.deletedAt) observer.observe(node);
+    return node;
+  }
+
+  function applyMessageUpdates(current, updates) {
+    const latest = new Map(updates.map(message => [message.id, message]));
+    for (const message of latest.values()) {
+      const previous = current.rows.get(message.id);
+      if (!previous) {
+        current.historyUpdates?.set(message.id, message);
+        continue;
+      }
+      if (previous.message.editedAt !== message.editedAt || previous.message.deletedAt !== message.deletedAt) {
+        const focusWasInMessage = previous.node.contains(document.activeElement);
+        observer.unobserve(previous.node);
+        current.visible.delete(message.id);
+        const node = registerMessage(current, message);
+        previous.node.replaceWith(node);
+        if (focusWasInMessage && !actionDialog.open) (node.querySelector("summary") || log).focus({ preventScroll: true });
+        continue;
+      }
+      if (message.seenAt && !previous.message.seenAt) {
+        observer.unobserve(previous.node);
+        current.visible.delete(message.id);
+        const receipt = previous.node.querySelector(".support-message-receipt");
+        if (receipt) renderReceipt(receipt, true);
+      }
+      previous.message = message;
+    }
+  }
+
   function updateMemberProfile(current, memberProfile) {
     if (current.memberProfile?.name === memberProfile?.name && current.memberProfile?.avatarUrl === memberProfile?.avatarUrl) return;
     current.memberProfile = memberProfile;
@@ -248,10 +350,42 @@ export function setupSupportChat(root, { admin, signal }) {
     }
   }
 
-  function threadPath(current, params = {}) {
+  function threadPath(current, params = {}, path = "messages") {
     const query = new URLSearchParams(params);
     if (current.member) query.set("member", current.member);
-    return `messages?${query}`;
+    return `${path}?${query}`;
+  }
+
+  function queueReceipts() {
+    if (!thread?.visible.size || thread.sendingReceipts || receiptTimer !== undefined || document.hidden || conversation.hidden) return;
+    receiptTimer = setTimeout(sendReceipts, 250);
+  }
+
+  async function sendReceipts() {
+    receiptTimer = undefined;
+    const current = thread;
+    if (!current || document.hidden || conversation.hidden) return;
+    const ids = [...current.visible].slice(0, 50);
+    if (!ids.length) return;
+    current.sendingReceipts = true;
+    let sent = false;
+    try {
+      await request(threadPath(current, {}, "seen"), {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }), signal
+      });
+      if (thread !== current || signal.aborted) return;
+      for (const id of ids) {
+        const node = current.rows.get(id)?.node;
+        if (node) observer.unobserve(node);
+        current.visible.delete(id);
+      }
+      sent = true;
+    } catch (error) {
+      if (thread === current && [401, 403].includes(error.status)) showError(error);
+    } finally {
+      current.sendingReceipts = false;
+      if (sent && thread === current && !signal.aborted) queueReceipts();
+    }
   }
 
   async function syncMessages() {
@@ -266,7 +400,8 @@ export function setupSupportChat(root, { admin, signal }) {
       let moreNew;
       do {
         const firstLoad = !current.ready;
-        const result = await request(threadPath(current, firstLoad ? {} : { after: current.last }), { signal });
+        const params = firstLoad ? {} : { after: current.last, changesAfter: current.changeCursor };
+        const result = await request(threadPath(current, params), { signal });
         if (thread !== current || signal.aborted) return;
         if (!admin && result.adminInbox) {
           location.replace("/admin?section=chat");
@@ -276,10 +411,13 @@ export function setupSupportChat(root, { admin, signal }) {
         conversation.hidden = false;
         updateMemberProfile(current, result.memberProfile);
         appendMessages(current, result.messages);
+        applyMessageUpdates(current, result.updates || []);
+        current.changeCursor = result.changeCursor ?? current.changeCursor;
         if (firstLoad) older.hidden = !result.hasMore;
-        current.ready ||= result.messages.length > 0;
+        current.ready = true;
         status.textContent = current.last ? "" : "Send a message to start the conversation.";
-        moreNew = !firstLoad && result.hasMore;
+        queueReceipts();
+        moreNew = !firstLoad && (result.hasMore || result.hasMoreChanges);
       } while (moreNew);
     } catch (error) { if (thread === current) showError(error); }
     finally {
@@ -294,8 +432,8 @@ export function setupSupportChat(root, { admin, signal }) {
   function selectThread(member, label) {
     showingInbox = false;
     layout.classList.add("is-thread-open");
-    thread = { member, seen: new Set(), first: 0, last: 0, ready: false };
-    messages.replaceChildren();
+    clearMessageView();
+    thread = { member, rows: new Map(), visible: new Set(), first: 0, last: 0, changeCursor: 0, ready: false };
     log.scrollTop = 0;
     older.hidden = true;
     form.reset();
@@ -329,13 +467,67 @@ export function setupSupportChat(root, { admin, signal }) {
     const current = thread;
     if (!current?.first) return;
     older.disabled = true;
+    current.historyUpdates = new Map();
     try {
       const result = await request(threadPath(current, { before: current.first }), { signal });
       if (thread !== current) return;
       appendMessages(current, result.messages, true);
       older.hidden = !result.hasMore;
     } catch (error) { if (thread === current) showError(error); }
-    finally { older.disabled = false; }
+    finally {
+      current.historyUpdates = undefined;
+      older.disabled = false;
+    }
+  });
+
+  messages.addEventListener("click", event => {
+    const button = event.target.closest("[data-message-action]");
+    if (!button || !thread) return;
+    const id = Number(button.closest("[data-message-id]").dataset.messageId);
+    const message = thread.rows.get(id)?.message;
+    if (!message || message.deletedAt || message.fromAdmin !== admin) return;
+    const deleting = button.dataset.messageAction === "delete";
+    button.closest("details").open = false;
+    activeAction = { current: thread, id, deleting };
+    get("#support-message-action-title").textContent = deleting ? "Delete message?" : "Edit message";
+    get("[data-support-delete-note]").hidden = !deleting;
+    get("[data-support-edit-field]").hidden = deleting;
+    actionText.disabled = deleting;
+    actionText.required = !deleting;
+    actionText.value = deleting ? "" : message.text;
+    actionStatus.textContent = "";
+    actionSubmit.textContent = deleting ? "Delete for everyone" : "Save edit";
+    actionSubmit.disabled = false;
+    actionDialog.showModal();
+    (deleting ? get("[data-support-cancel-action]") : actionText).focus();
+  });
+  get("[data-support-cancel-action]").addEventListener("click", () => actionDialog.close());
+  actionDialog.addEventListener("close", () => {
+    if (actionDialog.open || !activeAction) return;
+    const { current, id } = activeAction;
+    activeAction = null;
+    if (thread === current) (current.rows.get(id)?.node.querySelector("summary") || log).focus({ preventScroll: true });
+  });
+  actionForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const action = activeAction;
+    if (!action || actionSubmit.disabled) return;
+    actionSubmit.disabled = true;
+    actionStatus.textContent = "";
+    const { current, id, deleting } = action;
+    const options = deleting ? { method: "DELETE" } : {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: actionText.value })
+    };
+    try {
+      await request(threadPath(current, {}, `messages/${id}`), { ...options, signal });
+      if (activeAction === action && actionDialog.open) actionDialog.close();
+      if (thread === current) syncMessages();
+    } catch (error) {
+      if (thread === current && [401, 403].includes(error.status)) showError(error);
+      else if (activeAction === action) actionStatus.textContent = error.message;
+    } finally {
+      if (activeAction === action) actionSubmit.disabled = false;
+    }
   });
 
   form.addEventListener("submit", async event => {
@@ -395,6 +587,7 @@ export function setupSupportChat(root, { admin, signal }) {
     const selected = thread?.member;
     showingInbox = true;
     thread = undefined;
+    clearMessageView();
     layout.classList.remove("is-thread-open");
     conversation.hidden = true;
     status.textContent = "Choose a conversation.";
@@ -425,10 +618,12 @@ export function setupSupportChat(root, { admin, signal }) {
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
       sync();
+      queueReceipts();
       if (!socket || socket.readyState === WebSocket.CLOSED) { clearTimeout(retry); connect(); }
     }
   }, { signal });
   signal.addEventListener("abort", () => {
+    clearMessageView();
     clearInterval(interval);
     clearTimeout(retry);
     socket?.close();

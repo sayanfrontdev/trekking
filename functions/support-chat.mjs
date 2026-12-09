@@ -16,6 +16,13 @@ function chatHub(env) {
   return env.SUBMISSION_HUB.get(env.SUBMISSION_HUB.idFromName("support-chat"));
 }
 
+function broadcastUpdate(env, ctx, memberId) {
+  if (!env.SUBMISSION_HUB) return;
+  ctx.waitUntil(chatHub(env).fetch("https://support-chat/broadcast-support", {
+    method: "POST", body: memberId
+  }).catch(() => {}));
+}
+
 async function boundedForm(request) {
   const maxRequestBytes = maxFileBytes + 32 * 1024;
   if (Number(request.headers.get("Content-Length")) > maxRequestBytes) return null;
@@ -57,11 +64,14 @@ function messagePayload(row) {
     fromAdmin: Boolean(row.from_admin),
     text: row.body,
     createdAt: row.created_at,
+    editedAt: row.edited_at,
+    deletedAt: row.deleted_at,
+    seenAt: row.seen_at,
     file: row.file_name ? { name: row.file_name, type: row.file_type, size: row.file_size, url: `/api/support-chat/files/${row.id}` } : null
   };
 }
 
-const messageFields = "id, from_admin, body, file_name, file_type, file_size, created_at";
+const messageFields = "id, from_admin, body, file_name, file_type, file_size, created_at, edited_at, deleted_at, seen_at";
 
 async function readChatMember(env, user, memberId) {
   if (user.id === memberId) {
@@ -92,16 +102,84 @@ async function readChatAvatar(env, memberId) {
 async function readMessages(env, url, user, memberId) {
   const before = Number(url.searchParams.get("before") || 0);
   const after = Number(url.searchParams.get("after") || 0);
-  if ([before, after].some(value => !Number.isSafeInteger(value) || value < 0) || (before && after)) {
+  const forward = url.searchParams.has("after");
+  const changeCursor = url.searchParams.has("changesAfter") ? Number(url.searchParams.get("changesAfter")) : null;
+  if ([before, after, changeCursor ?? 0].some(value => !Number.isSafeInteger(value) || value < 0) || (before && forward)) {
     return json({ error: "Invalid message cursor." }, 400);
   }
-  const query = env.DB.prepare(after
+  const query = env.DB.prepare(forward
     ? `SELECT ${messageFields} FROM support_messages WHERE member_id = ? AND id > ? ORDER BY id ASC LIMIT ?`
     : `SELECT ${messageFields} FROM support_messages WHERE member_id = ? AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT ?`);
-  const page = after ? query.bind(memberId, after, pageSize + 1) : query.bind(memberId, before, before, pageSize + 1);
-  const [{ results }, memberProfile] = await Promise.all([page.all(), readChatMember(env, user, memberId)]);
+  const page = forward ? query.bind(memberId, after, pageSize + 1) : query.bind(memberId, before, before, pageSize + 1);
+  const changes = changeCursor === null
+    ? env.DB.prepare("SELECT COALESCE(MAX(id), 0) AS change_id FROM support_message_changes WHERE member_id = ?").bind(memberId)
+    : env.DB.prepare(`
+        SELECT c.id AS change_id, m.* FROM support_message_changes c
+        JOIN support_messages m ON m.id = c.message_id
+        WHERE c.member_id = ? AND c.id > ? ORDER BY c.id ASC LIMIT ?
+      `).bind(memberId, changeCursor, pageSize + 1);
+  const [[{ results }, { results: changeRows }], memberProfile] = await Promise.all([
+    env.DB.batch([page, changes]), readChatMember(env, user, memberId)
+  ]);
   const messages = results.slice(0, pageSize).map(messagePayload);
-  return json({ messages: after ? messages : messages.reverse(), hasMore: results.length > pageSize, memberProfile });
+  const updates = changeCursor === null ? [] : changeRows.slice(0, pageSize);
+  return json({
+    messages: forward ? messages : messages.reverse(), hasMore: results.length > pageSize, memberProfile,
+    updates: updates.map(messagePayload),
+    changeCursor: changeCursor === null ? changeRows[0].change_id : updates.at(-1)?.change_id ?? changeCursor,
+    hasMoreChanges: changeCursor !== null && changeRows.length > pageSize
+  });
+}
+
+async function actionBody(request) {
+  try {
+    if (Number(request.headers.get("Content-Length")) > 24_000) return null;
+    const body = await request.text();
+    return body.length <= 24_000 ? JSON.parse(body) : null;
+  } catch { return null; }
+}
+
+async function updateMessage(request, env, ctx, memberId, fromAdmin, id) {
+  const author = Number(fromAdmin);
+  const deleting = request.method === "DELETE";
+  let query;
+  if (deleting) {
+    query = env.DB.prepare(`UPDATE support_messages SET body = '', file_name = NULL, file_type = NULL, file_size = NULL, deleted_at = ?
+      WHERE id = ? AND member_id = ? AND from_admin = ? AND deleted_at IS NULL`).bind(Date.now(), id, memberId, author);
+  } else {
+    const body = await actionBody(request);
+    const text = typeof body?.text === "string" ? body.text.trim() : "";
+    if (!text || text.length > 4000) return json({ error: "Enter a message of up to 4,000 characters." }, 400);
+    query = env.DB.prepare(`UPDATE support_messages SET body = ?, edited_at = MAX(?, COALESCE(edited_at, 0) + 1)
+      WHERE id = ? AND member_id = ? AND from_admin = ? AND deleted_at IS NULL AND body <> '' AND body <> ?`)
+      .bind(text, Date.now(), id, memberId, author, text);
+  }
+  const result = await query.run();
+  if (result.meta.changes) {
+    broadcastUpdate(env, ctx, memberId);
+    return json({ updated: true });
+  }
+  const existing = await env.DB.prepare("SELECT body, deleted_at FROM support_messages WHERE id = ? AND member_id = ? AND from_admin = ?")
+    .bind(id, memberId, author).first();
+  if (!existing || (deleting ? !existing.deleted_at : existing.deleted_at || !existing.body)) {
+    return json({ error: "This message is unavailable." }, 404);
+  }
+  return json({ updated: false });
+}
+
+async function markMessagesSeen(request, env, ctx, memberId, fromAdmin) {
+  const body = await actionBody(request);
+  if (!Array.isArray(body?.ids) || !body.ids.length || body.ids.length > pageSize
+      || body.ids.some(id => !Number.isSafeInteger(id) || id < 1)) {
+    return json({ error: "Choose valid message IDs." }, 400);
+  }
+  const ids = [...new Set(body.ids)];
+  const placeholders = ids.map(() => "?").join(", ");
+  const result = await env.DB.prepare(`UPDATE support_messages SET seen_at = ?
+    WHERE member_id = ? AND from_admin = ? AND seen_at IS NULL AND deleted_at IS NULL AND id IN (${placeholders})`)
+    .bind(Date.now(), memberId, Number(!fromAdmin), ...ids).run();
+  if (result.meta.changes) broadcastUpdate(env, ctx, memberId);
+  return json({ updated: result.meta.changes });
 }
 
 async function sendMessage(request, env, ctx, user, memberId, fromAdmin) {
@@ -142,11 +220,7 @@ async function sendMessage(request, env, ctx, user, memberId, fromAdmin) {
   const row = await env.DB.prepare(`SELECT ${messageFields} FROM support_messages
     WHERE member_id = ? AND from_admin = ? AND request_key = ?`).bind(memberId, Number(fromAdmin), requestKey).first();
   if (!row) return json({ error: "This conversation is unavailable." }, 404);
-  if (inserted.meta.changes && env.SUBMISSION_HUB) {
-    ctx.waitUntil(chatHub(env).fetch("https://support-chat/broadcast-support", {
-      method: "POST", body: memberId
-    }).catch(() => {}));
-  }
+  if (inserted.meta.changes) broadcastUpdate(env, ctx, memberId);
   return json({ message: messagePayload(row) }, inserted.meta.changes ? 201 : 200);
 }
 
@@ -213,7 +287,7 @@ export async function handleSupportChat(request, env, ctx) {
   const url = new URL(request.url);
   if (!url.pathname.startsWith("/api/support-chat/")) return null;
   const action = url.pathname.slice("/api/support-chat/".length);
-  if ((request.method === "POST" || action === "events") && request.headers.get("Origin") !== url.origin) {
+  if ((!["GET", "HEAD"].includes(request.method) || action === "events") && request.headers.get("Origin") !== url.origin) {
     return json({ error: "The chat request could not be verified." }, 403);
   }
   try {
@@ -236,7 +310,12 @@ export async function handleSupportChat(request, env, ctx) {
     }
     const file = /^files\/([1-9][0-9]{0,14})$/.exec(action);
     if (file && ["GET", "HEAD"].includes(request.method)) return await readAttachment(request, env, file[1], user, admin);
-    if (action !== "messages" || !["GET", "POST"].includes(request.method)) return json({ error: "Unknown chat request." }, 404);
+    const message = /^messages\/([1-9][0-9]{0,14})$/.exec(action);
+    const reviewingMessage = message && ["PATCH", "DELETE"].includes(request.method);
+    const readingMessages = action === "seen" && request.method === "POST";
+    if (!reviewingMessage && !readingMessages && (action !== "messages" || !["GET", "POST"].includes(request.method))) {
+      return json({ error: "Unknown chat request." }, 404);
+    }
     const target = url.searchParams.get("member");
     if (target !== null && !admin) return json({ error: "Admin access is required." }, 403);
     if (target !== null && !memberIdPattern.test(target)) return json({ error: "Invalid member." }, 400);
@@ -247,9 +326,11 @@ export async function handleSupportChat(request, env, ctx) {
     }
     if (admin && target === user.id) return json({ error: "Choose a member conversation from the inbox." }, 400);
     const member = target || user.id;
+    if (reviewingMessage) return await updateMessage(request, env, ctx, member, admin, Number(message[1]));
+    if (readingMessages) return await markMessagesSeen(request, env, ctx, member, admin);
     return request.method === "GET"
       ? await readMessages(env, url, user, member)
-      : await sendMessage(request, env, ctx, user, member, target !== null);
+      : await sendMessage(request, env, ctx, user, member, admin);
   } catch (error) {
     console.error("Support chat request failed", error.name || "Error");
     return json({ error: "Live chat is temporarily unavailable." }, 503);
