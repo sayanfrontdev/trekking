@@ -7,6 +7,8 @@ import { randomBytes, scrypt as scryptCallback, timingSafeEqual, createHmac, cre
 import { applicationDefault, cert, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { handleDestinationWeather } from "./functions/destination-weather.mjs";
+import { sitePromotionResponse } from "./functions/site-promotion.mjs";
+import { accountRequest } from "./functions/account-decisions.mjs";
 import { formatSiteSearchContext, siteSearchInstruction } from "./functions/site-search-context.mjs";
 import { resolveJourneyEnquiry, validateJourneyEnquiry } from "./functions/journey-enquiry.mjs";
 import { accountEmail, emailProof } from "./functions/email-verification.mjs";
@@ -807,23 +809,21 @@ async function handleAccountRequests(request, response) {
   const user = await currentUser(request);
   if (!user) return sendJson(response, 401, { error: "Sign in to view your trip requests." });
   const inquiries = await readInquiries();
-  const requests = inquiries
-    .filter(item => (item.userId ? item.userId === user.id : item.email === user.email) && ["booking", "planner"].includes(item.type))
-    .slice(-20)
-    .reverse()
-    .map(item => ({
-      reference: item.id,
-      type: item.type,
-      status: item.status,
-      paymentStatus: item.paymentStatus || "unpaid",
-      trip: item.tripName || item.trip || item.place || "Trip planning request",
-      date: item.date || item.dates || "",
-      notification: ["accepted", "rejected"].includes(item.status)
-        ? `The trip team ${item.status} your ${item.type === "booking" ? "booking request" : "trip plan"}.`
-        : "",
-      reviewedAt: item.reviewedAt || ""
-    }));
-  return sendJson(response, 200, { requests });
+  const owned = inquiries.filter(item => ["booking", "planner", "contact"].includes(item.type)
+    && (item.userId ? item.userId === user.id : item.email?.toLowerCase() === user.email.toLowerCase()));
+  const format = item => accountRequest({
+    reference: item.id,
+    type: item.type,
+    status: item.status,
+    paymentStatus: item.paymentStatus || "unpaid",
+    trip: item.tripName || item.trip || item.place || item.interest,
+    date: item.date || item.dates || "",
+    reviewedAt: item.reviewedAt || ""
+  });
+  const requests = owned.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 20).map(format);
+  const decisions = owned.filter(item => ["accepted", "rejected"].includes(item.status))
+    .sort((a, b) => (b.reviewedAt || b.createdAt).localeCompare(a.reviewedAt || a.createdAt)).slice(0, 20).map(format);
+  return sendJson(response, 200, { requests, decisions });
 }
 
 async function requireAdmin(request, response) {
@@ -866,6 +866,39 @@ async function handleAdminInquiries(request, response) {
   return sendJson(response, 200, { inquiries });
 }
 
+async function handleSitePromotion(request, response, admin) {
+  if (admin) {
+    if (request.method !== "GET" && (!request.headers.origin || !sameOrigin(request))) {
+      return sendJson(response, 403, { error: "This request could not be verified." });
+    }
+    if (!await requireAdmin(request, response)) return;
+  }
+  const document = firestore?.collection("appMetadata").doc("sitePromotion");
+  const result = await sitePromotionResponse(request.method, admin, {
+    async read() {
+      if (document) {
+        const promotion = (await document.get()).data();
+        return promotion?.kind ? promotion : null;
+      }
+      return (await readStore()).sitePromotion ?? null;
+    },
+    publish(promotion) {
+      const data = { ...promotion, published: true };
+      if (document) return document.set(data);
+      return updateStore(store => { store.sitePromotion = data; });
+    },
+    unpublish() {
+      if (document) return document.set({ published: false }, { merge: true });
+      return updateStore(store => {
+        if (store.sitePromotion) store.sitePromotion.published = false;
+      });
+    },
+    readBody: () => readJson(request, 4096)
+  });
+  response.writeHead(result.status, Object.fromEntries(result.headers));
+  response.end(await result.text());
+}
+
 async function handleAdminInquiryAction(request, response, reference) {
   const admin = await requireAdmin(request, response);
   if (!admin) return;
@@ -880,12 +913,16 @@ async function handleAdminInquiryAction(request, response, reference) {
   await updateStore(store => {
     const inquiry = store.inquiries.find(item => item.id === reference && item.type !== "newsletter");
     if (!inquiry) return;
-    inquiry.status = status;
-    inquiry.reviewedAt = new Date().toISOString();
-    inquiry.reviewedBy = admin.email;
+    if (inquiry.status !== status && body.resend !== true) {
+      inquiry.status = status;
+      inquiry.reviewedAt = new Date().toISOString();
+      inquiry.reviewedBy = admin.email;
+    }
     updated = { reference: inquiry.id, status: inquiry.status, reviewedAt: inquiry.reviewedAt };
   });
   if (!updated) return sendJson(response, 404, { error: "Submitted form not found." });
+  if (updated.status !== status) return sendJson(response, 409, { error: "This decision changed. Refresh the submission before trying again." });
+  if (body.resend === true) updated.notificationMessage = "Decision already saved. Email delivery is unavailable.";
   return sendJson(response, 200, updated);
 }
 
@@ -1081,6 +1118,9 @@ async function handleRequest(request, response) {
   if (url.pathname === "/api/chat") return handleChat(request, response);
   if (url.pathname === "/api/gallery-reactions") return handleGalleryReactions(request, response, url);
   if (url.pathname === "/api/site-content") return handleSiteContent(request, response);
+  if (url.pathname === "/api/site-promotion" || url.pathname === "/api/admin/site-promotion") {
+    return handleSitePromotion(request, response, url.pathname.startsWith("/api/admin/"));
+  }
   if (url.pathname === "/api/bookings") return handleInquiry(request, response, "booking");
   if (url.pathname === "/api/inquiries/planner") return handleInquiry(request, response, "planner");
   if (url.pathname === "/api/inquiries/contact") return handleInquiry(request, response, "contact");
@@ -1127,7 +1167,7 @@ async function handleRequest(request, response) {
 
   const page = pathname === "/" ? "/index.html" : /^\/[a-z0-9-]+$/i.test(pathname) ? `${pathname}.html` : pathname;
   const publicFile = /^\/[a-z0-9-]+\.html$/i.test(page)
-    || ["/app.js", "/booking-map.js", "/booking-destinations.js", "/phone-input.js", "/styles.css", "/images/IMAGE-CREDITS.md"].includes(page)
+    || ["/app.js", "/booking-map.js", "/booking-destinations.js", "/destination-weather.js", "/site-promotion.js", "/phone-input.js", "/styles.css", "/images/IMAGE-CREDITS.md"].includes(page)
     || /^\/vendor\/intl-tel-input\/(?:css\/intlTelInput\.min\.css|js\/intlTelInputWithUtils\.js|img\/flags(?:@2x)?\.webp)$/.test(page)
     || /^\/images\/[a-z0-9_.-]+\.(?:jpe?g|png|svg|webp|ico|mp4)$/i.test(page);
   try {

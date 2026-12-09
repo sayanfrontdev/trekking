@@ -98,18 +98,21 @@ p { color: var(--muted); }
 @keyframes notice-ticker-scroll { to { transform: translateX(-50%); } }
 .offer-banner { padding: calc(8 * var(--design-px)) 0; border-bottom: var(--design-px) solid var(--line); color: var(--ink); background: color-mix(in srgb, var(--brand) 8%, var(--surface)); }
 .offer-banner [hidden] { display: none !important; }
-.offer-banner-inner { display: flex; align-items: center; justify-content: center; gap: clamp(calc(12 * var(--design-px)), 2.4vw, calc(30 * var(--design-px))); }
-.offer-banner-copy { display: flex; align-items: center; gap: calc(9 * var(--design-px)); font-size: calc(11 * var(--design-px)); }
-.offer-banner-copy .bi-stars { color: var(--brand); font-size: calc(14 * var(--design-px)); }
-.offer-banner-copy strong { color: var(--navy); text-transform: uppercase; letter-spacing: .08em; }
-.offer-banner-copy a, .offer-expired a { display: inline-flex; align-items: center; gap: calc(5 * var(--design-px)); color: var(--navy); font-weight: 700; }
+.offer-banner-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .35rem 1.25rem; text-align: center; }
+.offer-banner-copy { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; min-width: 0; gap: .15rem .5rem; font-size: .875rem; overflow-wrap: anywhere; }
+.offer-banner-copy i, .offer-banner-copy strong { color: var(--navy); }
+.offer-banner-copy [data-banner-message] { white-space: pre-line; }
+.offer-banner-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .35rem .8rem; min-width: 0; }
+.offer-banner-link, .offer-coupon { display: inline-flex; align-items: center; gap: .4rem; color: var(--navy); font-size: .8rem; font-weight: 700; }
+.offer-banner-link { padding-block: .3rem; overflow-wrap: anywhere; text-decoration: underline; }
+.offer-coupon { justify-content: center; flex-wrap: wrap; max-width: 100%; min-height: 2.1rem; padding: .25rem .55rem; border: 1px dashed var(--brand); border-radius: .45rem; background: var(--surface); }
+.offer-coupon code { color: inherit; overflow-wrap: anywhere; }
+.offer-banner :is(a, button):focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 .offer-countdown { display: flex; flex: 0 0 auto; align-items: center; gap: calc(7 * var(--design-px)); font-variant-numeric: tabular-nums lining-nums; font-feature-settings: "tnum" 1; }
 .offer-countdown-label { margin-right: var(--design-px); font-size: calc(10 * var(--design-px)); font-weight: 600; }
-.offer-countdown-unit { display: flex; width: calc(48 * var(--design-px)); flex: 0 0 calc(48 * var(--design-px)); align-items: baseline; justify-content: center; gap: calc(3 * var(--design-px)); padding: calc(3 * var(--design-px)) calc(5 * var(--design-px)); border: var(--design-px) solid color-mix(in srgb, var(--brand) 32%, var(--line)); border-radius: calc(5 * var(--design-px)); background: var(--surface); line-height: 1; }
-.offer-countdown-unit:nth-of-type(2) { width: calc(56 * var(--design-px)); flex-basis: calc(56 * var(--design-px)); }
+.offer-countdown-unit { display: flex; min-width: calc(44 * var(--design-px)); align-items: baseline; justify-content: center; gap: calc(3 * var(--design-px)); padding: calc(3 * var(--design-px)) calc(5 * var(--design-px)); border: var(--design-px) solid color-mix(in srgb, var(--brand) 32%, var(--line)); border-radius: calc(5 * var(--design-px)); background: var(--surface); line-height: 1; }
 .offer-countdown-unit b { font-size: calc(12 * var(--design-px)); }
 .offer-countdown-unit small { font-size: calc(8 * var(--design-px)); }
-.offer-expired { font-size: calc(11 * var(--design-px)); }
 .auth-popup {
   --auth-panel-top: clamp(calc(12 * var(--design-px)), calc(var(--auth-header-bottom, 0px) + calc(8 * var(--design-px))), max(calc(12 * var(--design-px)), calc(100dvh - 10rem)));
   position: fixed;
@@ -679,77 +682,115 @@ body.has-ai-chat .back-to-top { bottom: calc(90 * var(--design-px)); }
 }
 .destination-weather-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .35rem .65rem; }
 .destination-weather h2 { margin: 0; font-size: .875rem; }
-.destination-weather-location, .destination-weather-details, .destination-weather-source { color: var(--muted); font-size: .775rem; line-height: 1.5; }
-.destination-weather-reading { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .55rem; margin-top: .4rem; font-size: .875rem; }
+.destination-weather-location, .destination-weather-source, .destination-weather-wind { color: var(--muted); font-size: .775rem; line-height: 1.5; }
+.destination-weather-reading { display: flex; align-items: baseline; flex-wrap: wrap; gap: .15rem .55rem; margin-top: .3rem; font-size: .875rem; }
 .destination-weather-reading strong { color: var(--ink); font-size: 1.65rem; line-height: 1.2; }
-.destination-weather p.destination-weather-source { margin: .5rem 0 0; }
+.destination-weather-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: .55rem 1rem; margin: .65rem 0 0; padding-top: .65rem; border-top: 1px solid var(--line); }
+.destination-weather-details dt { color: var(--muted); font-size: .75rem; font-weight: 500; }
+.destination-weather-details dd { margin: 0; color: var(--ink); font-size: .875rem; font-weight: 700; }
+.destination-weather p.destination-weather-source { margin: .6rem 0 0; }
 .destination-weather-source a { color: inherit; text-decoration: underline; }
-.destination-weather button { min-height: 32px; padding: .2rem .5rem; border: 1px solid var(--line); border-radius: .5rem; color: var(--muted); background: var(--surface-soft); font-size: .75rem; }
-.destination-weather button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--brand) 44%, var(--line)); color: var(--navy); }
-.destination-weather button:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.destination-weather-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: 1rem; }
+.destination-weather-toolbar p { margin: 0; }
+.destination-weather-preview { min-height: 5.3rem; margin-top: .45rem; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--surface); }
+.destination-weather-preview .destination-weather-reading strong { font-size: 1.25rem; }
+.destination-weather-wind { margin: .2rem 0 0; }
+[data-weather-toggle] { min-height: 32px; padding: .2rem .5rem; border: 1px solid var(--line); border-radius: .5rem; color: var(--muted); background: var(--surface-soft); font-size: .75rem; }
+[data-weather-toggle][aria-pressed="true"] { border-color: color-mix(in srgb, var(--brand) 44%, var(--line)); color: var(--navy); }
+[data-weather-toggle]:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 .destination-weather-effect {
   position: fixed;
   inset: 0;
   z-index: 8;
+  container-type: size;
   overflow: hidden;
   pointer-events: none;
 }
-.destination-weather-effect[hidden], .destination-weather [hidden] { display: none; }
+.destination-weather-effect.is-card-effect { position: absolute; z-index: 0; }
+.destination-weather-effect[hidden], .destination-weather [hidden], .destination-weather-toolbar [hidden], .destination-weather-preview [hidden] { display: none; }
 .destination-weather-effect[data-theme="frost"] {
   background: radial-gradient(ellipse at 0 0, rgba(151, 218, 255, .24), transparent 55%),
               radial-gradient(ellipse at 100% 100%, rgba(173, 226, 255, .24), transparent 46%);
   box-shadow: inset 0 0 36px rgba(124, 196, 231, .2);
 }
-.destination-weather-effect[data-theme="rain"] { background: linear-gradient(155deg, rgba(84, 118, 151, .1), transparent 67%); }
+.destination-weather-effect:is([data-theme="rain"], [data-theme="sleet"]) {
+  background: linear-gradient(155deg, rgb(46 75 112 / var(--weather-rain-shade)), transparent 78%);
+}
+.destination-weather-effect[data-storm] {
+  background: linear-gradient(155deg, rgb(39 49 83 / .32), transparent 86%);
+}
 .destination-weather-effect span {
   position: absolute;
-  top: -5vh;
   left: var(--weather-x);
+  animation-duration: var(--weather-duration);
+  animation-delay: var(--weather-delay);
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+.weather-drop, .weather-flake { top: -3.5rem; }
+.weather-drop {
+  width: 1.65px;
+  height: var(--weather-size);
+  border-radius: 1px;
+  background: linear-gradient(transparent, #d8f4ff 85%, #91c5e8);
+  box-shadow: 0 0 2px rgb(47 101 143 / .36);
+  opacity: var(--weather-rain-opacity);
+  animation-name: destination-weather-rain;
+}
+.weather-flake {
   width: var(--weather-size);
   height: var(--weather-size);
   border-radius: 50%;
   background: #edf9ff;
-  box-shadow: 0 0 2px rgba(36, 95, 134, .5);
-  opacity: .65;
-  animation: destination-weather-fall var(--weather-duration) var(--weather-delay) linear infinite;
+  box-shadow: 0 0 3px rgb(36 95 134 / .58);
+  opacity: .82;
+  animation-name: destination-weather-fall;
 }
-.destination-weather-effect[data-theme="frost"] span { border-radius: 1px; animation-name: destination-weather-ice; }
-.destination-weather-effect[data-theme="rain"] span {
-  width: 1.5px;
-  border-radius: 1px;
-  background: linear-gradient(transparent, #8ac0e6);
-  animation-name: destination-weather-rain;
+.destination-weather-effect[data-theme="frost"] .weather-flake { border-radius: 1px; }
+.weather-streak {
+  top: var(--weather-y);
+  width: var(--weather-size);
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #daeefa);
+  box-shadow: 0 1px 3px rgb(44 82 110 / .22);
+  animation-name: destination-weather-wind;
 }
 .destination-weather-effect:is([data-theme="fog"], [data-theme="cloud"], [data-theme="sun"], [data-theme="night"])::before {
   position: absolute;
   inset: -15%;
-  background: radial-gradient(ellipse at 76% 20%, rgba(167, 190, 208, .2), transparent 55%),
-              radial-gradient(ellipse at 19% 65%, rgba(183, 207, 222, .14), transparent 48%);
+  background: radial-gradient(ellipse at 76% 20%, rgb(167 190 208 / .26), transparent 55%),
+              radial-gradient(ellipse at 19% 65%, rgb(183 207 222 / .22), transparent 48%);
   animation: destination-weather-drift 18s ease-in-out infinite alternate;
   content: "";
 }
 .destination-weather-effect[data-theme="fog"]::before {
-  background: repeating-linear-gradient(7deg, transparent 12%, rgba(182, 206, 220, .17) 20%, transparent 33%);
+  background: repeating-linear-gradient(7deg, transparent 12%, rgb(182 206 220 / .32) 20%, transparent 33%);
 }
-.destination-weather-effect[data-theme="sun"]::before { background: radial-gradient(ellipse at 94% 0%, rgba(255, 174, 72, .24), transparent 52%); }
-.destination-weather-effect[data-theme="night"]::before { background: radial-gradient(ellipse at 87% 0%, rgba(123, 145, 230, .16), transparent 56%); }
+.destination-weather-effect[data-theme="sun"]::before { background: radial-gradient(ellipse at 94% 0%, rgb(255 174 72 / .3), transparent 52%); }
+.destination-weather-effect[data-theme="night"]::before { background: radial-gradient(ellipse at 87% 0%, rgb(123 145 230 / .25), transparent 56%); }
 @keyframes destination-weather-fall {
-  to { transform: translate(7vw, 112vh); }
-}
-@keyframes destination-weather-ice {
-  from { transform: rotate(45deg); }
-  to { transform: translate(5vw, 112vh) rotate(165deg); }
+  50% { transform: translate(calc(var(--weather-drift) / 2 + .6rem), calc(50cqh + 2rem)) rotate(80deg); }
+  100% { transform: translate(var(--weather-drift), calc(100cqh + 4rem)) rotate(160deg); }
 }
 @keyframes destination-weather-rain {
-  from { transform: rotate(12deg); }
-  to { transform: translate(-12vw, 112vh) rotate(12deg); }
+  from { transform: rotate(var(--weather-tilt)); }
+  to { transform: translate(var(--weather-drift), calc(100cqh + 4rem)) rotate(var(--weather-tilt)); }
+}
+@keyframes destination-weather-wind {
+  0% { opacity: 0; transform: rotate(var(--weather-wind-angle)) translateX(-5rem); }
+  30%, 65% { opacity: .64; }
+  100% { opacity: 0; transform: rotate(var(--weather-wind-angle)) translateX(clamp(8rem, 33cqw, 24rem)); }
 }
 @keyframes destination-weather-drift {
   to { transform: translate3d(7%, 3%, 0); }
 }
+@media (max-width: 767px) {
+  .destination-weather-effect span:nth-child(3n) { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .destination-weather-effect span { display: none; }
-  .destination-weather-effect::before { animation: none !important; }
+  .destination-weather-effect::before { animation: none; }
 }
 .breadcrumb { margin: 0; font-size: .8125rem; }
 .breadcrumb-item, .breadcrumb-item a { color: var(--muted); }
@@ -1732,6 +1773,10 @@ html[data-theme="dark"] .site-header .navbar .navbar-nav > li > .nav-link.dropdo
 .admin-status { min-height: 1.5em; color: var(--muted); font-size: calc(13 * var(--design-px)); }
 .admin-status.text-danger { color: var(--danger-text) !important; }
 .admin-status.text-success { color: var(--success-text) !important; }
+.admin-promotion-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .85rem 1rem; }
+.admin-promotion-message { grid-column: 1 / -1; }
+.admin-promotion-fields label { min-width: 0; }
+[data-admin-promotion] [hidden] { display: none; }
 .admin-destination-tabs { display: flex; flex-wrap: wrap; gap: 0 calc(12 * var(--design-px)); border-bottom: var(--design-px) solid var(--line); }
 .admin-destination-tab { padding: calc(10 * var(--design-px)) calc(8 * var(--design-px)); border: 0; border-bottom: calc(2 * var(--design-px)) solid transparent; color: var(--muted); background: none; font-size: calc(13 * var(--design-px)); font-weight: 700; }
 .admin-destination-tab:hover, .admin-destination-tab[aria-selected="true"] { color: var(--navy); }
@@ -2374,9 +2419,6 @@ body.mobile-app .back-to-top { right: max(calc(16 * var(--design-px)), env(safe-
 .mobile-app .app-travel-notice summary::-webkit-details-marker { display: none; }
 .mobile-app .app-travel-notice[open] summary .bi-chevron-down { transform: rotate(180deg); }
 .mobile-app .app-travel-notice p { margin: 0; padding: 0 max(calc(16 * var(--design-px)), env(safe-area-inset-right), env(safe-area-inset-left)) calc(12 * var(--design-px)); }
-.mobile-app .offer-banner-copy { flex-wrap: wrap; justify-content: center; gap: calc(4 * var(--design-px)) calc(7 * var(--design-px)); font-size: .75rem; }
-.mobile-app .offer-banner-copy strong { display: none; }
-.mobile-app .offer-banner-copy a { min-height: calc(32 * var(--design-px)); }
 
 /* Screen layouts, content cards and controls */
 .mobile-app :is(.section, .section-sm) { padding-block: clamp(1.75rem, 6vw, 3.5rem); }

@@ -16,31 +16,218 @@ export function labelCondition(code) {
   return label[0].toUpperCase() + label.slice(1);
 }
 
+const compass = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+const weatherToggle = '<button type="button" data-weather-toggle aria-pressed="true" hidden><i class="bi bi-stars" aria-hidden="true"></i> Weather effects</button>';
+const weatherCredit = '<a href="https://docs.api.met.no/doc/locationforecast/Locationforecast.html">MET Norway</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>';
+
 function weatherTheme(weather) {
   const code = typeof weather.condition === "string" ? weather.condition : "";
   const condition = conditionBase(code);
-  if (weather.temperature < 0) return "frost";
   if (condition.includes("snow")) return "snow";
-  if (/rain|sleet/.test(condition)) return "rain";
+  if (condition.includes("sleet")) return "sleet";
+  if (condition.includes("rain")) return "rain";
+  if (weather.temperature < 0) return "frost";
   if (condition === "fog") return "fog";
   if (condition.includes("cloudy")) return "cloud";
   if (/^(clearsky|fair)$/.test(condition)) return code.endsWith("_night") ? "night" : "sun";
   return "";
 }
 
-function makeParticles(effect, type) {
-  const density = matchMedia("(max-width: 767px)").matches ? 16 : 28;
-  const particles = type === "rain" ? density : ["snow", "frost"].includes(type) ? density - 4 : 0;
-  const nodes = [];
-  for (let index = 0; index < particles; index++) {
+function makeParticles(count, className, duration, size) {
+  return Array.from({ length: count }, (_, index) => {
     const particle = document.createElement("span");
-    particle.style.setProperty("--weather-x", `${100 * (index + Math.random()) / particles}%`);
-    particle.style.setProperty("--weather-delay", `-${Math.random() * (type === "rain" ? 2 : 14)}s`);
-    particle.style.setProperty("--weather-duration", `${type === "rain" ? .9 + Math.random() * .8 : 6 + Math.random() * 9}s`);
-    particle.style.setProperty("--weather-size", `${type === "rain" ? 17 + Math.random() * 18 : 2 + Math.random() * 4}px`);
-    nodes.push(particle);
+    particle.className = className;
+    particle.style.setProperty("--weather-x", `${100 * (index + Math.random()) / count}%`);
+    particle.style.setProperty("--weather-y", `${Math.random() * 100}%`);
+    particle.style.setProperty("--weather-delay", `-${Math.random() * duration * 4}s`);
+    particle.style.setProperty("--weather-duration", `${duration * (.8 + Math.random() * .4)}s`);
+    particle.style.setProperty("--weather-size", `${size * (.55 + Math.random() * .85)}px`);
+    return particle;
+  });
+}
+
+function createWeatherEffect(parent, compact = false) {
+  const effect = document.createElement("div");
+  effect.className = "destination-weather-effect";
+  if (compact) effect.classList.add("is-card-effect");
+  effect.setAttribute("aria-hidden", "true");
+  effect.hidden = true;
+  parent.append(effect);
+  return effect;
+}
+
+function renderEffect(effect, weather) {
+  const compact = effect.classList.contains("is-card-effect");
+  const theme = weather ? weatherTheme(weather) : "";
+  const condition = conditionBase(weather?.condition);
+  const wet = theme === "rain" || theme === "sleet";
+  const snow = theme === "snow" || theme === "sleet" || theme === "frost";
+  const rate = weather?.precipitationHours > 0 && Number.isFinite(weather.precipitation)
+    ? weather.precipitation / weather.precipitationHours : 0;
+  const symbolIntensity = condition.startsWith("heavy") ? .85 : condition.startsWith("light") ? .15 : .4;
+  const intensity = Math.min(1, Math.max(symbolIntensity, rate / 6));
+  const speed = Number.isFinite(weather?.windSpeed) ? Math.max(0, weather.windSpeed) : 0;
+  const direction = Number.isFinite(weather?.windDirection) ? weather.windDirection : 270;
+  const wind = Math.min(1, speed / 15);
+  const drift = -Math.sin(direction * Math.PI / 180) * wind * .55;
+  const windCount = speed >= 5 ? Math.round((compact ? 5 : 10) * wind) + 1 : 0;
+  const rainCount = wet ? Math.round((compact ? 7 : 15) + (compact ? 24 : 66) * intensity) : 0;
+  const snowCount = snow ? Math.round((compact ? 6 : 13) + (compact ? 11 : 26) * intensity) : 0;
+  const storm = condition.includes("andthunder");
+  const signature = [theme, rainCount, snowCount, windCount, intensity, wind, direction, storm].join("/");
+  if (effect.dataset.signature === signature) return;
+  effect.dataset.signature = signature;
+  effect.dataset.theme = theme || (windCount ? "wind" : "");
+  effect.toggleAttribute("data-storm", storm);
+  effect.style.setProperty("--weather-drift", `${drift * 100}cqh`);
+  effect.style.setProperty("--weather-tilt", `${-Math.atan(drift) * 180 / Math.PI}deg`);
+  effect.style.setProperty("--weather-wind-angle", `${direction + 90}deg`);
+  effect.style.setProperty("--weather-rain-opacity", .4 + intensity * .42);
+  effect.style.setProperty("--weather-rain-shade", .08 + intensity * .14);
+  effect.replaceChildren(
+    ...makeParticles(rainCount, "weather-drop", (compact ? 1.1 : 1.55) - intensity * .52, 13 + intensity * 19),
+    ...makeParticles(snowCount, "weather-flake", compact ? 5 : 9, 4 + intensity * 2),
+    ...makeParticles(windCount, "weather-streak", 3.4 - wind * 2.1, (compact ? 36 : 65) + wind * 48)
+  );
+}
+
+function bindWeatherEffects(toggle, effects, signal) {
+  let enabled = true;
+  try { enabled = localStorage.getItem(effectKey) !== "off"; } catch { /* Use the default when storage is unavailable. */ }
+
+  function update() {
+    toggle.hidden = !effects.some(effect => effect.dataset.theme);
+    toggle.setAttribute("aria-pressed", String(enabled));
+    effects.forEach(effect => { effect.hidden = !enabled || !effect.dataset.theme; });
   }
-  effect.replaceChildren(...nodes);
+
+  toggle.addEventListener("click", () => {
+    enabled = !enabled;
+    try { localStorage.setItem(effectKey, enabled ? "on" : "off"); } catch { /* Keep this visit's preference. */ }
+    update();
+  }, { signal });
+  return update;
+}
+
+function watchForecasts(slugs, signal, render) {
+  let updated = 0;
+  let loading = false;
+
+  async function refresh() {
+    if (loading || signal.aborted || document.hidden || Date.now() - updated < refreshDelay) return;
+    loading = true;
+    try {
+      await Promise.all(slugs.map(async slug => {
+        let weather = null;
+        try {
+          const response = await fetch(`/api/destination-weather?${new URLSearchParams({ destination: slug })}`, { signal });
+          if (response.ok) {
+            const result = await response.json();
+            if (Number.isFinite(result?.temperature) && Number.isFinite(Date.parse(result.time))) weather = result;
+          }
+        } catch { /* Each destination can fail independently. */ }
+        if (!signal.aborted) render(slug, weather);
+      }));
+    } finally {
+      updated = Date.now();
+      loading = false;
+    }
+  }
+
+  const timer = setInterval(refresh, refreshDelay);
+  document.addEventListener("visibilitychange", refresh, { signal });
+  signal.addEventListener("abort", () => clearInterval(timer), { once: true });
+  refresh();
+}
+
+function renderReading(reading, weather) {
+  if (!weather) {
+    reading.textContent = "Weather temporarily unavailable";
+    return;
+  }
+  const temperature = document.createElement("strong");
+  temperature.textContent = `${numbers.format(weather.temperature)} °C`;
+  const condition = document.createElement("span");
+  condition.textContent = [labelCondition(weather.condition), weather.temperature < 0 && "Below freezing"].filter(Boolean).join(" · ");
+  if (reading.textContent !== temperature.textContent + condition.textContent) reading.replaceChildren(temperature, condition);
+}
+
+function windReading(weather) {
+  if (!Number.isFinite(weather.windSpeed)) return "";
+  const direction = weather.windSpeed > 0 && Number.isFinite(weather.windDirection)
+    ? ` from ${compass[Math.round(weather.windDirection / 45) % compass.length]}` : "";
+  return `${numbers.format(weather.windSpeed * 3.6)} km/h${direction}`;
+}
+
+function renderMeasurements(details, weather) {
+  const measurements = weather ? [
+    ["Wind", windReading(weather)],
+    ["Humidity", Number.isFinite(weather.humidity) && `${numbers.format(weather.humidity)}%`],
+    [`Precipitation · next ${weather.precipitationHours}h`, weather.precipitationHours > 0 && Number.isFinite(weather.precipitation) && `${numbers.format(weather.precipitation)} mm`],
+    ["Cloud cover", Number.isFinite(weather.cloudCover) && `${numbers.format(weather.cloudCover)}%`],
+    ["Sea-level pressure", Number.isFinite(weather.seaLevelPressure) && `${numbers.format(weather.seaLevelPressure)} hPa`]
+  ] : [];
+  const rows = [];
+  for (const [label, value] of measurements) {
+    if (!value) continue;
+    const row = document.createElement("div");
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const measurement = document.createElement("dd");
+    measurement.textContent = value;
+    row.append(term, measurement);
+    rows.push(row);
+  }
+  details.replaceChildren(...rows);
+  details.hidden = !rows.length;
+}
+
+export function mountDestinationsWeather(root, signal) {
+  const grid = root.querySelector(".region-row");
+  if (!grid || signal.aborted) return;
+  const cards = new Map();
+  for (const link of grid.querySelectorAll(".region-card[href]")) {
+    const slug = link.getAttribute("href").match(/(?:#\/destination\/|(?:^|\/)destination-)([\w-]+)(?:\.html)?(?:[?#]|$)/)?.[1];
+    const location = bookingDestinations.get(slug);
+    if (!location || cards.has(slug)) continue;
+
+    const panel = document.createElement("div");
+    panel.className = "destination-weather-preview";
+    panel.innerHTML = '<div class="destination-weather-location"></div><div class="destination-weather-reading">Loading weather…</div><p class="destination-weather-wind" hidden></p>';
+    panel.querySelector(".destination-weather-location").textContent = location.point;
+    link.after(panel);
+    cards.set(slug, {
+      panel,
+      reading: panel.querySelector(".destination-weather-reading"),
+      wind: panel.querySelector(".destination-weather-wind"),
+      effect: createWeatherEffect(link, true)
+    });
+  }
+  if (!cards.size) return;
+
+  const toolbar = document.createElement("div");
+  toolbar.className = "destination-weather-toolbar";
+  toolbar.innerHTML = `<p class="destination-weather-source"><strong>Weather estimates</strong> · ${weatherCredit}</p>${weatherToggle}`;
+  grid.before(toolbar);
+  const updateEffects = bindWeatherEffects(toolbar.querySelector("[data-weather-toggle]"), [...cards.values()].map(card => card.effect), signal);
+
+  watchForecasts([...cards.keys()], signal, (slug, weather) => {
+    const { reading, wind, effect } = cards.get(slug);
+    renderReading(reading, weather);
+    const value = weather && windReading(weather);
+    wind.textContent = value ? `Wind ${value}` : "";
+    wind.hidden = !value;
+    renderEffect(effect, weather);
+    updateEffects();
+  });
+
+  signal.addEventListener("abort", () => {
+    toolbar.remove();
+    for (const { panel, effect } of cards.values()) {
+      panel.remove();
+      effect.remove();
+    }
+  }, { once: true });
 }
 
 export function mountDestinationWeather(root, slug, signal) {
@@ -50,11 +237,11 @@ export function mountDestinationWeather(root, slug, signal) {
   card.className = "destination-weather";
   card.setAttribute("aria-label", `Current weather at ${location.point}`);
   card.innerHTML = `
-    <div class="destination-weather-heading"><h2>Current weather</h2><button type="button" data-weather-toggle aria-pressed="true" hidden><i class="bi bi-stars" aria-hidden="true"></i> Weather effects</button></div>
+    <div class="destination-weather-heading"><h2>Current weather</h2>${weatherToggle}</div>
     <div class="destination-weather-location"></div>
     <div class="destination-weather-reading" role="status">Loading forecast…</div>
-    <div class="destination-weather-details" hidden></div>
-    <p class="destination-weather-source" hidden><time></time> <a href="https://api.met.no/weatherapi/locationforecast/2.0/documentation">MET Norway</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>`;
+    <dl class="destination-weather-details" hidden></dl>
+    <p class="destination-weather-source" hidden><time></time> · ${weatherCredit}</p>`;
   const hero = root.querySelector(".page-hero .container");
   if (hero) hero.append(card);
   else {
@@ -66,78 +253,25 @@ export function mountDestinationWeather(root, slug, signal) {
   const reading = card.querySelector(".destination-weather-reading");
   const details = card.querySelector(".destination-weather-details");
   const source = card.querySelector(".destination-weather-source");
-  const toggle = card.querySelector("[data-weather-toggle]");
+  const timestamp = source.querySelector("time");
   card.querySelector(".destination-weather-location").textContent = location.point;
-  const effect = document.createElement("div");
-  effect.className = "destination-weather-effect";
-  effect.setAttribute("aria-hidden", "true");
-  effect.hidden = true;
-  document.body.append(effect);
-  let enabled = true;
-  let theme = "";
-  let updated = 0;
-  let loading = false;
-  try { enabled = localStorage.getItem(effectKey) !== "off"; } catch { /* Effects work without storage. */ }
+  const effect = createWeatherEffect(document.body);
+  const updateEffects = bindWeatherEffects(card.querySelector("[data-weather-toggle]"), [effect], signal);
 
-  function applyTheme() {
-    toggle.hidden = !theme;
-    toggle.setAttribute("aria-pressed", String(enabled));
-    effect.hidden = !theme || !enabled;
-    if (effect.dataset.theme !== theme) {
-      effect.dataset.theme = theme;
-      makeParticles(effect, theme);
-    }
-  }
-
-  toggle.addEventListener("click", () => {
-    enabled = !enabled;
-    try { localStorage.setItem(effectKey, enabled ? "on" : "off"); } catch { /* Keep the current visit's preference. */ }
-    applyTheme();
-  }, { signal });
-
-  async function refresh() {
-    if (loading || signal.aborted || document.hidden || Date.now() - updated < refreshDelay) return;
-    loading = true;
-    try {
-      const response = await fetch(`/api/destination-weather?${new URLSearchParams({ destination: slug })}`, { signal });
-      if (!response.ok) throw new Error("Forecast unavailable");
-      const weather = await response.json();
-      if (!Number.isFinite(weather.temperature) || !Number.isFinite(Date.parse(weather.time))) throw new Error("Invalid forecast");
-      if (signal.aborted) return;
-      const temperature = document.createElement("strong");
-      temperature.textContent = `${numbers.format(weather.temperature)} °C`;
-      const condition = document.createElement("span");
-      condition.textContent = [labelCondition(weather.condition), weather.temperature < 0 && "Below freezing"].filter(Boolean).join(" · ");
-      if (reading.textContent !== temperature.textContent + condition.textContent) reading.replaceChildren(temperature, condition);
-      details.textContent = [
-        Number.isFinite(weather.humidity) && `Humidity ${numbers.format(weather.humidity)}%`,
-        Number.isFinite(weather.windSpeed) && `Wind ${numbers.format(weather.windSpeed * 3.6)} km/h`
-      ].filter(Boolean).join(" · ");
-      details.hidden = !details.textContent;
-      const timestamp = source.querySelector("time");
+  watchForecasts([slug], signal, (_, weather) => {
+    renderReading(reading, weather);
+    renderMeasurements(details, weather);
+    source.hidden = !weather;
+    if (weather) {
       timestamp.dateTime = weather.time;
-      timestamp.textContent = `Estimate for ${indianTime.format(new Date(weather.time))} IST ·`;
-      source.hidden = false;
-      theme = weatherTheme(weather);
-      applyTheme();
-    } catch {
-      if (signal.aborted) return;
-      reading.textContent = "Current weather is temporarily unavailable.";
-      details.hidden = source.hidden = true;
-      theme = "";
-      applyTheme();
-    } finally {
-      updated = Date.now();
-      loading = false;
+      timestamp.textContent = `Estimate for ${indianTime.format(new Date(weather.time))} IST`;
     }
-  }
+    renderEffect(effect, weather);
+    updateEffects();
+  });
 
-  const timer = setInterval(refresh, refreshDelay);
-  document.addEventListener("visibilitychange", refresh, { signal });
   signal.addEventListener("abort", () => {
-    clearInterval(timer);
     effect.remove();
-    card.remove();
+    (hero ? card : card.parentElement)?.remove();
   }, { once: true });
-  refresh();
 }

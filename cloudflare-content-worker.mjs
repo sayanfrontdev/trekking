@@ -6,6 +6,8 @@ import { handleGalleryReactionAvatar, handleGalleryReactionRequest } from "./fun
 import { ADMIN_EMAIL, handleSubmissionRequest } from "./functions/submissions.mjs";
 import { verifyRecaptcha } from "./functions/recaptcha.mjs";
 import { handleDestinationWeather } from "./functions/destination-weather.mjs";
+import { sitePromotionResponse } from "./functions/site-promotion.mjs";
+import { accountDecisionHub } from "./functions/account-decisions.mjs";
 import { formatSiteSearchContext, siteSearchInstruction } from "./functions/site-search-context.mjs";
 import { onRequestGet as getBookingMapConfig } from "./functions/api/booking-map-config.js";
 
@@ -161,6 +163,38 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/api/booking-map-config" && request.method === "GET") return getBookingMapConfig({ env });
     if (url.pathname === "/api/destination-weather") return handleDestinationWeather(request.method, url);
+    if (["/api/site-promotion", "/api/admin/site-promotion"].includes(url.pathname)) {
+      const admin = url.pathname.startsWith("/api/admin/");
+      if (admin) {
+        if (request.method !== "GET" && request.headers.get("Origin") !== url.origin) {
+          return json({ error: "This request could not be verified." }, 403);
+        }
+        const user = await readCurrentUser(request, env);
+        if (!user || user.email.toLowerCase() !== ADMIN_EMAIL || !user.providerVerified) {
+          return json({ error: "Admin access is required." }, user ? 403 : 401);
+        }
+      }
+      return sitePromotionResponse(request.method, admin, {
+        async read() {
+          const row = await env.DB.prepare("SELECT content_json, published FROM site_promotion WHERE id = 1").first();
+          return row ? { ...JSON.parse(row.content_json), published: row.published === 1 } : null;
+        },
+        publish(promotion) {
+          return env.DB.prepare(`INSERT INTO site_promotion (id, content_json, published) VALUES (1, ?, 1)
+            ON CONFLICT(id) DO UPDATE SET content_json = excluded.content_json, published = 1`)
+            .bind(JSON.stringify(promotion)).run();
+        },
+        unpublish() {
+          return env.DB.prepare("UPDATE site_promotion SET published = 0 WHERE id = 1").run();
+        },
+        async readBody() {
+          if (Number(request.headers.get("Content-Length")) > 4096) throw new Error("Banner update too large");
+          const body = await request.text();
+          if (body.length > 4096) throw new Error("Banner update too large");
+          return JSON.parse(body);
+        }
+      });
+    }
     if (url.pathname === "/api/destination-hotels") {
       if (request.method !== "GET") return json({ error: "Use GET to read hotel listings." }, 405);
       const destination = url.searchParams.get("destination") || "";
@@ -188,7 +222,7 @@ export default {
     if (accountResponse) return accountResponse;
     const supportResponse = await handleSupportChat(request, env, ctx);
     if (supportResponse) return supportResponse;
-    const submissionResponse = await handleSubmissionRequest(request, env);
+    const submissionResponse = await handleSubmissionRequest(request, env, ctx);
     if (submissionResponse) return submissionResponse;
 
     if (url.pathname === "/api/site-pages" && request.method === "GET") {
@@ -242,6 +276,16 @@ export default {
     if (url.pathname === "/api/admin/site-pages" && request.method !== "GET") return json({ error: "Use PUT to save page content." }, 405);
     if (url.pathname === "/api/chat") return handleChatRequest(request, env);
 
+    if (url.pathname === "/api/account/decision-events") {
+      if (request.method !== "GET") return json({ error: "Use GET to connect to request updates." }, 405);
+      if (request.headers.get("Origin") !== url.origin) return json({ error: "This request could not be verified." }, 403);
+      if (!env.SUBMISSION_HUB || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+        return json({ error: "Live request updates are unavailable." }, 426);
+      }
+      const user = await readCurrentUser(request, env);
+      if (!user) return json({ error: "Sign in to receive request updates." }, 401);
+      return accountDecisionHub(env, user.id).fetch(new Request("https://submission-hub/connect", request));
+    }
     if (request.method === "GET" && url.pathname === "/api/admin/events" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
       if (!sameOriginForWebSocket(request)) return json({ error: "This request could not be verified." }, 403);
       const admin = await readCurrentUser(request, env);
@@ -351,8 +395,9 @@ export class AdminSubmissionHub extends DurableObject {
       }
       return new Response(null, { status: 204 });
     }
-    if (url.pathname === "/broadcast" && request.method === "POST") {
-      const message = JSON.stringify({ type: "submissions_changed", at: Date.now() });
+    if (["/broadcast", "/broadcast-decisions"].includes(url.pathname) && request.method === "POST") {
+      const type = url.pathname === "/broadcast-decisions" ? "decisions_changed" : "submissions_changed";
+      const message = JSON.stringify({ type, at: Date.now() });
       let delivered = 0;
       for (const socket of this.ctx.getWebSockets()) {
         try { socket.send(message); delivered += 1; } catch { socket.close(1011, "Notification failed"); }

@@ -310,36 +310,7 @@ function initializeNoticeTicker() {
       <p>${notice} <a href="contact.html">Contact the trip team</a></p>
     </details>`);
 }
-function initializeSpecialOffer() {
-  const header = document.querySelector(".site-header");
-  if (!header || document.querySelector(".offer-banner")) return;
-  header.insertAdjacentHTML("afterend", `<aside class="offer-banner" aria-label="Special offer"><div class="container offer-banner-inner"><p class="offer-banner-copy mb-0"><i class="bi bi-stars" aria-hidden="true"></i><strong>Special offer</strong><span>Save 10% on select winter journeys</span><a href="upcoming-departures.html">Explore trips <i class="bi bi-arrow-right" aria-hidden="true"></i></a></p><div class="offer-countdown" aria-label="Offer countdown" data-offer-deadline="2026-12-01T23:59:59+05:30"><span class="offer-countdown-label">Ends in</span><span class="offer-countdown-unit"><b data-countdown-days>00</b><small>days</small></span><span class="offer-countdown-unit"><b data-countdown-hours>00</b><small>hrs</small></span><span class="offer-countdown-unit"><b data-countdown-minutes>00</b><small>min</small></span><span class="offer-countdown-unit"><b data-countdown-seconds>00</b><small>sec</small></span></div><p class="offer-expired mb-0" hidden>Offer ended. <a href="contact.html">Ask us about current offers</a></p></div></aside>`);
-  const countdown = document.querySelector(".offer-banner [data-offer-deadline]");
-  const deadline = new Date(countdown.dataset.offerDeadline).getTime();
-  let countdownTimer;
-  const updateCountdown = () => {
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) {
-      countdown.hidden = true;
-      document.querySelector(".offer-banner-copy").hidden = true;
-      document.querySelector(".offer-expired").hidden = false;
-      window.clearInterval(countdownTimer);
-      return;
-    }
-    const days = Math.floor(remaining / 86400000);
-    const hours = Math.floor((remaining % 86400000) / 3600000);
-    const minutes = Math.floor((remaining % 3600000) / 60000);
-    const seconds = Math.floor((remaining % 60000) / 1000);
-    countdown.querySelector("[data-countdown-days]").textContent = String(days).padStart(2, "0");
-    countdown.querySelector("[data-countdown-hours]").textContent = String(hours).padStart(2, "0");
-    countdown.querySelector("[data-countdown-minutes]").textContent = String(minutes).padStart(2, "0");
-    countdown.querySelector("[data-countdown-seconds]").textContent = String(seconds).padStart(2, "0");
-  };
-  updateCountdown();
-  countdownTimer = window.setInterval(updateCountdown, 1000);
-}
 initializeNoticeTicker();
-initializeSpecialOffer();
 const headerAuthActions = document.querySelector(".site-header .header-actions");
 headerAuthActions?.querySelector('a[href="trip-planner.html"]')?.insertAdjacentHTML("beforebegin", `
   <button class="btn header-trip-guide" type="button" data-open-trip-guide aria-controls="aiChatPanel" aria-expanded="false">
@@ -841,10 +812,10 @@ function authPopupTemplate() {
           </section>
           <section class="auth-account-requests" aria-labelledby="authRequestsTitle">
             <div class="auth-account-requests-heading">
-              <h3 id="authRequestsTitle"><i class="bi bi-compass" aria-hidden="true"></i> Trip requests</h3>
+              <h3 id="authRequestsTitle" tabindex="-1"><i class="bi bi-bell" aria-hidden="true"></i> Requests &amp; notifications</h3>
               <button class="auth-account-refresh" type="button" aria-label="Refresh notifications and trip requests">Refresh</button>
             </div>
-            <p class="auth-account-loading" role="status">Loading your requests?</p>
+            <p class="auth-account-loading" role="status">Loading your requests…</p>
             <ul></ul>
           </section>
           <a class="btn btn-outline-navy mt-3" href="/support-chat"><i class="bi bi-chat-dots me-2" aria-hidden="true"></i>Chat with TREKKING</a>
@@ -1003,84 +974,220 @@ function setupAuthPopup() {
   });
   profilePhotoRemove.addEventListener("click", removeProfilePhoto);
 
-  let accountRequestsLoading = false;
-  let pendingDecisionUserId = "";
-  const pendingDecisionStatuses = new Map();
+  const requestList = accountRequests.querySelector("ul");
+  const requestStatus = accountRequests.querySelector(".auth-account-loading");
+  const requestRefresh = accountRequests.querySelector(".auth-account-refresh");
+  const requestTypes = { booking: "Booking request", planner: "Trip plan", contact: "Enquiry", photo: "Traveller photo" };
+  let accountKey = "";
+  let requestController;
+  let refreshQueued = false;
+  let requestsSignature;
+  let lastRequestsRefresh = 0;
+  let seenDecisions = Object.create(null);
+  let pendingDecisions = [];
+  let decisionSocket;
+  let reconnectAfter = 0;
+  let reconnectDelay = 1_000;
+
+  function decisionStorageKey() {
+    return `trekking-seen-decisions-v2:${signedInUser.id}`;
+  }
+
+  function readSeenDecisions() {
+    try { Object.assign(seenDecisions, JSON.parse(localStorage.getItem(decisionStorageKey()) || "{}")); }
+    catch { /* Keep acknowledgements for this page if storage is unavailable. */ }
+  }
+
+  function saveSeenDecisions() {
+    try { localStorage.setItem(decisionStorageKey(), JSON.stringify(seenDecisions)); }
+    catch { /* The account history is still available. */ }
+  }
+
   function acknowledgeDecisionNotifications() {
-    if (!signedInUser || pendingDecisionUserId !== signedInUser.id) return;
-    const notificationKey = `trekking-seen-decisions-v2:${signedInUser.id}`;
-    let seenDecisions = {};
-    try { seenDecisions = JSON.parse(localStorage.getItem(notificationKey) || "{}"); } catch { seenDecisions = {}; }
-    for (const [reference, decisionStatus] of pendingDecisionStatuses) seenDecisions[reference] = decisionStatus;
-    try { localStorage.setItem(notificationKey, JSON.stringify(seenDecisions)); } catch { /* Account requests remain available as the notification history. */ }
-    pendingDecisionStatuses.clear();
+    if (!signedInUser) return;
+    readSeenDecisions();
+    for (const decision of pendingDecisions) seenDecisions[decision.reference] = decisionStamp(decision);
+    saveSeenDecisions();
+    pendingDecisions = [];
+    decisionSoundPending = false;
     document.querySelector("#siteDecisionNotification")?.remove();
   }
-  async function loadAccountRequests() {
-    if (!signedInUser || accountRequestsLoading) return;
-    accountRequestsLoading = true;
-    const requestedEmail = signedInUser.email;
-    const list = accountRequests.querySelector("ul");
-    const loadingMessage = accountRequests.querySelector(".auth-account-loading");
-    const refreshButton = accountRequests.querySelector(".auth-account-refresh");
-    refreshButton.disabled = true;
-    if (!list.childElementCount) loadingMessage.textContent = "Loading your requests…";
+
+  function renderRequests(requests) {
+    const signature = JSON.stringify(requests);
+    if (signature === requestsSignature) return;
+    requestsSignature = signature;
+    const rows = requests.map(request => {
+      const item = document.createElement("li");
+      const title = document.createElement("strong");
+      title.textContent = request.trip;
+      const detail = document.createElement("span");
+      detail.textContent = `${requestTypes[request.type] || "Request"} · ${request.status}${request.paymentStatus === "paid" ? " · Deposit paid" : ""}`;
+      item.append(title, detail);
+      if (request.type === "booking") {
+        const statusLink = document.createElement("a");
+        statusLink.href = bookingStatusHref(request.reference);
+        statusLink.textContent = "View booking status";
+        item.append(statusLink);
+      }
+      if (request.notification) {
+        const notification = document.createElement("span");
+        notification.className = `auth-request-notification is-${request.status}`;
+        notification.textContent = request.notification;
+        item.append(notification);
+      }
+      return item;
+    });
+    requestList.replaceChildren(...rows);
+  }
+
+  function renderDecisionNotifications(decisions) {
+    readSeenDecisions();
+    let upgraded = false;
+    pendingDecisions = decisions.filter(decision => {
+      if (!decision.notification) return false;
+      if (seenDecisions[decision.reference] === decision.status) {
+        seenDecisions[decision.reference] = decisionStamp(decision);
+        upgraded = true;
+      }
+      return seenDecisions[decision.reference] !== decisionStamp(decision);
+    });
+    if (upgraded) saveSeenDecisions();
+    if (!pendingDecisions.length) {
+      document.querySelector("#siteDecisionNotification")?.remove();
+      return;
+    }
+    showDecisionNotification(pendingDecisions, acknowledgeDecisionNotifications, () => {
+      open(true);
+      if (!overlay.classList.contains("is-open")) return;
+      acknowledgeDecisionNotifications();
+      const heading = accountRequests.querySelector("h3");
+      heading.focus();
+      heading.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  async function loadAccountRequests(queueIfLoading = false) {
+    if (!signedInUser) return;
+    if (requestController) {
+      refreshQueued ||= queueIfLoading;
+      return;
+    }
     const controller = new AbortController();
+    requestController = controller;
+    requestRefresh.disabled = true;
+    if (!requestList.childElementCount && !requestsSignature) requestStatus.textContent = "Loading your requests…";
     const timeout = window.setTimeout(() => controller.abort(), 12_000);
     try {
-      const response = await fetch(`/api/account/requests?_=${Date.now()}`, { cache: "no-store", signal: controller.signal });
+      const response = await fetch("/api/account/requests", { cache: "no-store", signal: controller.signal });
+      if (requestController !== controller) return;
+      if (response.status === 401) {
+        signedInUser = null;
+        renderAccountState();
+        return;
+      }
       const result = await response.json();
-      if (signedInUser?.email !== requestedEmail) return;
+      if (requestController !== controller) return;
       if (!response.ok) throw new Error(result.error || "Requests could not be loaded.");
       if (!Array.isArray(result.requests)) throw new Error("The server returned an invalid requests list.");
-      list.replaceChildren();
-      loadingMessage.textContent = result.requests.length ? "" : "No trip requests yet.";
-      const notificationKey = `trekking-seen-decisions-v2:${signedInUser.id}`;
-      let seenDecisions = {};
-      try { seenDecisions = JSON.parse(localStorage.getItem(notificationKey) || "{}"); } catch { seenDecisions = {}; }
-      if (pendingDecisionUserId !== signedInUser.id) {
-        pendingDecisionUserId = signedInUser.id;
-        pendingDecisionStatuses.clear();
-      }
-      result.requests.forEach(request => {
-        const item = document.createElement("li");
-        const title = document.createElement("strong");
-        title.textContent = request.trip;
-        const detail = document.createElement("span");
-        detail.textContent = `${request.type === "booking" ? "Booking request" : "Trip plan"} · ${request.status}${request.paymentStatus === "paid" ? " · Deposit paid" : ""}`;
-        item.append(title, detail);
-        if (request.type === "booking") {
-          const statusLink = document.createElement("a");
-          statusLink.href = bookingStatusHref(request.reference);
-          statusLink.textContent = "View booking status";
-          item.append(statusLink);
-        }
-        if (request.notification) {
-          const notification = document.createElement("span");
-          notification.className = `auth-request-notification is-${request.status}`;
-          notification.textContent = `Notification: ${request.notification}`;
-          item.append(notification);
-          if (seenDecisions[request.reference] !== request.status) pendingDecisionStatuses.set(request.reference, request.status);
-        }
-        list.append(item);
-      });
-      const pendingDecisions = result.requests.filter(request => pendingDecisionStatuses.get(request.reference) === request.status);
-      if (pendingDecisions.length) showDecisionNotification(pendingDecisions, () => {
-        acknowledgeDecisionNotifications();
-        authPopupController?.open(true);
-      });
+      lastRequestsRefresh = Date.now();
+      const decisions = Array.isArray(result.decisions) ? result.decisions : result.requests.filter(request => request.notification);
+      const requests = new Map([...decisions, ...result.requests].map(request => [request.reference, request]));
+      renderRequests([...requests.values()]);
+      requestStatus.textContent = requests.size ? "" : "No requests or notifications yet.";
+      renderDecisionNotifications(decisions);
     } catch (error) {
-      if (signedInUser?.email === requestedEmail) loadingMessage.textContent = error.name === "AbortError"
-        ? "Requests are taking too long to load. Tap Refresh to try again."
-        : (error.message || "Requests could not be loaded. Tap Refresh to try again.");
+      if (requestController === controller) {
+        lastRequestsRefresh = 0;
+        if (!requestsSignature) {
+          requestStatus.textContent = error.name === "AbortError"
+            ? "Requests are taking too long to load. Tap Refresh to try again."
+            : (error.message || "Requests could not be loaded. Tap Refresh to try again.");
+        }
+      }
     } finally {
       window.clearTimeout(timeout);
-      refreshButton.disabled = false;
-      accountRequestsLoading = false;
+      if (requestController === controller) {
+        requestController = null;
+        requestRefresh.disabled = false;
+        if (refreshQueued) {
+          refreshQueued = false;
+          loadAccountRequests();
+        }
+      }
     }
   }
 
-  accountRequests.querySelector(".auth-account-refresh").addEventListener("click", () => loadAccountRequests());
+  function disconnectDecisionSocket() {
+    const socket = decisionSocket;
+    decisionSocket = null;
+    socket?.close();
+  }
+
+  function connectDecisionSocket() {
+    if (!signedInUser || decisionSocket || document.hidden || Date.now() < reconnectAfter || !window.WebSocket) return;
+    const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    let socket;
+    try { socket = new WebSocket(`${protocol}//${location.host}/api/account/decision-events`); }
+    catch { return; }
+    decisionSocket = socket;
+    socket.addEventListener("open", () => {
+      if (decisionSocket !== socket) return;
+      reconnectDelay = 1_000;
+      loadAccountRequests(true);
+    });
+    socket.addEventListener("message", event => {
+      if (decisionSocket !== socket) return;
+      try {
+        if (JSON.parse(event.data).type === "decisions_changed") loadAccountRequests(true);
+      } catch { /* Ignore an invalid update signal. */ }
+    });
+    socket.addEventListener("close", () => {
+      if (decisionSocket !== socket) return;
+      decisionSocket = null;
+      reconnectAfter = Date.now() + reconnectDelay;
+      reconnectDelay = Math.min(reconnectDelay * 2, 60_000);
+      if (!document.hidden) loadAccountRequests(true);
+    });
+  }
+
+  function syncDecisionAccount() {
+    const key = signedInUser ? `${signedInUser.id}:${signedInUser.email}` : "";
+    if (accountKey === key) return;
+    accountKey = key;
+    requestController?.abort();
+    requestController = null;
+    refreshQueued = false;
+    lastRequestsRefresh = reconnectAfter = 0;
+    reconnectDelay = 1_000;
+    disconnectDecisionSocket();
+    seenDecisions = Object.create(null);
+    pendingDecisions = [];
+    decisionSoundPending = false;
+    requestsSignature = undefined;
+    requestList.replaceChildren();
+    requestStatus.textContent = "Loading your requests…";
+    requestRefresh.disabled = false;
+    document.querySelector("#siteDecisionNotification")?.remove();
+  }
+
+  function refreshVisibleDecisions() {
+    if (!signedInUser || document.hidden) return;
+    connectDecisionSocket();
+    loadAccountRequests(true);
+  }
+
+  requestRefresh.addEventListener("click", () => loadAccountRequests(true));
+  document.addEventListener("visibilitychange", refreshVisibleDecisions);
+  window.addEventListener("online", () => {
+    reconnectAfter = 0;
+    refreshVisibleDecisions();
+  });
+  window.addEventListener("storage", event => {
+    if (signedInUser && event.key === decisionStorageKey()) renderDecisionNotifications(pendingDecisions);
+  });
+  window.addEventListener("pageshow", event => { if (event.persisted) refreshVisibleDecisions(); });
+  window.addEventListener("pagehide", disconnectDecisionSocket);
 
   function renderAccountState() {
     const focusWasInGuestView = guestView.contains(document.activeElement);
@@ -1098,12 +1205,8 @@ function setupAuthPopup() {
       startPassword.hidden = false;
       updateProviderVisibility();
     }
-    if (!signedInUser) {
-      pendingDecisionStatuses.clear();
-      document.querySelector("#siteDecisionNotification")?.remove();
-      accountRequests.querySelector("ul").replaceChildren();
-      accountRequests.querySelector(".auth-account-loading").textContent = "Loading your requests…";
-    } else {
+    syncDecisionAccount();
+    if (signedInUser) {
       title.textContent = "Your account";
       status.textContent = "";
       const preview = profilePhoto.querySelector("[data-profile-photo-preview]");
@@ -1139,6 +1242,7 @@ function setupAuthPopup() {
       button.setAttribute("aria-label", signedInUser ? "Account profile" : "Sign in or create an account");
       button.title = signedInUser ? "Account profile" : "Sign in or create an account";
     });
+    connectDecisionSocket();
     loadAccountRequests();
 
     window.dispatchEvent(new CustomEvent("trekking-auth-state", { detail: { user: signedInUser } }));
@@ -1429,7 +1533,10 @@ function setupAuthPopup() {
     showAccountAfterSignup();
   }).catch(() => {});
   window.setInterval(() => {
-    if (signedInUser && !document.hidden) loadAccountRequests();
+    if (!signedInUser || document.hidden) return;
+    connectDecisionSocket();
+    const live = decisionSocket && decisionSocket.readyState === WebSocket.OPEN;
+    if (!live || Date.now() - lastRequestsRefresh >= 60_000) loadAccountRequests();
   }, 5_000);
   document.addEventListener("click", event => {
     const trigger = event.target.closest("[data-open-auth]");
@@ -2857,6 +2964,7 @@ async function resolveBookingStatus(kind) {
 const adminSections = {
   forms: { title: "Submitted forms", icon: "inbox", description: "Review booking requests, enquiries, and newsletter signups." },
   accounts: { title: "Accounts", icon: "people", description: "View members, check active sign-ins, and manage account access." },
+  promotions: { title: "Offers & announcements", icon: "megaphone", description: "Publish an offer, coupon code, or announcement in the banner visitors see below the site header." },
   chat: { title: "Live chat", icon: "chat-dots", description: "Reply to members and share files in private conversations." },
   content: { title: "Page content", icon: "file-text", description: "Choose a website page and click outlined text to edit it." },
   images: { title: "Page images", icon: "images", description: "Replace image URLs and update alternative text and responsive sources." },
@@ -2882,6 +2990,7 @@ function adminPage(section) {
   const reviewsSubmissions = section === "forms" || section === "photos";
   const screen = section === "forms" ? adminFormsMarkup()
     : section === "chat" ? '<div data-support-chat></div>'
+    : section === "promotions" ? '<div data-admin-promotion><p class="admin-status" role="status">Loading banner…</p></div>'
     : section === "accounts" ? `<form class="admin-account-search d-flex flex-wrap align-items-end gap-2 mb-3" data-admin-account-search>
       <div><label for="admin-account-query" class="form-label">Search accounts</label><input class="form-control" id="admin-account-query" type="search" name="q" maxlength="120" placeholder="Name or email"></div>
       <button class="btn btn-outline-navy" type="submit">Search</button>
@@ -4089,7 +4198,7 @@ function setupAdminDashboard() {
           actions.querySelectorAll("button").forEach(item => { item.disabled = true; });
           status.textContent = `Saving ${nextStatus} decision…`;
           try {
-            const result = await postLocalRequest(`/api/admin/inquiries/${encodeURIComponent(inquiry.reference)}`, { status: nextStatus }, "PATCH");
+            const result = await postLocalRequest(`/api/admin/inquiries/${encodeURIComponent(inquiry.reference)}`, { status: nextStatus, resend: inquiry.status === nextStatus }, "PATCH");
             if (controls.hidden) return;
             const updated = currentInquiries.find(item => item.reference === inquiry.reference);
             if (updated) Object.assign(updated, { status: result.status, reviewedAt: result.reviewedAt });
@@ -4735,11 +4844,13 @@ function route() {
   blogPaginationCleanup?.();
   blogPaginationCleanup = null;
   main.innerHTML = html;
-  if (parts[0] === "destination" && !new URLSearchParams(location.search).has("cms-import")) {
+  if ((path === "destinations" || parts[0] === "destination") && !new URLSearchParams(location.search).has("cms-import")) {
     destinationWeatherController = new AbortController();
     const { signal } = destinationWeatherController;
-    import("./destination-weather.js").then(({ mountDestinationWeather }) => {
-      if (!signal.aborted) mountDestinationWeather(main, parts[1], signal);
+    import("./destination-weather.js").then(({ mountDestinationWeather, mountDestinationsWeather }) => {
+      if (signal.aborted) return;
+      if (path === "destinations") mountDestinationsWeather(main, signal);
+      else mountDestinationWeather(main, parts[1], signal);
     }).catch(() => {});
   }
   if (path === "contact" && !main.querySelector('a[href="/support-chat"]')) {
@@ -4907,6 +5018,12 @@ function route() {
   if (admin === "forms") setupAdminDashboard();
   else if (admin === "photos") setupAdminPhotoReview();
   else if (admin === "accounts") setupAdminAccounts();
+  else if (admin === "promotions") {
+    const panel = main.querySelector("[data-admin-promotion]");
+    import("./site-promotion.js").then(({ mountAdminPromotion }) => mountAdminPromotion(panel)).catch(() => {
+      panel.querySelector("[role=status]").textContent = "The banner editor could not be loaded. Refresh to try again.";
+    });
+  }
   else if (admin === "chat" || path === "support-chat") {
     supportChatController = new AbortController();
     const { signal } = supportChatController;
@@ -5080,14 +5197,11 @@ function installDecisionSoundUnlock() {
   document.addEventListener("pointerdown", unlock);
   document.addEventListener("keydown", unlock);
 }
-async function playDecisionNotificationSound() {
+function playDecisionNotificationSound() {
   const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
   if (!AudioContextConstructor) return;
   try {
     decisionAudioContext ||= new AudioContextConstructor();
-    if (decisionAudioContext.state === "suspended") {
-      try { await decisionAudioContext.resume(); } catch { /* Wait for a user gesture to unlock audio. */ }
-    }
     if (decisionAudioContext.state !== "running") {
       decisionSoundPending = true;
       installDecisionSoundUnlock();
@@ -5109,8 +5223,11 @@ async function playDecisionNotificationSound() {
   } catch { /* Keep the in-site notification available when audio is blocked. */ }
 }
 
-function showDecisionNotification(decisions, onAcknowledge) {
-  if (!decisions.length) return;
+function decisionStamp(decision) {
+  return `${decision.status}:${decision.reviewedAt || ""}`;
+}
+
+function showDecisionNotification(decisions, onAcknowledge, onView) {
   let notice = document.querySelector("#siteDecisionNotification");
   if (!notice) {
     notice = document.createElement("section");
@@ -5120,42 +5237,33 @@ function showDecisionNotification(decisions, onAcknowledge) {
     notice.setAttribute("aria-live", "polite");
     document.body.append(notice);
   }
-  const signature = decisions.map(item => `${item.reference}:${item.status}`).join("|");
+  const signature = JSON.stringify(decisions.map(decision => [decision.reference, decisionStamp(decision)]));
   if (notice.dataset.signature === signature) return;
   notice.dataset.signature = signature;
-  notice.replaceChildren();
   const header = document.createElement("div");
   header.className = "site-decision-notification-header";
   const title = document.createElement("strong");
-  title.textContent = decisions.length === 1 ? "Booking update" : "Trip request updates";
+  const latest = decisions[0];
+  title.textContent = decisions.length === 1
+    ? (latest.type === "photo" ? "Photo review update" : "Request update")
+    : "New notifications";
   const dismiss = document.createElement("button");
   dismiss.className = "site-decision-notification-close";
   dismiss.type = "button";
   dismiss.setAttribute("aria-label", "Dismiss notification");
   dismiss.textContent = "×";
-  dismiss.addEventListener("click", () => {
-    onAcknowledge();
-    notice.remove();
-  });
+  dismiss.addEventListener("click", onAcknowledge);
   header.append(title, dismiss);
   const message = document.createElement("p");
   message.textContent = decisions.length === 1
-    ? `The trip team ${decisions[0].status} your request for ${decisions[0].trip}.`
-    : `The trip team updated ${decisions.length} of your requests. Open your account to review them.`;
+    ? latest.notification
+    : `You have ${decisions.length} updates from the TREKKING team.`;
   const view = document.createElement("button");
   view.className = "btn btn-primary-navy btn-sm";
   view.type = "button";
-  view.textContent = "View my requests";
-  view.addEventListener("click", () => {
-    onAcknowledge();
-    notice.remove();
-    authPopupController?.open(true);
-  });
-  notice.append(header, message, view);
-  showToast(decisions.length === 1
-    ? `The trip team ${decisions[0].status} your request for ${decisions[0].trip}.`
-    : `The trip team updated ${decisions.length} of your requests.`,
-    decisions.length === 1 && decisions[0].status === "rejected" ? "error" : "success");
+  view.textContent = "View notifications";
+  view.addEventListener("click", onView);
+  notice.replaceChildren(header, message, view);
   playDecisionNotificationSound();
 }
 
@@ -5416,6 +5524,11 @@ function setupSelectPickerDismissal() {
 }
 setupSelectPickerDismissal();
 route();
+if (main.dataset.staticPage !== "admin" && !new URLSearchParams(location.search).has("cms-import")) {
+  import("./site-promotion.js").then(({ mountPublicPromotion }) => {
+    mountPublicPromotion(document.querySelector(".site-header"));
+  }).catch(() => {});
+}
 document.querySelector("#mobileNav")?.addEventListener("click", event => {
   if (event.target.closest(".mobile-link, .mobile-submenu a")) {
     window.bootstrap?.Offcanvas.getInstance(event.currentTarget)?.hide();

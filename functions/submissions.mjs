@@ -1,6 +1,7 @@
 import { readCurrentUser } from "./auth.mjs";
 import { verifyRecaptcha } from "./recaptcha.mjs";
 import { resolveJourneyEnquiry, validateJourneyEnquiry } from "./journey-enquiry.mjs";
+import { accountDecisionHub, accountRequest } from "./account-decisions.mjs";
 
 export const ADMIN_EMAIL = "sayanmandal72011902@gmail.com";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -33,12 +34,30 @@ function sameOrigin(request) {
 }
 
 async function broadcastSubmissionUpdate(env) {
+  if (!env.SUBMISSION_HUB) return;
   try {
     const id = env.SUBMISSION_HUB.idFromName("admin-submissions");
     await env.SUBMISSION_HUB.get(id).fetch("https://submission-hub/broadcast", { method: "POST" });
   } catch (error) {
     console.error("Admin live update broadcast failed", error.name || "Error");
   }
+}
+
+async function broadcastAccountDecision(env, userId, email) {
+  if (!env.SUBMISSION_HUB) return;
+  try {
+    const recipient = userId || (await env.DB.prepare("SELECT id FROM auth_users WHERE email = ? AND email_verified = 1")
+      .bind(email).first())?.id;
+    if (recipient) await accountDecisionHub(env, recipient).fetch("https://submission-hub/broadcast-decisions", { method: "POST" });
+  } catch (error) {
+    console.error("Account live update broadcast failed", error.name || "Error");
+  }
+}
+
+function finishReviewInBackground(ctx, tasks) {
+  const updates = Promise.all(tasks);
+  if (ctx?.waitUntil) ctx.waitUntil(updates);
+  else return updates;
 }
 
 async function readBody(request) {
@@ -240,7 +259,7 @@ async function userTravelPhotos(request, env) {
   return json({ id, status: "pending", message: "Photo submitted for review. Only you can see it until an admin approves it." }, 201);
 }
 
-async function adminTravelPhotos(request, env) {
+async function adminTravelPhotos(request, env, ctx) {
   if (!sameOrigin(request)) return json({ error: "This request could not be verified." }, 403);
   const admin = await currentAdmin(request, env);
   if (admin.response) return admin.response;
@@ -257,10 +276,10 @@ async function adminTravelPhotos(request, env) {
   if (!["approved", "rejected"].includes(body?.status)) return json({ error: "Choose approve or reject." }, 400);
   const id = decodeURIComponent(match[1]);
   const reviewedAt = new Date().toISOString();
-  const result = await env.DB.prepare(`UPDATE community_travel_photos SET status = ?, reviewed_at = ?, reviewed_by = ?
-    WHERE id = ? AND status = 'pending'`).bind(body.status, reviewedAt, admin.user.email, id).run();
-  if (!result.meta?.changes) return json({ error: "This photo is no longer waiting for review." }, 404);
-  await broadcastSubmissionUpdate(env);
+  const photo = await env.DB.prepare(`UPDATE community_travel_photos SET status = ?, reviewed_at = ?, reviewed_by = ?
+    WHERE id = ? AND status = 'pending' RETURNING user_id`).bind(body.status, reviewedAt, admin.user.email, id).first();
+  if (!photo) return json({ error: "This photo is no longer waiting for review." }, 404);
+  await finishReviewInBackground(ctx, [broadcastAccountDecision(env, photo.user_id), broadcastSubmissionUpdate(env)]);
   return json({ id, status: body.status, reviewedAt });
 }
 
@@ -323,7 +342,40 @@ async function sendDecisionEmail(env, inquiry, status) {
   }
 }
 
-export async function handleSubmissionRequest(request, env) {
+function inquiryAccountRequest(row) {
+  return accountRequest({
+    reference: row.reference,
+    type: row.type,
+    status: row.status,
+    paymentStatus: row.payment_status,
+    trip: row.trip_name || row.trip || row.place || row.interest,
+    date: row.date || row.dates,
+    reviewedAt: row.reviewed_at
+  });
+}
+
+async function readAccountRequests(env, user) {
+  const owner = "(user_id = ? OR (user_id IS NULL AND email = ?))";
+  const email = user.email.toLowerCase();
+  const columns = "reference, type, status, payment_status, trip_name, trip, place, interest, date, dates, reviewed_at";
+  const [requests, reviewed, photos] = await env.DB.batch([
+    env.DB.prepare(`SELECT ${columns} FROM inquiries WHERE ${owner}
+      ORDER BY created_at DESC LIMIT 20`).bind(user.id, email),
+    env.DB.prepare(`SELECT ${columns} FROM inquiries WHERE ${owner} AND status IN ('accepted', 'rejected')
+      ORDER BY COALESCE(reviewed_at, created_at) DESC LIMIT 20`).bind(user.id, email),
+    env.DB.prepare(`SELECT id, caption, status, reviewed_at FROM community_travel_photos
+      WHERE user_id = ? AND status IN ('approved', 'rejected') ORDER BY reviewed_at DESC LIMIT 20`).bind(user.id)
+  ]);
+  const decisions = [
+    ...reviewed.results.map(inquiryAccountRequest),
+    ...photos.results.map(photo => accountRequest({
+      reference: photo.id, type: "photo", status: photo.status, trip: photo.caption, reviewedAt: photo.reviewed_at
+    }))
+  ].sort((a, b) => (b.reviewedAt || "").localeCompare(a.reviewedAt || "")).slice(0, 20);
+  return { requests: requests.results.map(inquiryAccountRequest), decisions };
+}
+
+export async function handleSubmissionRequest(request, env, ctx) {
   const url = new URL(request.url);
   const { pathname } = url;
   if (pathname === "/api/travel-photos") {
@@ -342,7 +394,7 @@ export async function handleSubmissionRequest(request, env) {
     }
   }
   if (pathname.startsWith("/api/admin/travel-photos")) {
-    try { return await adminTravelPhotos(request, env); }
+    try { return await adminTravelPhotos(request, env, ctx); }
     catch (error) {
       console.error("D1 community photo review failed", error.name || "Error");
       return json({ error: "Photo review is temporarily unavailable. Please try again." }, 500);
@@ -385,22 +437,11 @@ export async function handleSubmissionRequest(request, env) {
   if (pathname === "/api/account/requests" && request.method === "GET") {
     const user = await readCurrentUser(request, env);
     if (!user) return json({ error: "Sign in to view your trip requests." }, 401);
-    const result = await env.DB.prepare(`SELECT * FROM inquiries
-      WHERE (user_id = ? OR (user_id IS NULL AND email = ?)) AND type IN ('booking', 'planner')
-      ORDER BY created_at DESC LIMIT 20`).bind(user.id, user.email).all();
-    const requests = (result.results || []).map(row => ({
-      reference: row.reference,
-      type: row.type,
-      status: row.status,
-      paymentStatus: row.payment_status,
-      trip: row.trip_name || row.trip || row.place || "Trip planning request",
-      date: row.date || row.dates,
-      notification: ["accepted", "rejected"].includes(row.status)
-        ? `The trip team ${row.status} your ${row.type === "booking" ? "booking request" : "trip plan"}.`
-        : "",
-      reviewedAt: row.reviewed_at
-    }));
-    return json({ requests });
+    try { return json(await readAccountRequests(env, user)); }
+    catch (error) {
+      console.error("Account request history lookup failed", error.name || "Error");
+      return json({ error: "Requests and notifications are temporarily unavailable." }, 503);
+    }
   }
   if (pathname === "/api/admin/inquiries" && request.method === "GET") {
     if (!sameOrigin(request)) return json({ error: "This request could not be verified." }, 403);
@@ -432,20 +473,22 @@ export async function handleSubmissionRequest(request, env) {
     const status = body?.status;
     if (!["accepted", "rejected"].includes(status)) return json({ error: "Choose accept or reject for this submission." }, 400);
     const reference = decodeURIComponent(actionMatch[1]);
-    const reviewedAt = new Date().toISOString();
-    await env.DB.prepare("UPDATE inquiries SET status = ?, reviewed_at = ?, reviewed_by = ? WHERE reference = ?")
-      .bind(status, reviewedAt, admin.user.email, reference).run();
-    await broadcastSubmissionUpdate(env);
-    const inquiry = await env.DB.prepare("SELECT reference, type, status, name, email, trip_name, place, interest FROM inquiries WHERE reference = ?")
-      .bind(reference).first();
+    const fields = "reference, type, status, reviewed_at, user_id, name, email, trip_name, place, interest";
+    const resend = body.resend === true;
+    const updated = resend ? null : await env.DB.prepare(`UPDATE inquiries SET status = ?, reviewed_at = ?, reviewed_by = ?
+      WHERE reference = ? AND status <> ? RETURNING ${fields}`)
+      .bind(status, new Date().toISOString(), admin.user.email, reference, status).first();
+    const inquiry = updated || await env.DB.prepare(`SELECT ${fields} FROM inquiries WHERE reference = ?`).bind(reference).first();
     if (!inquiry) return json({ error: "Submitted form not found." }, 404);
-    const delivery = await sendDecisionEmail(env, inquiry, status);
-    const notificationMessage = delivery.sent
-      ? `Decision saved. Email notification sent to ${inquiry.email}.`
-      : delivery.reason === "email_not_configured"
-        ? "Decision saved. In-site notification is available; configure Resend to email the submitter."
-        : "Decision saved, but the email could not be delivered. The in-site notification is available; check the Resend configuration.";
-    return json({ reference, status, reviewedAt, emailSent: delivery.sent, notificationMessage });
+    if (!updated && inquiry.status !== status) return json({ error: "This decision changed. Refresh the submission before trying again." }, 409);
+    const emailQueued = Boolean((updated || resend) && env.RESEND_API_KEY && env.EMAIL_FROM);
+    const tasks = [];
+    if (updated) tasks.push(broadcastAccountDecision(env, inquiry.user_id, inquiry.email), broadcastSubmissionUpdate(env));
+    if (emailQueued) tasks.push(sendDecisionEmail(env, inquiry, status));
+    await finishReviewInBackground(ctx, tasks);
+    const notificationMessage = updated ? "Decision saved and available in account notifications." : "Decision already saved.";
+    const emailMessage = emailQueued ? " Email delivery queued." : resend ? " Email delivery is unavailable." : "";
+    return json({ reference, status, reviewedAt: inquiry.reviewed_at, notificationMessage: notificationMessage + emailMessage });
   }
   return null;
 }
