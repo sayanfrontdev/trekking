@@ -1,4 +1,7 @@
+import { featureEnabled } from "../../site-feature-policy.mjs";
+
 export async function onRequestGet({ env, params }) {
+  if (!featureEnabled("REMOTE_SITE_CONTENT")) return new Response(null, { status: 404 });
   const assetKey = params.asset;
   const result = await env.DB.prepare(
     "SELECT mime_type, data FROM site_assets WHERE asset_key = ? ORDER BY chunk_index"

@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -8,6 +9,10 @@ import { applicationDefault, cert, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { handleDestinationWeather } from "./functions/destination-weather.mjs";
 import { sitePromotionResponse } from "./functions/site-promotion.mjs";
+import siteFeatureDefaults from "./functions/site-feature-values.mjs";
+import { disabledApiFeature, featureEnabled } from "./functions/site-feature-policy.mjs";
+import { browserFeatureConfig, readFeatureConfig } from "./scripts/feature-config.mjs";
+import { verifyRecaptcha } from "./functions/recaptcha.mjs";
 import { accountRequest } from "./functions/account-decisions.mjs";
 import { formatSiteSearchContext, siteSearchInstruction } from "./functions/site-search-context.mjs";
 import { resolveJourneyEnquiry, validateJourneyEnquiry } from "./functions/journey-enquiry.mjs";
@@ -18,6 +23,8 @@ import { galleryPreviewSize, galleryReactionResponse, galleryReactionSummaries }
 const moduleUrl = typeof import.meta.url === "string" ? import.meta.url : "";
 const root = moduleUrl ? path.dirname(fileURLToPath(moduleUrl)) : process.cwd();
 try { process.loadEnvFile?.(path.join(root, ".env")); } catch { /* Optional local env file. */ }
+const featureFile = path.join(root, "features.env");
+const siteFeatures = existsSync(featureFile) ? readFeatureConfig(featureFile) : siteFeatureDefaults;
 
 const mimeTypes = {
   ".css": "text/css; charset=utf-8",
@@ -31,6 +38,7 @@ const mimeTypes = {
   ".mp4": "video/mp4",
   ".png": "image/png",
   ".svg": "image/svg+xml",
+  ".woff2": "font/woff2",
   ".webp": "image/webp"
 };
 const requestCounts = new Map();
@@ -317,7 +325,7 @@ async function oauthLogin(provider, claims, name, response) {
   }
   if (!user) return sendOAuthError(response, 409, "That email is already linked to a different social account.");
   const account = await createSession(user, response, email);
-  response.writeHead(303, { Location: account.isAdmin ? "/admin" : "/", "Cache-Control": "no-store" });
+  response.writeHead(303, { Location: account.isAdmin && featureEnabled("ADMIN_PANEL", siteFeatures) ? "/admin" : "/", "Cache-Control": "no-store" });
   response.end();
 }
 
@@ -433,6 +441,15 @@ async function readJson(request, maxBytes = 16_000) {
   return body;
 }
 
+async function checkRecaptcha(request, response, body) {
+  if (siteFeatures.RECAPTCHA !== true) return true;
+  const url = new URL(request.url, `http://${request.headers.host || "localhost"}`);
+  const captcha = await verifyRecaptcha(body.recaptchaToken, process.env.RECAPTCHA_API_KEY || process.env.RECAPTCHA_SECRET_KEY,
+    new Request(url, { headers: { "User-Agent": request.headers["user-agent"] || "" } }), true);
+  if (!captcha.ok) sendJson(response, 400, { error: captcha.error });
+  return captcha.ok;
+}
+
 function allowRequest(request) {
   const now = Date.now();
   const key = request.socket.remoteAddress || "unknown";
@@ -460,6 +477,7 @@ async function handleChat(request, response) {
     return sendJson(response, status, { error: status === 413 ? "That conversation is too long. Start a new chat." : "The message could not be read." });
   }
 
+  if (!await checkRecaptcha(request, response, body)) return;
   const messages = Array.isArray(body?.messages) ? body.messages.slice(-20) : [];
   const input = messages
     .filter(message => ["user", "assistant"].includes(message?.role) && typeof message.content === "string")
@@ -543,6 +561,7 @@ async function handleInquiry(request, response, type, isJourneyEnquiry = false) 
   let body;
   try { body = await readJson(request); } catch { return sendJson(response, 400, { error: "The form could not be read." }); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return sendJson(response, 400, { error: "The form could not be read." });
+  if (!await checkRecaptcha(request, response, body)) return;
   const name = type === "booking" ? cleanText(user.name, 120) : cleanText(body.name, 120).trim();
   const email = type === "booking" ? cleanText(user.email, 254).toLowerCase() : cleanText(body.email, 254).toLowerCase();
   if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -595,6 +614,7 @@ async function handleNewsletterSignup(request, response) {
   if (!allowRequest(request)) return sendJson(response, 429, { error: "Please wait a moment before trying again." });
   let body;
   try { body = await readJson(request); } catch { return sendJson(response, 400, { error: "The signup could not be read." }); }
+  if (!await checkRecaptcha(request, response, body)) return;
   const email = cleanText(body.email, 254).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return sendJson(response, 400, { error: "Enter a valid email address." });
   const alreadySubscribed = await updateStore(store => {
@@ -656,6 +676,7 @@ async function handleAuth(request, response, action) {
   let body;
   try { body = await readJson(request); } catch { return sendJson(response, 400, { error: "The account details could not be read." }); }
   if (!body || typeof body !== "object") return sendJson(response, 400, { error: "Invalid account request." });
+  if (action !== "setup-password" && !await checkRecaptcha(request, response, body)) return;
   if (action === "setup-password") {
     if (!request.headers.origin) return sendJson(response, 403, { error: "This request could not be verified." });
     const member = await currentUser(request);
@@ -753,6 +774,7 @@ async function handleForgotPassword(request, response) {
   }
   let body;
   try { body = await readJson(request); } catch { return sendJson(response, 400, { error: "The email address could not be read." }); }
+  if (!await checkRecaptcha(request, response, body)) return;
   const email = cleanText(body.email, 254).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return sendJson(response, 400, { error: "Enter a valid email address." });
   const store = await readStore();
@@ -786,6 +808,7 @@ async function handleResetPassword(request, response) {
   if (!sameOrigin(request)) return sendJson(response, 403, { error: "This request could not be verified." });
   let body;
   try { body = await readJson(request); } catch { return sendJson(response, 400, { error: "The reset details could not be read." }); }
+  if (!await checkRecaptcha(request, response, body)) return;
   const token = typeof body.token === "string" ? body.token : "";
   const password = typeof body.password === "string" ? body.password : "";
   if (!token || password.length < 12 || password.length > 128) {
@@ -902,7 +925,7 @@ async function handleSitePromotion(request, response, admin) {
       });
     },
     readBody: () => readJson(request, 4096)
-  }, process.env);
+  }, featureEnabled("AI_OFFER_THEMES", siteFeatures) && featureEnabled("OFFER_ANIMATIONS", siteFeatures) ? process.env : {});
   response.writeHead(result.status, Object.fromEntries(result.headers));
   response.end(await result.text());
 }
@@ -1114,6 +1137,9 @@ async function handleGalleryReactions(request, response, url) {
 
 async function handleRequest(request, response) {
   const url = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
+  if (disabledApiFeature(url, request.method, siteFeatures)) {
+    return sendJson(response, 404, { error: "This feature is currently turned off." });
+  }
   if (url.pathname === "/api/booking-map-config" && request.method === "GET") {
     return sendJson(response, 200, { key: process.env.GOOGLE_MAPS_BROWSER_KEY || "" });
   }
@@ -1143,7 +1169,10 @@ async function handleRequest(request, response) {
   if (url.pathname === "/api/payments/verify") return handleVerifyPayment(request, response);
   if (url.pathname.startsWith("/api/bookings/")) return handleBookingStatus(request, response, decodeURIComponent(url.pathname.slice("/api/bookings/".length)));
   if (url.pathname === "/api/auth/providers" && request.method === "GET") {
-    return sendJson(response, 200, { providers: { google: oauthProviderReady("google"), apple: oauthProviderReady("apple") } });
+    return sendJson(response, 200, { providers: {
+      google: featureEnabled("GOOGLE_SIGN_IN", siteFeatures) && oauthProviderReady("google"),
+      apple: featureEnabled("APPLE_SIGN_IN", siteFeatures) && oauthProviderReady("apple")
+    } });
   }
   if (url.pathname === "/api/account/requests") return handleAccountRequests(request, response);
   if (url.pathname.startsWith("/api/auth/")) return handleAuth(request, response, url.pathname.slice("/api/auth/".length));
@@ -1174,14 +1203,20 @@ async function handleRequest(request, response) {
   }
 
   const page = pathname === "/" ? "/index.html" : /^\/[a-z0-9-]+$/i.test(pathname) ? `${pathname}.html` : pathname;
+  if (page === "/admin.html" && (!featureEnabled("ADMIN_PANEL", siteFeatures) || !featureEnabled("ACCOUNTS", siteFeatures))) {
+    response.writeHead(404);
+    return response.end(request.method === "HEAD" ? undefined : "Site administration is currently turned off.");
+  }
   const publicFile = /^\/[a-z0-9-]+\.html$/i.test(page)
     || ["/app.js", "/booking-map.js", "/booking-destinations.js", "/destination-weather.js", "/site-promotion.js", "/offer-themes.js", "/phone-input.js", "/styles.css", "/images/IMAGE-CREDITS.md"].includes(page)
     || /^\/vendor\/intl-tel-input\/(?:css\/intlTelInput\.min\.css|js\/intlTelInputWithUtils\.js|img\/flags(?:@2x)?\.webp)$/.test(page)
+    || /^\/vendor\/(?:bootstrap\/bootstrap(?:\.bundle\.min\.js|\.min\.css)|bootstrap-icons\/(?:bootstrap-icons\.min\.css|fonts\/bootstrap-icons\.woff2)|fonts\/(?:fonts\.css|(?:dm-sans|manrope)-latin(?:-ext)?\.woff2))$/.test(page)
     || /^\/images\/[a-z0-9_.-]+\.(?:jpe?g|png|svg|webp|ico|mp4)$/i.test(page);
   try {
     if (!publicFile) throw new Error("not_found");
     const filePath = path.join(root, page);
-    const content = await readFile(filePath);
+    const file = await readFile(filePath);
+    const content = page === "/app.js" ? Buffer.from(browserFeatureConfig(file.toString("utf8"), siteFeatures)) : file;
     const extension = path.extname(filePath).toLowerCase();
     const headers = {
       "Content-Type": mimeTypes[extension] || "application/octet-stream",

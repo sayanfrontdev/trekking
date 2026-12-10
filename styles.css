@@ -60,6 +60,7 @@
 }
 
 * { box-sizing: border-box; }
+[data-feature-off] { display: none !important; }
 html { scrollbar-color: var(--brand) var(--surface-soft); scrollbar-width: thin; }
 html, body { max-width: 100%; overflow-x: clip; }
 *::-webkit-scrollbar { width: calc(10 * var(--design-px)); height: calc(10 * var(--design-px)); }

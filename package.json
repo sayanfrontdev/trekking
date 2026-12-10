@@ -11,7 +11,7 @@
     "migrate:d1:seed": "npx wrangler d1 migrations apply trekking --remote",
     "migrate:d1:assets": "node scripts/seed-d1-assets.mjs && npx wrangler d1 migrations apply trekking --remote",
     "deploy:d1:api": "npx wrangler deploy --config wrangler.content-worker.toml",
-    "deploy:cloudflare": "npm run build && npx wrangler deploy --config wrangler.toml"
+    "deploy:cloudflare": "npx wrangler deploy --config wrangler.toml"
   },
   "dependencies": {
     "firebase-admin": "^13.4.0",

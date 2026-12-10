@@ -1,6 +1,82 @@
+const siteFeatures = /* SITE_FEATURE_VALUES */ {};
+const featureOn = (...names) => names.every(name => siteFeatures[name] !== false);
+const pageFeatures = {
+  about: ["ABOUT_PAGE"],
+  destinations: ["DESTINATIONS"],
+  destination: ["DESTINATIONS"],
+  hotels: ["DESTINATIONS", "DESTINATION_HOTELS"],
+  packages: ["TOUR_PACKAGES"],
+  trip: ["TOUR_PACKAGES"],
+  "trip-detail": ["TOUR_PACKAGES"],
+  trekking: ["TREKKING"],
+  "weekend-trips": ["WEEKEND_TRIPS"],
+  departures: ["UPCOMING_DEPARTURES"],
+  "trip-results": ["TRIP_SEARCH"],
+  blog: ["JOURNAL"],
+  reviews: ["REVIEWS"],
+  faq: ["FAQ_PAGE"],
+  gallery: ["GALLERY"],
+  "community-photos": ["ACCOUNTS", "COMMUNITY_PHOTOS"],
+  booking: ["ACCOUNTS", "BOOKING_REQUESTS"],
+  confirmation: ["BOOKING_STATUS"],
+  payment: ["BOOKING_STATUS"],
+  "payment-success": ["BOOKING_STATUS", "DEPOSIT_PAYMENTS"],
+  "payment-failed": ["BOOKING_STATUS", "DEPOSIT_PAYMENTS"],
+  planner: ["TRIP_PLANNER"],
+  "journey-enquiry": ["JOURNEY_ENQUIRIES"],
+  "support-chat": ["ACCOUNTS", "SUPPORT_CHAT"],
+  "reset-password": ["ACCOUNTS", "PASSWORD_SIGN_IN", "PASSWORD_RESET"],
+  admin: ["ACCOUNTS", "ADMIN_PANEL"]
+};
+const pageFeatureOn = route => featureOn(...(pageFeatures[route.split("/")[0]] || []));
+
+function hideInactiveFeatures(root) {
+  const controls = [
+    ["TRAVEL_NOTICE", ".announcement-bar"],
+    ["ACCOUNTS", "[data-open-auth]"],
+    ["AI_TRIP_GUIDE", "[data-open-trip-guide], [data-ai-prompt], [data-trip-guide-form], .trip-guide-prompts"],
+    ["TRIP_SEARCH", ".hero-search-wrap"],
+    ["TRIP_FILTERS", "[data-trip-filter], #tripSort"],
+    ["JOURNAL_FILTERS", "#articleSearch, [data-article-filter], [data-category-jump]"],
+    ["DESTINATIONS", ".home-destinations"],
+    ["CONTACT_FORM", "form[data-message]:has(#contactName)"],
+    ["NEWSLETTER", ".newsletter-box, .newsletter-form, .sidebar-card:has(.newsletter-form)"],
+    ["COMMUNITY_UPLOADS", ".community-photo-upload"],
+    ["ACCOUNT_HISTORY", ".auth-account-requests"],
+    ["PROFILE_PHOTOS", "[data-edit-profile-photo], [data-remove-profile-photo]"],
+    ["EMAIL_CHANGES", "[data-edit-email]"],
+    ["PASSWORD_SIGN_IN", "#authLoginPanel, #authSignupTab, .auth-divider, [data-auth-password-setup]"],
+    ["GOOGLE_SIGN_IN", "#authSignupTab"],
+    ["PASSWORD_RESET", "[data-auth-forgot]"],
+    ["COLOR_MODE", ".theme-toggle"],
+    ["ACCENT_COLORS", ".theme-color-control"],
+    ["HOME_STORY_FILM", ".home-hero .hero-buttons .btn-quiet"],
+    ["BACK_TO_TOP", ".back-to-top, [data-back-top]"],
+    ["COOKIE_SETTINGS", "#cookiePreferences, [data-open-cookie-settings]"]
+  ];
+  for (const [flag, selector] of controls) {
+    if (!featureOn(flag)) root.querySelectorAll(selector).forEach(element => { element.dataset.featureOff = ""; });
+  }
+  const disabledPaths = Object.keys(pageFeatures).filter(route => !pageFeatureOn(route)).map(pageFile);
+  const disabledPathSet = new Set(disabledPaths);
+  const disabledDestinations = !pageFeatureOn("destination");
+  const disabledHotels = !pageFeatureOn("hotels");
+  const disabledTours = !pageFeatureOn("trip");
+  if (!disabledPathSet.size) return;
+  for (const link of root.querySelectorAll("a[href]")) {
+    if (!URL.canParse(link.href, location.href)) continue;
+    const url = new URL(link.href, location.href);
+    if (url.origin !== location.origin) continue;
+    const path = url.pathname.replace(/\/(?:index\.html)?$/, "").replace(/\.html$/i, "") || "/";
+    if (disabledPathSet.has(path) || (disabledDestinations && path.startsWith("/destination-"))
+        || (disabledHotels && path.startsWith("/hotels-")) || (disabledTours && path.startsWith("/tour-"))) {
+      link.dataset.featureOff = "";
+    }
+  }
+}
+
 const RECAPTCHA_SITE_KEY = "6Lc2YiAuAAAAAPuWTAV2cNIWnLJoKAiFP2heoayo";
-// Keep the reCAPTCHA integration available for later, but disabled site-wide for now.
-const RECAPTCHA_ENABLED = false;
+const RECAPTCHA_ENABLED = siteFeatures.RECAPTCHA === true;
 const bookingEmail = "trekking.india.booking@gmail.com";
 const bookingGmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(bookingEmail)}`;
 const bookingEmailLink = `<a class="booking-email-link" href="${bookingGmailUrl}" target="_blank" rel="noopener noreferrer">${bookingEmail}</a>`;
@@ -9,7 +85,7 @@ let recaptchaApiPromise;
 let activeRecaptchaToken = "";
 const cmsPages = [
   ["home", "Home page", "index.html"], ["about", "About", "about.html"], ["blog", "Journal", "blog.html"], ["blog/article", "Journal article", "blog-how-to-prepare.html"],
-  ["booking", "Booking", "booking-details.html"], ["community-photos", "Traveller photos", "community-photos.html"],
+  ["booking", "Booking", "booking-details.html"], ["community-photos", "traveled photos", "community-photos.html"],
   ["contact", "Contact", "contact.html"], ["destination/darjeeling", "Darjeeling destination", "destination-darjeeling.html"], ["destination/himachal", "Himachal destination", "destination-himachal.html"],
   ["destination/kashmir", "Kashmir destination", "destination-kashmir.html"], ["destination/sandakphu", "Sandakphu destination", "destination-sandakphu.html"], ["destination/sikkim", "Sikkim destination", "destination-sikkim.html"],
   ["destinations", "Destinations", "destinations.html"], ["departures", "Upcoming departures", "upcoming-departures.html"], ["faq", "FAQ", "faq.html"], ["gallery", "Gallery", "gallery.html"],
@@ -310,7 +386,7 @@ function initializeNoticeTicker() {
       <p>${notice} <a href="contact.html">Contact the trip team</a></p>
     </details>`);
 }
-initializeNoticeTicker();
+if (featureOn("TRAVEL_NOTICE")) initializeNoticeTicker();
 const headerAuthActions = document.querySelector(".site-header .header-actions");
 headerAuthActions?.querySelector('a[href="trip-planner.html"]')?.insertAdjacentHTML("beforebegin", `
   <button class="btn header-trip-guide" type="button" data-open-trip-guide aria-controls="aiChatPanel" aria-expanded="false">
@@ -335,7 +411,7 @@ const mobileTabs = [
   { path: "", label: "Home", icon: "house" },
   { path: "destinations", label: "Explore", icon: "compass" },
   { path: "planner", label: "Plan", icon: "calendar3" },
-  { label: "Ask AI", icon: "stars" },
+  ...(featureOn("AI_TRIP_GUIDE") ? [{ label: "Ask AI", icon: "stars" }] : []),
   { path: "booking", label: "Book", icon: "ticket-perforated" }
 ];
 document.querySelector(".site-header .navbar-brand").insertAdjacentHTML("afterend", `
@@ -345,7 +421,7 @@ document.querySelector(".site-header .navbar-brand").insertAdjacentHTML("afteren
   </div>`);
 document.body.insertAdjacentHTML("beforeend", `
   <nav class="app-tabbar" aria-label="Primary mobile navigation">
-    ${mobileTabs.map(({ path, label, icon }) => {
+    ${mobileTabs.filter(tab => !tab.path || pageFeatureOn(tab.path)).map(({ path, label, icon }) => {
       const content = `<span class="app-tab-icon"><i class="bi bi-${icon}" aria-hidden="true"></i></span><span>${label}</span>`;
       if (path === undefined) {
         return `<button class="app-tab" type="button" data-open-trip-guide aria-controls="aiChatPanel" aria-expanded="false">${content}</button>`;
@@ -354,7 +430,7 @@ document.body.insertAdjacentHTML("beforeend", `
     }).join("")}
   </nav>`);
 const mobileAppMedia = matchMedia("(max-width: 767.98px), (max-width: 1199.98px) and (pointer: coarse)");
-const updateMobileAppViewport = () => document.body.classList.toggle("mobile-app", mobileAppMedia.matches);
+const updateMobileAppViewport = () => document.body.classList.toggle("mobile-app", featureOn("MOBILE_APP_LAYOUT") && mobileAppMedia.matches);
 updateMobileAppViewport();
 mobileAppMedia.addEventListener("change", updateMobileAppViewport);
 if (!document.querySelector(".back-to-top")) document.body.insertAdjacentHTML("beforeend", `<button class="back-to-top" type="button" aria-label="Back to top"><i class="bi bi-arrow-up"></i></button>`);
@@ -416,7 +492,7 @@ function updateMobileAppNavigation(path, enquiry) {
   });
 
   const routeTitles = {
-    admin: path === "admin" ? adminSections[adminSection()].title : "",
+    admin: path === "admin" ? adminSections[adminSection()]?.title : "",
     confirmation: "Booking status",
     payment: "Booking status",
     "trip-detail": "Journey details",
@@ -859,6 +935,27 @@ function initialsAvatar(user) {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
+if (featureOn("INSPECT_SHORTCUT_RESTRICTIONS")) {
+  let isAdmin = false;
+  window.addEventListener("trekking-auth-state", event => { isAdmin = event.detail.user?.isAdmin === true; });
+  document.addEventListener("contextmenu", event => {
+    if (isAdmin) return;
+    const editable = event.target instanceof Element
+      && event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+    if (!editable) event.preventDefault();
+  }, true);
+
+  document.addEventListener("keydown", event => {
+    if (isAdmin || event.isComposing) return;
+    const key = event.key.toLowerCase();
+    const devTools = ["i", "j", "c", "k"].includes(key);
+    const windowsShortcut = event.ctrlKey && !event.metaKey && !event.altKey
+      && ((event.shiftKey && devTools) || (!event.shiftKey && key === "u"));
+    const macShortcut = event.metaKey && event.altKey && !event.ctrlKey && (devTools || key === "u");
+    if (key === "f12" || windowsShortcut || macShortcut) event.preventDefault();
+  }, true);
+}
+
 function setupAuthPopup() {
   if (!document.querySelector("#authPopup")) document.body.insertAdjacentHTML("beforeend", authPopupTemplate());
   const overlay = document.querySelector("#authPopup");
@@ -893,23 +990,6 @@ function setupAuthPopup() {
   let providersLoaded = false;
   let activeMode = "login";
   let authPopupOpenedAutomatically = false;
-
-  document.addEventListener("contextmenu", event => {
-    if (signedInUser?.isAdmin === true) return;
-    const editable = event.target instanceof Element
-      && event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
-    if (!editable) event.preventDefault();
-  }, true);
-
-  document.addEventListener("keydown", event => {
-    if (signedInUser?.isAdmin === true || event.isComposing) return;
-    const key = event.key.toLowerCase();
-    const devTools = ["i", "j", "c", "k"].includes(key);
-    const windowsShortcut = event.ctrlKey && !event.metaKey && !event.altKey
-      && ((event.shiftKey && devTools) || (!event.shiftKey && key === "u"));
-    const macShortcut = event.metaKey && event.altKey && !event.ctrlKey && (devTools || key === "u");
-    if (key === "f12" || windowsShortcut || macShortcut) event.preventDefault();
-  }, true);
 
   const emailForm = memberView.querySelector("#authChangeEmail");
   const editEmail = memberView.querySelector("[data-edit-email]");
@@ -1043,13 +1123,13 @@ function setupAuthPopup() {
       const detail = document.createElement("span");
       detail.textContent = `${requestTypes[request.type] || "Request"} · ${request.status}${request.paymentStatus === "paid" ? " · Deposit paid" : ""}`;
       item.append(title, detail);
-      if (request.type === "booking") {
+      if (request.type === "booking" && featureOn("BOOKING_STATUS")) {
         const statusLink = document.createElement("a");
         statusLink.href = bookingStatusHref(request.reference);
         statusLink.textContent = "View booking status";
         item.append(statusLink);
       }
-      if (request.notification) {
+      if (request.notification && featureOn("DECISION_NOTIFICATIONS")) {
         const notification = document.createElement("span");
         notification.className = `auth-request-notification is-${request.status}`;
         notification.textContent = request.notification;
@@ -1087,7 +1167,7 @@ function setupAuthPopup() {
   }
 
   async function loadAccountRequests(queueIfLoading = false) {
-    if (!signedInUser) return;
+    if (!signedInUser || !featureOn("ACCOUNT_HISTORY")) return;
     if (requestController) {
       refreshQueued ||= queueIfLoading;
       return;
@@ -1114,7 +1194,7 @@ function setupAuthPopup() {
       const requests = new Map([...decisions, ...result.requests].map(request => [request.reference, request]));
       renderRequests([...requests.values()]);
       requestStatus.textContent = requests.size ? "" : "No requests or notifications yet.";
-      renderDecisionNotifications(decisions);
+      if (featureOn("DECISION_NOTIFICATIONS")) renderDecisionNotifications(decisions);
     } catch (error) {
       if (requestController === controller) {
         lastRequestsRefresh = 0;
@@ -1144,7 +1224,7 @@ function setupAuthPopup() {
   }
 
   function connectDecisionSocket() {
-    if (!signedInUser || decisionSocket || document.hidden || Date.now() < reconnectAfter || !window.WebSocket) return;
+    if (!featureOn("ACCOUNT_HISTORY", "DECISION_NOTIFICATIONS", "LIVE_UPDATES") || !signedInUser || decisionSocket || document.hidden || Date.now() < reconnectAfter || !window.WebSocket) return;
     const protocol = location.protocol === "https:" ? "wss:" : "ws:";
     let socket;
     try { socket = new WebSocket(`${protocol}//${location.host}/api/account/decision-events`); }
@@ -1212,7 +1292,7 @@ function setupAuthPopup() {
     const focusWasInGuestView = guestView.contains(document.activeElement);
     guestView.hidden = Boolean(signedInUser);
     memberView.hidden = !signedInUser;
-    memberView.querySelector("[data-auth-admin]").hidden = !signedInUser?.isAdmin;
+    memberView.querySelector("[data-auth-admin]").hidden = !featureOn("ADMIN_PANEL") || !signedInUser?.isAdmin;
     passwordSetup.hidden = !signedInUser?.canSetPassword;
     if (!signedInUser?.canSetPassword && signupForm.parentElement !== signupPanel) {
       signupPanel.append(signupForm);
@@ -1507,7 +1587,7 @@ function setupAuthPopup() {
         return;
       }
       signedInUser = result.user;
-      if (!changeEmail && signedInUser?.isAdmin && currentRoute() !== "admin") {
+      if (!changeEmail && signedInUser?.isAdmin && featureOn("ADMIN_PANEL") && currentRoute() !== "admin") {
         location.replace("/admin");
         return;
       }
@@ -1528,7 +1608,7 @@ function setupAuthPopup() {
       close();
     } else if (event.key === "Tab") {
       const focusable = [...dialog.querySelectorAll("button:not([disabled]), input:not([disabled]), a[href]")]
-        .filter(element => element.tabIndex >= 0 && !element.closest("[hidden]"));
+        .filter(element => element.tabIndex >= 0 && !element.closest("[hidden], [data-feature-off]"));
       if (event.shiftKey && (document.activeElement === dialog || document.activeElement === focusable[0])) {
         event.preventDefault();
         focusable.at(-1)?.focus();
@@ -1538,7 +1618,9 @@ function setupAuthPopup() {
       }
     } else if (tabs.includes(event.target) && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
       event.preventDefault();
-      const nextTab = event.key === "Home" ? tabs[0] : event.key === "End" ? tabs.at(-1) : tabs.find(tab => tab !== event.target);
+      const visibleTabs = tabs.filter(tab => !tab.hasAttribute("data-feature-off"));
+      const nextTab = event.key === "Home" ? visibleTabs[0] : event.key === "End" ? visibleTabs.at(-1) : visibleTabs.find(tab => tab !== event.target);
+      if (!nextTab) return;
       setMode(nextTab.dataset.authMode);
       nextTab.focus();
     }
@@ -1569,7 +1651,7 @@ function setupAuthPopup() {
     open(true, trigger);
   });
 
-  if (localStorage.getItem("trekking-cookie-consent") === "saved") window.setTimeout(open, 300);
+  if (featureOn("AUTO_SIGN_IN_PROMPT") && localStorage.getItem("trekking-cookie-consent") === "saved") window.setTimeout(open, 300);
   else document.addEventListener("trekking-cookie-consent-closed", () => {
     window.setTimeout(() => { if (!showAccountAfterSignup()) open(); }, 260);
   }, { once: true });
@@ -2144,7 +2226,7 @@ function enhanceHomeHero() {
     track.addEventListener("scroll", showFeaturedLandscape, { passive: true });
   }
 
-  intro.querySelector(".hero-copy")?.insertAdjacentHTML("afterend", `
+  if (featureOn("AI_TRIP_GUIDE")) intro.querySelector(".hero-copy")?.insertAdjacentHTML("afterend", `
     <form class="trip-guide-composer" data-trip-guide-form>
       <label for="tripGuideInput"><span class="trip-guide-symbol"><i class="bi bi-stars" aria-hidden="true"></i></span> Search the site with AI</label>
       <div class="trip-guide-search">
@@ -2248,6 +2330,7 @@ function setupStoryFilm() {
   const film = dialog.querySelector(".story-film-video");
   const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
   let resumeBackgroundOnClose = false;
+  let autoplayTimer;
 
   function updateBackgroundControl() {
     const action = background.paused ? "Play" : "Pause";
@@ -2261,13 +2344,23 @@ function setupStoryFilm() {
     background.play().catch(updateBackgroundControl);
   }
 
+  function scheduleBackgroundPlayback() {
+    window.clearTimeout(autoplayTimer);
+    const connection = navigator.connection;
+    if (document.readyState !== "complete" || document.hidden || motionPreference.matches || mobileAppMedia.matches
+        || connection?.saveData || /^(slow-)?2g$/.test(connection?.effectiveType || "")) return;
+    autoplayTimer = window.setTimeout(() => {
+      if (hero.isConnected && !document.hidden && !dialog.open && !background.hasAttribute("src")
+          && hero.getBoundingClientRect().bottom > 0) playBackground();
+    }, 500);
+  }
+
   function onMotionChange() {
     if (motionPreference.matches) {
       resumeBackgroundOnClose = false;
       background.pause();
-    } else if (!dialog.open) {
-      playBackground();
     }
+    scheduleBackgroundPlayback();
   }
 
   background.muted = true;
@@ -2309,10 +2402,15 @@ function setupStoryFilm() {
   });
 
   updateBackgroundControl();
-  onMotionChange();
+  scheduleBackgroundPlayback();
+  window.addEventListener("load", scheduleBackgroundPlayback, { once: true });
+  document.addEventListener("visibilitychange", scheduleBackgroundPlayback);
   motionPreference.addEventListener("change", onMotionChange);
 
   return () => {
+    window.clearTimeout(autoplayTimer);
+    window.removeEventListener("load", scheduleBackgroundPlayback);
+    document.removeEventListener("visibilitychange", scheduleBackgroundPlayback);
     motionPreference.removeEventListener("change", onMotionChange);
     background.pause();
     film.pause();
@@ -2684,6 +2782,10 @@ function communityPhotosPage() {
 
 function setupCommunityPhotos(root) {
   const locked = root.querySelector("[data-community-locked]");
+  if (!featureOn("COMMUNITY_UPLOADS")) {
+    root.querySelector(".community-photo-upload")?.before(locked);
+    locked.querySelector("p").textContent = "Sign in to view member photos.";
+  }
   const content = root.querySelector("[data-community-content]");
   const ownSection = root.querySelector("[data-community-own-section]");
   const ownGrid = root.querySelector("[data-community-own-photos]");
@@ -2964,7 +3066,7 @@ async function resolveBookingStatus(kind) {
   setStatus(accepted ? "Booking request accepted" : "Booking request received",
     `${accepted ? "The trip team accepted your request for" : "We received your request for"} ${result.trip}.${deposit} The trip team will confirm the final details in writing.`,
     "success", "check-circle");
-  if (!payment || deposit || !result.canPay || !result.tripSlug) return;
+  if (!featureOn("DEPOSIT_PAYMENTS") || !payment || deposit || !result.canPay || !result.tripSlug) return;
   try {
     const configResponse = await fetch(`/api/payments/config?trip=${encodeURIComponent(result.tripSlug)}`);
     if (!configResponse.ok) return;
@@ -2995,10 +3097,23 @@ const adminSections = {
   links: { title: "Buttons and links", icon: "link-45deg", description: "Change button labels, link text, and where links take visitors." },
   photos: { title: "Traveller photos", icon: "camera", description: "Review photos submitted for the community gallery." }
 };
+const adminFeatureFlags = {
+  forms: ["ADMIN_SUBMISSIONS"],
+  accounts: ["ADMIN_ACCOUNTS"],
+  promotions: ["OFFER_BANNER"],
+  chat: ["SUPPORT_CHAT"],
+  content: ["ADMIN_PAGE_EDITOR", "STORED_PAGE_CONTENT"],
+  images: ["ADMIN_PAGE_EDITOR", "STORED_PAGE_CONTENT"],
+  links: ["ADMIN_PAGE_EDITOR", "STORED_PAGE_CONTENT"],
+  photos: ["COMMUNITY_PHOTOS", "ADMIN_PHOTO_REVIEW"]
+};
+for (const section of Object.keys(adminSections)) {
+  if (!featureOn(...adminFeatureFlags[section])) delete adminSections[section];
+}
 
 function adminSection() {
   const section = new URLSearchParams(location.search).get("section");
-  return Object.hasOwn(adminSections, section) ? section : "forms";
+  return Object.hasOwn(adminSections, section) ? section : Object.keys(adminSections)[0];
 }
 
 function adminHref(section, page) {
@@ -3710,7 +3825,7 @@ function setupGalleryLightbox(root) {
     location.textContent = card.dataset.galleryRegion;
     count.textContent = `${current + 1} / ${viewing.length}`;
     previous.disabled = next.disabled = viewing.length < 2;
-    reactions.show(thumbs.indexOf(card));
+    reactions?.show(thumbs.indexOf(card));
   };
   const close = () => {
     modal.hidden = true;
@@ -3718,8 +3833,9 @@ function setupGalleryLightbox(root) {
     document.body.classList.remove("gallery-lightbox-open");
     returnFocus?.focus({ preventScroll: true });
   };
-  const reactions = setupGalleryReactions(root, thumbs, tiles, modal, close);
+  const reactions = featureOn("GALLERY_REACTIONS") ? setupGalleryReactions(root, thumbs, tiles, modal, close) : null;
   const open = (card, collection, trigger) => {
+    if (!featureOn("GALLERY_VIEWER")) return;
     returnFocus = trigger;
     viewing = collection;
     show(viewing.indexOf(card));
@@ -3730,6 +3846,12 @@ function setupGalleryLightbox(root) {
   };
   thumbs.forEach(card => card.addEventListener("click", () => open(card, matching, card)));
   const feature = root.querySelector("[data-gallery-feature]");
+  if (!featureOn("GALLERY_VIEWER")) {
+    for (const button of [...thumbs, feature].filter(Boolean)) {
+      button.setAttribute("aria-disabled", "true");
+      button.tabIndex = -1;
+    }
+  }
   feature?.addEventListener("click", () => open(thumbs[Number(feature.dataset.galleryFeature)], thumbs, feature));
   modal.addEventListener("click", event => {
     if (event.target === modal || event.target.closest("[data-gallery-close]")) close();
@@ -3752,7 +3874,7 @@ function setupGalleryLightbox(root) {
   updateGrid();
   return () => {
     cleanupScrollbar?.();
-    reactions.cleanup();
+    reactions?.cleanup();
     document.body.classList.remove("gallery-lightbox-open");
   };
 }
@@ -3822,8 +3944,9 @@ document.addEventListener("reset", event => {
 });
 
 async function loadSiteContent() {
+  if (!featureOn("REMOTE_SITE_CONTENT")) return;
   try {
-    const response = await fetch(`${siteContentApiBase}/api/site-content`, { cache: "no-store" });
+    const response = await fetch(`${siteContentApiBase}/api/site-content`, { signal: AbortSignal.timeout(5000) });
     if (!response.ok) return;
     const { content } = await response.json();
     if (!content || typeof content !== "object") return;
@@ -3875,7 +3998,7 @@ function setupBookingMap() {
   (form.closest(".page-content") || form).after(section);
   import("./booking-map.js").then(({ mountBookingMap }) => {
     if (!section.isConnected) return;
-    bookingMap = mountBookingMap(section, select, tripDetailHref, slug => routeHref(`destination/${slug}`));
+    bookingMap = mountBookingMap(section, select, tripDetailHref, slug => routeHref(`destination/${slug}`), { weatherEnabled: featureOn("DESTINATION_WEATHER") });
     bookingMap.update(trips, destinations);
   }).catch(() => {
     if (!section.isConnected) return;
@@ -4213,6 +4336,7 @@ function setupAdminDashboard() {
       const actions = document.createElement("div");
       actions.className = "admin-submission-actions";
       for (const [nextStatus, label, className] of inquiry.type === "newsletter" ? [] : [["accepted", "Accept", "btn-primary-navy"], ["rejected", "Reject", "btn-outline-navy"]]) {
+        if (inquiry.status === nextStatus && !featureOn("DECISION_EMAILS")) continue;
         const button = document.createElement("button");
         button.type = "button";
         button.className = `btn btn-sm ${className}`;
@@ -4348,6 +4472,7 @@ function setupAdminPhotoReview() {
 function setupAdminLiveUpdates(load) {
   const refresh = main.querySelector("[data-admin-refresh]");
   const liveIndicator = main.querySelector("[data-admin-countdown]");
+  liveIndicator.hidden = !featureOn("LIVE_UPDATES");
   liveIndicator.innerHTML = '<i class="bi bi-broadcast" aria-hidden="true"></i><span data-admin-live-state></span>';
   const liveState = liveIndicator.querySelector("[data-admin-live-state]");
   let loading = false;
@@ -4375,7 +4500,7 @@ function setupAdminLiveUpdates(load) {
     liveIndicator.classList.toggle("is-connected", connected);
   };
   const connectLiveUpdates = () => {
-    if (leavingPage || !refresh.isConnected) return;
+    if (!featureOn("LIVE_UPDATES") || leavingPage || !refresh.isConnected) return;
     setLiveState("Connecting live updates…");
     const protocol = location.protocol === "https:" ? "wss:" : "ws:";
     const socket = new WebSocket(`${protocol}//${location.host}/api/admin/events`);
@@ -4762,9 +4887,11 @@ function publicPageMarkup(path) {
 
 function loadSitePageOverride(path) {
   const key = path || "home";
-  if (path === "admin" || !cmsPages.some(page => page[0] === key) || sitePageOverrides.has(key) || sitePageRequests.has(key)) return;
+  if (!featureOn("STORED_PAGE_CONTENT") || path === "admin" || !cmsPages.some(page => page[0] === key) || sitePageOverrides.has(key) || sitePageRequests.has(key)) return;
   sitePageRequests.add(key);
-  fetch(`/api/site-pages?key=${encodeURIComponent(key)}&v=${Date.now()}`, { cache: "no-store" }).then(async response => {
+  fetch(`/api/site-pages?key=${encodeURIComponent(key)}&v=${Date.now()}`, {
+    cache: "no-store", signal: AbortSignal.timeout(5000)
+  }).then(async response => {
     if (response.status === 404) { sitePageOverrides.set(key, null); return; }
     if (!response.ok) return;
     const result = await response.json();
@@ -4809,6 +4936,47 @@ function loadSitePageOverride(path) {
 }
 
 let homeDestinationTimer;
+let reviewSliderReady;
+function setupReviewSlider() {
+  const slider = main.querySelector(".reviews-swiper");
+  if (!slider) return;
+  function load() {
+    if (!slider.isConnected) return;
+    reviewSliderReady ||= new Promise((resolve, reject) => {
+      const stylesheet = document.createElement("link");
+      stylesheet.rel = "stylesheet";
+      stylesheet.href = "https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css";
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js";
+      let pending = 2;
+      const onLoad = () => {
+        pending -= 1;
+        if (pending === 0) resolve();
+      };
+      const onError = () => {
+        stylesheet.remove();
+        script.remove();
+        reject(new Error("Carousel unavailable"));
+      };
+      for (const asset of [stylesheet, script]) {
+        asset.addEventListener("load", onLoad, { once: true });
+        asset.addEventListener("error", onError, { once: true });
+      }
+      document.head.append(stylesheet, script);
+    }).catch(() => { reviewSliderReady = undefined; });
+    reviewSliderReady.then(() => {
+      if (!slider.isConnected || slider.swiper || !window.Swiper) return;
+      new window.Swiper(slider, {
+        slidesPerView: 1,
+        spaceBetween: 16,
+        pagination: { el: slider.querySelector(".swiper-pagination"), clickable: true },
+        breakpoints: { 768: { slidesPerView: 2 }, 1024: { slidesPerView: 3 } }
+      });
+    });
+  }
+  if (document.readyState === "complete") load();
+  else window.addEventListener("load", load, { once: true });
+}
 function route() {
   supportChatController?.abort();
   destinationWeatherController?.abort();
@@ -4821,6 +4989,21 @@ function route() {
     communityPhotosAuthListener = null;
   }
   const path = currentRoute();
+  storyFilmCleanup?.();
+  storyFilmCleanup = null;
+  galleryLightboxCleanup?.();
+  galleryLightboxCleanup = null;
+  tripGuideSearch?.cleanup();
+  tripGuideSearch = null;
+  blogPaginationCleanup?.();
+  blogPaginationCleanup = null;
+  if (!pageFeatureOn(path) || (path === "admin" && !adminSection())) {
+    main.innerHTML = pageHero("This feature is currently turned off", "Return to the home page to continue browsing.");
+    document.title = "Feature unavailable | TREKKING";
+    renderFooter();
+    hideInactiveFeatures(document);
+    return;
+  }
   const admin = path === "admin" && main.dataset.staticPage === "admin" ? adminSection() : null;
   const parts = path.split("/");
   const enquiry = path === "journey-enquiry" ? requestedJourneyEnquiry() : null;
@@ -4859,25 +5042,18 @@ function route() {
     const intro = html.match(/<section class="(?:page-hero|gallery-hero)[^"]*"[^>]*>[\s\S]*?<p>(.*?)<\/p>/);
     if (intro) description = intro[1].replace(/<[^>]+>/g, "").slice(0, 155);
   }
-  storyFilmCleanup?.();
-  storyFilmCleanup = null;
-  galleryLightboxCleanup?.();
-  galleryLightboxCleanup = null;
-  tripGuideSearch?.cleanup();
-  tripGuideSearch = null;
-  blogPaginationCleanup?.();
-  blogPaginationCleanup = null;
   main.innerHTML = html;
-  if ((path === "destinations" || parts[0] === "destination") && !new URLSearchParams(location.search).has("cms-import")) {
+  if (featureOn("DESTINATION_WEATHER") && (path === "destinations" || parts[0] === "destination") && !new URLSearchParams(location.search).has("cms-import")) {
     destinationWeatherController = new AbortController();
     const { signal } = destinationWeatherController;
     import("./destination-weather.js").then(({ mountDestinationWeather, mountDestinationsWeather }) => {
       if (signal.aborted) return;
-      if (path === "destinations") mountDestinationsWeather(main, signal);
-      else mountDestinationWeather(main, parts[1], signal);
+      const options = { animations: featureOn("WEATHER_ANIMATIONS") };
+      if (path === "destinations") mountDestinationsWeather(main, signal, options);
+      else mountDestinationWeather(main, parts[1], signal, options);
     }).catch(() => {});
   }
-  if (path === "contact" && !main.querySelector('a[href="/support-chat"]')) {
+  if (path === "contact" && pageFeatureOn("support-chat") && !main.querySelector('a[href="/support-chat"]')) {
     const contactChatLink = '<a class="btn btn-primary-navy my-3" href="/support-chat">Start live chat</a>';
     (main.querySelector(".sidebar-card") || main).insertAdjacentHTML("afterbegin", contactChatLink);
   }
@@ -4893,7 +5069,7 @@ function route() {
     enhanceHomeHero();
     const destinationTrack = main.querySelector(".home-hero-track");
     const sliderActions = main.querySelector(".home-hero-slider-actions");
-    if (destinationTrack?.children.length > 1 && sliderActions) {
+    if (featureOn("HOME_HERO_ROTATION") && destinationTrack?.children.length > 1 && sliderActions) {
       const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
       const playback = sliderActions.querySelector(".home-hero-playback");
       const slideDuration = 5000;
@@ -5006,7 +5182,9 @@ function route() {
   }
   if (path === "contact") {
     const intro = main.querySelector(".page-hero p");
-    if (intro) intro.textContent = "Send a trip question or planning request. Your message will be saved securely so the team can follow up.";
+    if (intro) intro.textContent = featureOn("CONTACT_FORM")
+      ? "Send a trip question or planning request. Your message will be saved securely so the team can follow up."
+      : "Email the trip team with questions about routes and planning.";
     const contactPanel = main.querySelector(".sidebar-card");
     if (contactPanel) contactPanel.innerHTML = `<h3>Helpful enquiry details</h3><p>Include the destination you have in mind, your preferred travel window, walking experience, and any access or dietary requirements you want to discuss.</p><p class="mb-0"><i class="bi bi-envelope me-2" aria-hidden="true"></i>${bookingEmailLink}</p>`;
   }
@@ -5037,7 +5215,7 @@ function route() {
     const submit = main.querySelector('#bookingForm button[type="submit"]');
     if (submit) submit.innerHTML = `Send booking request <i class="bi bi-arrow-right ms-2"></i>`;
     setupBookingAccess();
-    setupBookingMap();
+    if (featureOn("BOOKING_MAP")) setupBookingMap();
   }
   if (admin === "forms") setupAdminDashboard();
   else if (admin === "photos") setupAdminPhotoReview();
@@ -5048,21 +5226,21 @@ function route() {
       await window.__trekkingContentReady;
       if (!panel.isConnected) return;
       const hiddenPages = new Set(["site-footer", "reset-password", "payment-success", "payment-failed"]);
-      const pages = cmsPages.filter(([key]) => !hiddenPages.has(key)).map(([key, label]) => ({
+      const pages = cmsPages.filter(([key]) => !hiddenPages.has(key) && pageFeatureOn(key)).map(([key, label]) => ({
         label,
         href: routeHref(key === "home" ? "" : key),
         group: key.startsWith("destination/") ? "Destinations and stays" : key.startsWith("trip/") ? "Tours" : key.startsWith("legal/") ? "Policies" : "Website pages"
       }));
-      pages.push({ label: "Live chat", href: routeHref("support-chat"), group: "Website pages" });
-      for (const destination of destinations) {
+      if (pageFeatureOn("support-chat")) pages.push({ label: "Live chat", href: routeHref("support-chat"), group: "Website pages" });
+      for (const destination of pageFeatureOn("hotels") ? destinations : []) {
         pages.push({ label: `${destination.title} hotels`, href: routeHref(`hotels/${destination.slug}`), group: "Destinations and stays" });
       }
-      for (const trip of trips) {
+      for (const trip of pageFeatureOn("trip") ? trips : []) {
         const href = new URL(tripDetailHref(trip.slug), location.href);
         const path = href.pathname.replace(/\.html$/, "") + href.search;
         if (!pages.some(page => page.href === path)) pages.push({ label: trip.title, href: path, group: "Tours" });
       }
-      mountAdminPromotion(panel, pages);
+      mountAdminPromotion(panel, pages, { animations: featureOn("OFFER_ANIMATIONS") });
     }).catch(() => {
       panel.querySelector("[role=status]").textContent = "The banner editor could not be loaded. Refresh to try again.";
     });
@@ -5072,7 +5250,7 @@ function route() {
     const { signal } = supportChatController;
     const chat = main.querySelector("[data-support-chat]");
     import("./support-chat.js").then(({ setupSupportChat }) => {
-      if (!signal.aborted) setupSupportChat(chat, { admin: admin === "chat", signal });
+      if (!signal.aborted) setupSupportChat(chat, { admin: admin === "chat", signal, features: siteFeatures });
     }).catch(() => {
       if (!signal.aborted) chat.textContent = "Live chat could not be loaded. Refresh to try again.";
     });
@@ -5090,18 +5268,18 @@ function route() {
   if (path === "planner") setupPlannerWizard();
   if (path === "gallery") galleryLightboxCleanup = setupGalleryLightbox(main);
   if (path === "community-photos") setupCommunityPhotos(main);
-  if (!path) {
+  if (!path && featureOn("HOME_STORY_FILM")) {
     main.insertAdjacentHTML("beforeend", storyFilmTemplate());
     storyFilmCleanup = setupStoryFilm();
   }
   const homepageStats = main.querySelector(".stats-strip");
   if (homepageStats) homepageStats.outerHTML = statsMarkup();
-  animateStats(main);
+  if (featureOn("HOME_STAT_ANIMATION")) animateStats(main);
   rewritePageLinks(main);
   const detailDestination = parts[0] === "destination" ? destinations.find(item => item.slug === parts[1]) : null;
   updateJourneyEnquiryLinks(main, detailDestination);
   if (parts[0] === "hotels") loadDestinationHotels(parts[1], main);
-  setupSectionNavigation(main);
+  if (featureOn("SECTION_NAVIGATION")) setupSectionNavigation(main);
   if (path === "blog") blogPaginationCleanup = setupBlogPagination(main);
   if (path === "faq") main.querySelector(".page-content")?.classList.add("faq-page");
   if (path !== "admin") siteSearchHeadings(main);
@@ -5148,14 +5326,8 @@ function route() {
   rewritePageLinks(document);
   prefillAccountFields(main);
   renderFooter();
-  if (document.querySelector(".reviews-swiper") && window.Swiper) {
-    new Swiper(".reviews-swiper", {
-      slidesPerView: 1,
-      spaceBetween: 16,
-      pagination: { el: ".reviews-swiper .swiper-pagination", clickable: true },
-      breakpoints: { 768: { slidesPerView: 2 }, 1024: { slidesPerView: 3 } }
-    });
-  }
+  hideInactiveFeatures(document);
+  setupReviewSlider();
   document.querySelectorAll('[data-back-top]').forEach(link => link.addEventListener("click", event => { event.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
   window.scrollTo({ top: 0, behavior: "instant" });
   if (!path && location.hash === "#tripSearch") {
@@ -5192,10 +5364,11 @@ function renderFooter() {
     if (help) help.innerHTML = `<h3>Plan with confidence</h3><p>Use the contact form to ask about routes, travel style, or trip planning.</p><p><i class="bi bi-envelope" aria-hidden="true"></i>${bookingEmailLink}</p><a href="#/contact">Open the contact form</a><a href="#/faq">Read the trip planning guide</a><button class="auth-open-button" type="button" data-open-auth>Sign in or create an account</button>`;
   }
   const legal = footer.querySelector(".footer-legal");
-  if (legal && !legal.querySelector("[data-open-cookie-settings]")) {
+  if (featureOn("COOKIE_SETTINGS") && legal && !legal.querySelector("[data-open-cookie-settings]")) {
     legal.insertAdjacentHTML("beforeend", `<a href="#cookie-settings" data-open-cookie-settings>Cookie settings</a>`);
   }
   rewritePageLinks(footer);
+  hideInactiveFeatures(footer);
   applyStoredSiteAssets(footer);
   prefillAccountFields(footer);
   updateActiveNavigation(currentRoute());
@@ -5307,7 +5480,7 @@ function showDecisionNotification(decisions, onAcknowledge, onView) {
   view.textContent = "View notifications";
   view.addEventListener("click", onView);
   notice.replaceChildren(header, message, view);
-  playDecisionNotificationSound();
+  if (featureOn("NOTIFICATION_SOUND")) playDecisionNotificationSound();
 }
 
 function showToast(message, variant = "success") {
@@ -5501,8 +5674,8 @@ function setupThemeMode() {
   setOpen(false);
   applyTheme();
 }
-applyAccentPalette(localStorage.getItem("trekking-color-theme"), false);
-setupThemeMode();
+if (featureOn("ACCENT_COLORS")) applyAccentPalette(localStorage.getItem("trekking-color-theme"), false);
+if (featureOn("COLOR_MODE")) setupThemeMode();
 if (!main.dataset.staticPage) {
   window.addEventListener("hashchange", event => {
     if (location.hash.startsWith("#/") || new URL(event.oldURL).hash.startsWith("#/")) route();
@@ -5567,9 +5740,11 @@ function setupSelectPickerDismissal() {
 }
 setupSelectPickerDismissal();
 route();
-if (main.dataset.staticPage !== "admin" && !new URLSearchParams(location.search).has("cms-import")) {
+if (featureOn("OFFER_BANNER") && main.dataset.staticPage !== "admin" && !new URLSearchParams(location.search).has("cms-import")) {
   import("./site-promotion.js").then(({ mountPublicPromotion }) => {
-    mountPublicPromotion(document.querySelector(".site-header"));
+    mountPublicPromotion(document.querySelector(".site-header"), {
+      animations: featureOn("OFFER_ANIMATIONS"), copyCoupon: featureOn("OFFER_COUPON_COPY")
+    });
   }).catch(() => {});
 }
 document.querySelector("#mobileNav")?.addEventListener("click", event => {
@@ -5577,11 +5752,14 @@ document.querySelector("#mobileNav")?.addEventListener("click", event => {
     window.bootstrap?.Offcanvas.getInstance(event.currentTarget)?.hide();
   }
 });
-cookieConsentController = setupCookieConsent();
-authPopupController = setupAuthPopup();
+if (featureOn("COOKIE_SETTINGS")) cookieConsentController = setupCookieConsent();
+if (featureOn("ACCOUNTS")) authPopupController = setupAuthPopup();
+hideInactiveFeatures(document);
 window.__trekkingContentReady = loadSiteContent();
 document.querySelector(".back-to-top").addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
-window.addEventListener("scroll", () => document.querySelector(".back-to-top").classList.toggle("is-visible", window.scrollY > 500));
+if (featureOn("BACK_TO_TOP")) {
+  window.addEventListener("scroll", () => document.querySelector(".back-to-top").classList.toggle("is-visible", window.scrollY > 500));
+}
 async function postLocalRequest(endpoint, payload, method = "POST") {
   const response = await fetch(endpoint, {
     method,
@@ -5758,7 +5936,7 @@ document.addEventListener("submit", async event => {
       });
       submitButton.textContent = "Request saved";
       if (note) note.textContent = `Booking request saved. Reference ${result.reference}.`;
-      location.assign(bookingStatusHref(result.reference));
+      if (featureOn("BOOKING_STATUS")) location.assign(bookingStatusHref(result.reference));
     } catch (error) {
       if (note) note.textContent = error.message;
       showToast(error.message || "Your booking request could not be submitted.", "error");
@@ -6128,7 +6306,7 @@ function initializeAiChat() {
     if (event.key === "Escape" && !panel.hidden) setOpen(false);
   });
 }
-initializeAiChat();
+if (featureOn("AI_TRIP_GUIDE")) initializeAiChat();
 
 function initializeSupportLauncher() {
   const seenKey = "trekking-support-chat-intro-seen";
@@ -6165,4 +6343,4 @@ function initializeSupportLauncher() {
   link.addEventListener("click", dismissHint);
 }
 
-initializeSupportLauncher();
+if (pageFeatureOn("support-chat") && featureOn("SUPPORT_CHAT_LAUNCHER")) initializeSupportLauncher();

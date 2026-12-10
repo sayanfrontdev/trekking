@@ -1,6 +1,7 @@
 import { verifyRecaptcha } from "./recaptcha.mjs";
 import { accountEmail, emailProof } from "./email-verification.mjs";
 import { exchangeOAuthIdentity, OAuthExchangeError, oauthCookieName, oauthDisplayName, oauthStateCookie } from "./oauth-identity.mjs";
+import { featureEnabled } from "./site-feature-policy.mjs";
 
 export const ADMIN_EMAIL = "sayanmandal72011902@gmail.com";
 
@@ -374,7 +375,8 @@ async function oauthCallback(provider, request, env) {
     const cookie = await createSessionCookie(env, user.id, google ? email : null);
     if (!cookie) return oauthError("Account access changed. Please try again later.", 403);
     const signedInAsAdmin = google && email === ADMIN_EMAIL && user.email === email;
-    const destination = signedInAsAdmin || state.endsWith(".admin") ? "/admin" : state.endsWith(".support") ? "/support-chat" : "/";
+    const destination = featureEnabled("ADMIN_PANEL") && (signedInAsAdmin || state.endsWith(".admin"))
+      ? "/admin" : featureEnabled("SUPPORT_CHAT") && state.endsWith(".support") ? "/support-chat" : "/";
     return new Response(null, { status: 303, headers: { Location: destination, "Set-Cookie": cookie, "Cache-Control": "no-store" } });
   } catch (error) {
     const detail = error instanceof OAuthExchangeError ? `HTTP ${error.status} ${error.reason}` : error.name || "Error";
@@ -447,7 +449,10 @@ export async function handleAuthRequest(request, env) {
   if (oauthStart && request.method === "GET") return beginOAuth(oauthStart[1], request, env);
   if (oauthCallbackMatch && ["GET", "POST"].includes(request.method)) return oauthCallback(oauthCallbackMatch[1], request, env);
   if (path === "/api/auth/providers" && request.method === "GET") {
-    return json({ providers: { google: oauthReady("google", env), apple: oauthReady("apple", env) } });
+    return json({ providers: {
+      google: featureEnabled("GOOGLE_SIGN_IN") && oauthReady("google", env),
+      apple: featureEnabled("APPLE_SIGN_IN") && oauthReady("apple", env)
+    } });
   }
   if (!path.startsWith("/api/auth/")) return null;
   if (!sameOrigin(request)) return json({ error: "This request could not be verified." }, 403);

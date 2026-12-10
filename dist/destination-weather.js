@@ -182,7 +182,7 @@ function renderMeasurements(details, weather) {
   details.hidden = !rows.length;
 }
 
-export function mountDestinationsWeather(root, signal) {
+export function mountDestinationsWeather(root, signal, { animations = true } = {}) {
   const grid = root.querySelector(".region-row");
   if (!grid || signal.aborted) return;
   const cards = new Map();
@@ -200,7 +200,7 @@ export function mountDestinationsWeather(root, signal) {
       panel,
       reading: panel.querySelector(".destination-weather-reading"),
       wind: panel.querySelector(".destination-weather-wind"),
-      effect: createWeatherEffect(link, true)
+      effect: animations ? createWeatherEffect(link, true) : null
     });
   }
   if (!cards.size) return;
@@ -209,7 +209,9 @@ export function mountDestinationsWeather(root, signal) {
   toolbar.className = "destination-weather-toolbar";
   toolbar.innerHTML = `<p class="destination-weather-source"><strong>Weather estimates</strong> · ${weatherCredit}</p>${weatherToggle}`;
   grid.before(toolbar);
-  const updateEffects = bindWeatherEffects(toolbar.querySelector("[data-weather-toggle]"), [...cards.values()].map(card => card.effect), signal);
+  const updateEffects = animations
+    ? bindWeatherEffects(toolbar.querySelector("[data-weather-toggle]"), [...cards.values()].map(card => card.effect), signal)
+    : null;
 
   watchForecasts([...cards.keys()], signal, (slug, weather) => {
     const { reading, wind, effect } = cards.get(slug);
@@ -217,20 +219,20 @@ export function mountDestinationsWeather(root, signal) {
     const value = weather && windReading(weather);
     wind.textContent = value ? `Wind ${value}` : "";
     wind.hidden = !value;
-    renderEffect(effect, weather);
-    updateEffects();
+    if (effect) renderEffect(effect, weather);
+    updateEffects?.();
   });
 
   signal.addEventListener("abort", () => {
     toolbar.remove();
     for (const { panel, effect } of cards.values()) {
       panel.remove();
-      effect.remove();
+      effect?.remove();
     }
   }, { once: true });
 }
 
-export function mountDestinationWeather(root, slug, signal) {
+export function mountDestinationWeather(root, slug, signal, { animations = true } = {}) {
   const location = bookingDestinations.get(slug);
   if (!location || signal.aborted) return;
   const card = document.createElement("section");
@@ -255,8 +257,8 @@ export function mountDestinationWeather(root, slug, signal) {
   const source = card.querySelector(".destination-weather-source");
   const timestamp = source.querySelector("time");
   card.querySelector(".destination-weather-location").textContent = location.point;
-  const effect = createWeatherEffect(document.body);
-  const updateEffects = bindWeatherEffects(card.querySelector("[data-weather-toggle]"), [effect], signal);
+  const effect = animations ? createWeatherEffect(document.body) : null;
+  const updateEffects = effect ? bindWeatherEffects(card.querySelector("[data-weather-toggle]"), [effect], signal) : null;
 
   watchForecasts([slug], signal, (_, weather) => {
     renderReading(reading, weather);
@@ -266,12 +268,12 @@ export function mountDestinationWeather(root, slug, signal) {
       timestamp.dateTime = weather.time;
       timestamp.textContent = `Estimate for ${indianTime.format(new Date(weather.time))} IST`;
     }
-    renderEffect(effect, weather);
-    updateEffects();
+    if (effect) renderEffect(effect, weather);
+    updateEffects?.();
   });
 
   signal.addEventListener("abort", () => {
-    effect.remove();
+    effect?.remove();
     (hero ? card : card.parentElement)?.remove();
   }, { once: true });
 }

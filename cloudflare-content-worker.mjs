@@ -7,6 +7,7 @@ import { ADMIN_EMAIL, handleSubmissionRequest } from "./functions/submissions.mj
 import { verifyRecaptcha } from "./functions/recaptcha.mjs";
 import { handleDestinationWeather } from "./functions/destination-weather.mjs";
 import { sitePromotionResponse } from "./functions/site-promotion.mjs";
+import { disabledApiFeature, featureEnabled } from "./functions/site-feature-policy.mjs";
 import { accountDecisionHub } from "./functions/account-decisions.mjs";
 import { formatSiteSearchContext, siteSearchInstruction } from "./functions/site-search-context.mjs";
 import { onRequestGet as getBookingMapConfig } from "./functions/api/booking-map-config.js";
@@ -49,7 +50,7 @@ async function handleChatRequest(request, env) {
   let body;
   try { body = await request.json(); }
   catch { return json({ error: "The message could not be read." }, 400); }
-  const captcha = await verifyRecaptcha(body?.recaptchaToken, env.RECAPTCHA_SECRET_KEY, request);
+  const captcha = await verifyRecaptcha(body?.recaptchaToken, env.RECAPTCHA_API_KEY || env.RECAPTCHA_SECRET_KEY, request);
   if (!captcha.ok) return json({ error: captcha.error }, 400);
 
   const messages = Array.isArray(body?.messages) ? body.messages.slice(-12) : [];
@@ -161,6 +162,7 @@ export default {
   async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
     const url = new URL(request.url);
+    if (disabledApiFeature(url, request.method)) return json({ error: "This feature is currently turned off." }, 404);
     if (url.pathname === "/api/booking-map-config" && request.method === "GET") return getBookingMapConfig({ env });
     if (url.pathname === "/api/destination-weather") return handleDestinationWeather(request.method, url);
     if (["/api/site-promotion", "/api/admin/site-promotion"].includes(url.pathname)) {
@@ -193,7 +195,7 @@ export default {
           if (body.length > 4096) throw new Error("Banner update too large");
           return JSON.parse(body);
         }
-      }, env);
+      }, featureEnabled("AI_OFFER_THEMES") && featureEnabled("OFFER_ANIMATIONS") ? env : {});
     }
     if (url.pathname === "/api/destination-hotels") {
       if (request.method !== "GET") return json({ error: "Use GET to read hotel listings." }, 405);
@@ -296,6 +298,9 @@ export default {
       return env.SUBMISSION_HUB.get(id).fetch(request);
     }
     if (env.ASSETS && ["GET", "HEAD"].includes(request.method) && ["/admin.html", "/admin", "/admin/"].includes(url.pathname)) {
+      if (!featureEnabled("ADMIN_PANEL") || !featureEnabled("ACCOUNTS")) {
+        return new Response(request.method === "HEAD" ? null : "Site administration is currently turned off.", { status: 404 });
+      }
       const user = await readCurrentUser(request, env);
       const status = !user ? 401 : user.email.toLowerCase() !== ADMIN_EMAIL || !user.providerVerified ? 403 : 200;
       if (status !== 200) {

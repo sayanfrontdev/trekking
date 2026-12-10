@@ -1,5 +1,6 @@
 import { profileImageResponse, rateLimitReached, readCurrentUser } from "./auth.mjs";
 import { googleAvatarUrl } from "./oauth-identity.mjs";
+import { featureEnabled } from "./site-feature-policy.mjs";
 import { ADMIN_EMAIL } from "./submissions.mjs";
 
 const maxFileBytes = 10 * 1024 * 1024;
@@ -17,7 +18,7 @@ function chatHub(env) {
 }
 
 function broadcastUpdate(env, ctx, memberId) {
-  if (!env.SUBMISSION_HUB) return;
+  if (!env.SUBMISSION_HUB || !featureEnabled("LIVE_UPDATES")) return;
   ctx.waitUntil(chatHub(env).fetch("https://support-chat/broadcast-support", {
     method: "POST", body: memberId
   }).catch(() => {}));
@@ -193,6 +194,7 @@ async function sendMessage(request, env, ctx, user, memberId, fromAdmin) {
   const requestKey = String(form.get("key") || "");
   const file = form.get("file");
   const hasFile = file instanceof File && file.size > 0;
+  if (hasFile && !featureEnabled("CHAT_ATTACHMENTS")) return json({ error: "Chat attachments are currently turned off." }, 403);
   if (!/^[a-f0-9-]{36}$/.test(requestKey) || text.length > 4000 || (!text && !hasFile)) {
     return json({ error: "Enter a message of up to 4,000 characters or choose a file." }, 400);
   }
@@ -293,7 +295,7 @@ export async function handleSupportChat(request, env, ctx) {
   try {
     const user = await readCurrentUser(request, env);
     if (!user) return json({ error: "Sign in to use live chat." }, 401);
-    const admin = user.providerVerified && user.email.toLowerCase() === ADMIN_EMAIL;
+    const admin = featureEnabled("ADMIN_PANEL") && user.providerVerified && user.email.toLowerCase() === ADMIN_EMAIL;
     if (action === "events" && request.method === "GET") {
       if (!env.SUBMISSION_HUB || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ error: "Live updates are unavailable." }, 426);
       const tag = admin ? "admin" : `member:${user.id}`;

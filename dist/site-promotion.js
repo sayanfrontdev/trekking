@@ -33,7 +33,7 @@ function addOfferAnimation(banner, promotion) {
   banner.prepend(decoration);
 }
 
-export function mountPublicPromotion(header) {
+export function mountPublicPromotion(header, { animations = true, copyCoupon = true } = {}) {
   if (!header) return;
   let banner;
   let timer;
@@ -72,7 +72,7 @@ export function mountPublicPromotion(header) {
     const message = banner.querySelector("[data-banner-message]");
     message.textContent = promotion.message;
     message.hidden = !promotion.message;
-    addOfferAnimation(banner, promotion);
+    if (animations) addOfferAnimation(banner, promotion);
 
     const actions = banner.querySelector(".offer-banner-actions");
     actions.hidden = !promotion.code && !promotion.href;
@@ -91,6 +91,7 @@ export function mountPublicPromotion(header) {
       const feedback = actions.querySelector("[data-copy-status]");
       code.textContent = promotion.code;
       coupon.hidden = false;
+      button.hidden = !copyCoupon;
       button.setAttribute("aria-label", `Copy coupon code ${promotion.code}`);
       button.addEventListener("click", async () => {
         window.clearTimeout(copyTimer);
@@ -156,7 +157,7 @@ export function mountPublicPromotion(header) {
   refresh();
 }
 
-export function mountAdminPromotion(panel, pages) {
+export function mountAdminPromotion(panel, pages, { animations = true } = {}) {
   if (!panel?.isConnected) return;
   panel.innerHTML = `
     <p class="admin-status mb-2" role="status" data-promotion-status>Loading banner…</p>
@@ -168,8 +169,8 @@ export function mountAdminPromotion(panel, pages) {
             <option value="offer">Special offer</option><option value="coupon">Coupon</option><option value="announcement">Announcement</option>
           </select></label>
           <label><span class="form-label">Title</span><input class="form-control" name="title" maxlength="70" required></label>
-          <label class="admin-promotion-message"><span class="form-label">Message</span><textarea class="form-control" name="message" rows="3" maxlength="240" aria-describedby="offer-theme-help"></textarea>
-            <small id="offer-theme-help" class="form-text">The title and message set the animation for the visitor banner.</small>
+          <label class="admin-promotion-message"><span class="form-label">Message</span><textarea class="form-control" name="message" rows="3" maxlength="240"${animations ? ' aria-describedby="offer-theme-help"' : ""}></textarea>
+            ${animations ? '<small id="offer-theme-help" class="form-text">The title and message set the animation for the visitor banner.</small>' : ""}
           </label>
           <label><span class="form-label">Coupon code</span><input class="form-control" name="code" maxlength="32" pattern="[A-Za-z0-9_\\-]+" spellcheck="false" autocomplete="off"></label>
           <label><span class="form-label">End date and time (IST)</span><input class="form-control" name="expiresAt" type="datetime-local"></label>
@@ -247,7 +248,7 @@ export function mountAdminPromotion(panel, pages) {
       return;
     }
     const theme = offerTheme(promotion);
-    const animation = theme === "none" ? "" : ` ${offerThemes[theme].label} animation is active.`;
+    const animation = !animations || theme === "none" ? "" : ` ${offerThemes[theme].label} animation is active.`;
     showStatus(`Banner is live on the website.${animation}`);
   }
 

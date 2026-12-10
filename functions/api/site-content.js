@@ -1,4 +1,7 @@
+import { featureEnabled } from "../site-feature-policy.mjs";
+
 export async function onRequestGet({ env }) {
+  if (!featureEnabled("REMOTE_SITE_CONTENT")) return new Response(null, { status: 404 });
   try {
     const row = await env.DB.prepare(
       "SELECT content_json, updated_at FROM site_content WHERE id = 'public'"

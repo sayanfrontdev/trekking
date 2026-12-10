@@ -2,6 +2,7 @@ import { ADMIN_EMAIL, readCurrentUser } from "./auth.mjs";
 import { verifyRecaptcha } from "./recaptcha.mjs";
 import { resolveJourneyEnquiry, validateJourneyEnquiry } from "./journey-enquiry.mjs";
 import { accountDecisionHub, accountRequest } from "./account-decisions.mjs";
+import { featureEnabled } from "./site-feature-policy.mjs";
 
 export { ADMIN_EMAIL };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -44,7 +45,7 @@ async function broadcastSubmissionUpdate(env) {
 }
 
 async function broadcastAccountDecision(env, userId, email) {
-  if (!env.SUBMISSION_HUB) return;
+  if (!env.SUBMISSION_HUB || !featureEnabled("DECISION_NOTIFICATIONS") || !featureEnabled("LIVE_UPDATES")) return;
   try {
     const recipient = userId || (await env.DB.prepare("SELECT id FROM auth_users WHERE email = ? AND email_verified = 1")
       .bind(email).first())?.id;
@@ -481,7 +482,7 @@ export async function handleSubmissionRequest(request, env, ctx) {
     const inquiry = updated || await env.DB.prepare(`SELECT ${fields} FROM inquiries WHERE reference = ?`).bind(reference).first();
     if (!inquiry) return json({ error: "Submitted form not found." }, 404);
     if (!updated && inquiry.status !== status) return json({ error: "This decision changed. Refresh the submission before trying again." }, 409);
-    const emailQueued = Boolean((updated || resend) && env.RESEND_API_KEY && env.EMAIL_FROM);
+    const emailQueued = Boolean(featureEnabled("DECISION_EMAILS") && (updated || resend) && env.RESEND_API_KEY && env.EMAIL_FROM);
     const tasks = [];
     if (updated) tasks.push(broadcastAccountDecision(env, inquiry.user_id, inquiry.email), broadcastSubmissionUpdate(env));
     if (emailQueued) tasks.push(sendDecisionEmail(env, inquiry, status));

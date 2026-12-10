@@ -40,16 +40,19 @@ function renderReceipt(receipt, seen) {
   receipt.querySelector("span").textContent = label;
 }
 
-function messageElement(message, admin, member) {
+function messageElement(message, admin, member, enabled) {
   const row = document.createElement("div");
   row.className = "support-message-row";
   row.dataset.messageId = message.id;
   const mine = message.fromAdmin === admin;
   if (mine) row.classList.add("is-mine");
-  const avatar = document.createElement("span");
-  avatar.className = message.fromAdmin ? "support-message-avatar" : "support-message-avatar support-member-avatar";
-  avatar.setAttribute("aria-hidden", "true");
-  renderMessageAvatar(avatar, message.fromAdmin, member);
+  if (enabled("CHAT_AVATARS")) {
+    const avatar = document.createElement("span");
+    avatar.className = message.fromAdmin ? "support-message-avatar" : "support-message-avatar support-member-avatar";
+    avatar.setAttribute("aria-hidden", "true");
+    renderMessageAvatar(avatar, message.fromAdmin, member);
+    row.append(avatar);
+  }
   const bubble = document.createElement("article");
   bubble.className = "support-message";
   const meta = document.createElement("div");
@@ -73,7 +76,7 @@ function messageElement(message, admin, member) {
     text.textContent = message.deletedAt ? "This message was deleted." : message.text;
     bubble.append(text);
   }
-  if (!message.deletedAt && message.file) {
+  if (enabled("CHAT_ATTACHMENTS") && !message.deletedAt && message.file) {
     const { name, type, url } = message.file;
     if (type.startsWith("image/")) {
       const photo = document.createElement("img");
@@ -97,26 +100,32 @@ function messageElement(message, admin, member) {
     download.textContent = `Download ${name}`;
     bubble.append(download);
   }
-  if (mine && !message.deletedAt) {
+  if (enabled("CHAT_READ_RECEIPTS") && mine && !message.deletedAt) {
     const receipt = document.createElement("span");
     receipt.className = "support-message-receipt";
     receipt.innerHTML = '<i aria-hidden="true"></i><span class="visually-hidden"></span>';
     renderReceipt(receipt, message.seenAt);
+    meta.append(receipt);
+  }
+  const edit = enabled("CHAT_EDIT") && message.text;
+  const remove = enabled("CHAT_DELETE");
+  if (mine && !message.deletedAt && (edit || remove)) {
     const menu = document.createElement("details");
     menu.className = "support-message-menu";
     menu.innerHTML = `<summary aria-label="Message options"><i class="bi bi-three-dots" aria-hidden="true"></i></summary>
       <div class="support-message-menu-buttons">
-        ${message.text ? '<button type="button" data-message-action="edit">Edit</button>' : ""}
-        <button type="button" data-message-action="delete">Delete</button>
+        ${edit ? '<button type="button" data-message-action="edit">Edit</button>' : ""}
+        ${remove ? '<button type="button" data-message-action="delete">Delete</button>' : ""}
       </div>`;
-    meta.append(receipt, menu);
+    meta.append(menu);
   }
   bubble.append(meta);
-  row.append(avatar, bubble);
+  row.append(bubble);
   return row;
 }
 
-export function setupSupportChat(root, { admin, signal }) {
+export function setupSupportChat(root, { admin, signal, features = {} }) {
+  const enabled = name => features[name] !== false;
   root.innerHTML = `
     <div class="support-layout${admin ? " support-layout-admin" : ""}">
       ${admin ? `<aside class="support-inbox" aria-labelledby="support-inbox-title">
@@ -141,7 +150,7 @@ export function setupSupportChat(root, { admin, signal }) {
             <div class="support-composer-actions">
               <div class="support-composer-input">
                 <input type="file" class="visually-hidden" id="support-file" name="file" aria-describedby="support-file-hint">
-                <label class="support-attachment-label" for="support-file"><i class="bi bi-paperclip" aria-hidden="true"></i><span class="visually-hidden">Attach file</span></label>
+                <label class="support-attachment-label" for="support-file"${enabled("CHAT_ATTACHMENTS") ? "" : ' data-feature-off'}><i class="bi bi-paperclip" aria-hidden="true"></i><span class="visually-hidden">Attach file</span></label>
                 <small class="visually-hidden" id="support-file-hint">Up to 10 MB</small>
                 <label class="visually-hidden" for="support-message">Your message</label>
                 <textarea class="form-control support-message-input" id="support-message" name="message" rows="1" maxlength="4000" placeholder="Write a message"></textarea>
@@ -309,9 +318,9 @@ export function setupSupportChat(root, { admin, signal }) {
   }
 
   function registerMessage(current, message) {
-    const node = messageElement(message, admin, current.memberProfile);
+    const node = messageElement(message, admin, current.memberProfile, enabled);
     current.rows.set(message.id, { message, node });
-    if (message.fromAdmin !== admin && !message.seenAt && !message.deletedAt) observer.observe(node);
+    if (enabled("CHAT_READ_RECEIPTS") && message.fromAdmin !== admin && !message.seenAt && !message.deletedAt) observer.observe(node);
     return node;
   }
 
@@ -570,7 +579,7 @@ export function setupSupportChat(root, { admin, signal }) {
   }
 
   function connect() {
-    if (signal.aborted || signedOut || document.hidden) return;
+    if (!enabled("LIVE_UPDATES") || signal.aborted || signedOut || document.hidden) return;
     const connection = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${endpoint}/events`);
     socket = connection;
     connection.addEventListener("message", () => { if (socket === connection) sync(); });

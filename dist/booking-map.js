@@ -76,7 +76,7 @@ function renderWeather(container, weather) {
   container.replaceChildren(summary, details, time);
 }
 
-export function mountBookingMap(section, select, tripHref, destinationHref) {
+export function mountBookingMap(section, select, tripHref, destinationHref, { weatherEnabled = true } = {}) {
   section.innerHTML = `
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
       <h2 class="h3 mb-0" id="booking-map-heading">Explore our destinations</h2>
@@ -212,11 +212,12 @@ export function mountBookingMap(section, select, tripHref, destinationHref) {
     placeName.textContent = place?.title || "Destination details unavailable";
     elevation.replaceChildren();
     journeyList.replaceChildren();
-    field("weather-panel").hidden = field("journeys-panel").hidden = !place;
+    field("weather-panel").hidden = !weatherEnabled || !place;
+    field("journeys-panel").hidden = !place;
     for (const button of choices.children) button.setAttribute("aria-pressed", String(button.value === slug));
     markers.forEach(({ pin }, markerSlug) => pin.setAttribute("aria-pressed", String(markerSlug === slug)));
     if (previousSlug !== slug) {
-      showWeather(place);
+      if (weatherEnabled) showWeather(place);
       if (useEmbed) showEmbeddedPlace(place);
     }
     if (!place) return;
