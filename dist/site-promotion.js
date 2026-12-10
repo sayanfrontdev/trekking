@@ -1,3 +1,5 @@
+import { offerTheme, offerThemes } from "./offer-themes.js";
+
 const kinds = { offer: "Special offer", coupon: "Coupon", announcement: "Announcement" };
 const adminEndpoint = "/api/admin/site-promotion";
 const indiaOffset = 330 * 60_000;
@@ -7,6 +9,28 @@ async function readPromotion(endpoint, options) {
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || "The site banner is temporarily unavailable.");
   return result.promotion ?? null;
+}
+
+function addOfferAnimation(banner, promotion) {
+  const theme = offerTheme(promotion);
+  const effect = offerThemes[theme];
+  if (!effect.icon) return;
+  banner.dataset.offerTheme = theme;
+  const symbol = document.createElement("span");
+  symbol.textContent = effect.icon;
+  banner.querySelector(".offer-banner-icon").replaceChildren(symbol);
+
+  const decoration = document.createElement("div");
+  decoration.className = "offer-banner-decoration";
+  decoration.setAttribute("aria-hidden", "true");
+  [3, 7, 11, 16, 83, 88, 93, 97].forEach((position, index) => {
+    const particle = document.createElement("span");
+    particle.textContent = effect.particles[index % effect.particles.length];
+    particle.style.setProperty("--offer-particle-x", `${position}%`);
+    particle.style.setProperty("--offer-particle-delay", `${index % 4 * 160}ms`);
+    decoration.append(particle);
+  });
+  banner.prepend(decoration);
 }
 
 export function mountPublicPromotion(header) {
@@ -48,6 +72,7 @@ export function mountPublicPromotion(header) {
     const message = banner.querySelector("[data-banner-message]");
     message.textContent = promotion.message;
     message.hidden = !promotion.message;
+    addOfferAnimation(banner, promotion);
 
     const actions = banner.querySelector(".offer-banner-actions");
     actions.hidden = !promotion.code && !promotion.href;
@@ -143,7 +168,9 @@ export function mountAdminPromotion(panel, pages) {
             <option value="offer">Special offer</option><option value="coupon">Coupon</option><option value="announcement">Announcement</option>
           </select></label>
           <label><span class="form-label">Title</span><input class="form-control" name="title" maxlength="70" required></label>
-          <label class="admin-promotion-message"><span class="form-label">Message</span><textarea class="form-control" name="message" rows="3" maxlength="240"></textarea></label>
+          <label class="admin-promotion-message"><span class="form-label">Message</span><textarea class="form-control" name="message" rows="3" maxlength="240" aria-describedby="offer-theme-help"></textarea>
+            <small id="offer-theme-help" class="form-text">The title and message set the animation for the visitor banner.</small>
+          </label>
           <label><span class="form-label">Coupon code</span><input class="form-control" name="code" maxlength="32" pattern="[A-Za-z0-9_\\-]+" spellcheck="false" autocomplete="off"></label>
           <label><span class="form-label">End date and time (IST)</span><input class="form-control" name="expiresAt" type="datetime-local"></label>
         </div>
@@ -215,7 +242,13 @@ export function mountAdminPromotion(panel, pages) {
     const expired = promotion?.expiresAt && Date.parse(promotion.expiresAt) <= Date.now();
     unpublish.hidden = !published || expired;
     publish.textContent = published && !expired ? "Update banner" : "Publish banner";
-    showStatus(published ? (expired ? "This banner has expired." : "Banner is live on the website.") : "No banner is currently published.");
+    if (!published || expired) {
+      showStatus(expired && published ? "This banner has expired." : "No banner is currently published.");
+      return;
+    }
+    const theme = offerTheme(promotion);
+    const animation = theme === "none" ? "" : ` ${offerThemes[theme].label} animation is active.`;
+    showStatus(`Banner is live on the website.${animation}`);
   }
 
   async function load() {

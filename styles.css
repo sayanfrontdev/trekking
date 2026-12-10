@@ -101,6 +101,42 @@ p { color: var(--muted); }
 .offer-banner-inner { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem 1rem; }
 .offer-banner-copy { display: flex; flex: 1 1 17rem; align-items: flex-start; gap: .65rem; min-width: 0; font-size: .875rem; line-height: 1.4; overflow-wrap: anywhere; }
 .offer-banner-icon { display: grid; flex: 0 0 2rem; min-height: 2rem; place-items: center; border-radius: .6rem; background: color-mix(in srgb, var(--brand) 14%, var(--surface)); color: var(--navy); }
+.offer-banner[data-offer-theme] { position: relative; isolation: isolate; overflow: clip; }
+.offer-banner[data-offer-theme] .offer-banner-inner { position: relative; }
+.offer-banner[data-offer-theme] .offer-banner-icon { flex-basis: 2.4rem; min-height: 2.4rem; font-size: 1.5rem; line-height: 1; }
+.offer-banner[data-offer-theme] .offer-banner-icon span { animation: offer-icon-arrive 1s ease-out; }
+.offer-banner-decoration { position: absolute; inset: 0; overflow: hidden; color: var(--navy); pointer-events: none; }
+.offer-banner-decoration span {
+  position: absolute;
+  inset-inline-start: var(--offer-particle-x);
+  inset-block-start: 15%;
+  font-size: .8rem;
+  opacity: 0;
+  animation: offer-particles 3.6s var(--offer-particle-delay) ease-out both;
+}
+.offer-banner-decoration span:nth-child(even) { font-size: .6rem; }
+.offer-banner:is([data-offer-theme="christmas"], [data-offer-theme="winter"]) .offer-banner-decoration { color: color-mix(in srgb, #75bbe5 75%, var(--ink)); }
+.offer-banner:is([data-offer-theme="christmas"], [data-offer-theme="winter"], [data-offer-theme="monsoon"]) .offer-banner-decoration span { animation-name: offer-snowfall; }
+.offer-banner[data-offer-theme="holi"] .offer-banner-decoration span:nth-child(3n + 1) { color: #d751a5; }
+.offer-banner[data-offer-theme="holi"] .offer-banner-decoration span:nth-child(3n + 2) { color: #4198d9; }
+@keyframes offer-icon-arrive {
+  0% { transform: scale(.8) rotate(-12deg); }
+  60% { transform: scale(1.08) rotate(5deg); }
+}
+@keyframes offer-particles {
+  0% { opacity: 0; transform: translateY(1.65rem) scale(.65); }
+  35% { opacity: .45; }
+  100% { opacity: 0; transform: translateY(-.5rem) scale(1.1); }
+}
+@keyframes offer-snowfall {
+  0% { opacity: 0; transform: translate(-.35rem, -.85rem); }
+  30% { opacity: .55; }
+  100% { opacity: 0; transform: translate(.45rem, 2.25rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .offer-banner-decoration { display: none; }
+  .offer-banner[data-offer-theme] .offer-banner-icon span { animation: none; }
+}
 .offer-banner-copy strong { display: block; color: var(--ink); }
 .offer-banner-copy [data-banner-message] { margin: .15rem 0 0; color: var(--muted); white-space: pre-line; }
 .offer-banner-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; min-width: 0; max-width: 100%; }

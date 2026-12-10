@@ -193,7 +193,7 @@ export default {
           if (body.length > 4096) throw new Error("Banner update too large");
           return JSON.parse(body);
         }
-      });
+      }, env);
     }
     if (url.pathname === "/api/destination-hotels") {
       if (request.method !== "GET") return json({ error: "Use GET to read hotel listings." }, 405);

@@ -902,7 +902,7 @@ async function handleSitePromotion(request, response, admin) {
       });
     },
     readBody: () => readJson(request, 4096)
-  });
+  }, process.env);
   response.writeHead(result.status, Object.fromEntries(result.headers));
   response.end(await result.text());
 }
@@ -1175,7 +1175,7 @@ async function handleRequest(request, response) {
 
   const page = pathname === "/" ? "/index.html" : /^\/[a-z0-9-]+$/i.test(pathname) ? `${pathname}.html` : pathname;
   const publicFile = /^\/[a-z0-9-]+\.html$/i.test(page)
-    || ["/app.js", "/booking-map.js", "/booking-destinations.js", "/destination-weather.js", "/site-promotion.js", "/phone-input.js", "/styles.css", "/images/IMAGE-CREDITS.md"].includes(page)
+    || ["/app.js", "/booking-map.js", "/booking-destinations.js", "/destination-weather.js", "/site-promotion.js", "/offer-themes.js", "/phone-input.js", "/styles.css", "/images/IMAGE-CREDITS.md"].includes(page)
     || /^\/vendor\/intl-tel-input\/(?:css\/intlTelInput\.min\.css|js\/intlTelInputWithUtils\.js|img\/flags(?:@2x)?\.webp)$/.test(page)
     || /^\/images\/[a-z0-9_.-]+\.(?:jpe?g|png|svg|webp|ico|mp4)$/i.test(page);
   try {
