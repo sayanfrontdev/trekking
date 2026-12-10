@@ -72,6 +72,7 @@ export function mountPublicPromotion(header, { animations = true, copyCoupon = t
     const message = banner.querySelector("[data-banner-message]");
     message.textContent = promotion.message;
     message.hidden = !promotion.message;
+    if (promotion.message?.trim() === promotion.title?.trim()) message.setAttribute("data-duplicate-message", "");
     if (animations) addOfferAnimation(banner, promotion);
 
     const actions = banner.querySelector(".offer-banner-actions");

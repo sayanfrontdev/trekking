@@ -1327,10 +1327,48 @@ textarea { resize: none; }
 }
 @media (max-width: 767.98px) {
   .announcement-bar { padding: calc(8 * var(--design-px)) 0; font-size: calc(10 * var(--design-px)); }
-  .offer-banner-inner { gap: .45rem .65rem; }
-  .offer-banner-copy { flex-basis: 100%; }
-  .offer-countdown { gap: calc(5 * var(--design-px)); }
-  .offer-countdown-label { font-size: calc(9 * var(--design-px)); }
+  .offer-banner { padding-block: .5rem; }
+  .offer-banner-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(58%);
+    gap: .375rem .5rem;
+  }
+  .offer-banner-copy { grid-row: 1; align-items: center; gap: .5rem; line-height: 1.25; }
+  .offer-banner [data-duplicate-message] { display: none; }
+  .offer-banner-icon, .offer-banner[data-offer-theme] .offer-banner-icon {
+    flex-basis: 1.75rem;
+    min-height: 1.75rem;
+    border-radius: .5rem;
+    font-size: 1rem;
+  }
+  .offer-banner-copy [data-banner-message] { font-size: .75rem; }
+  .offer-banner-actions {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: .5rem;
+  }
+  .offer-banner-link, .offer-coupon button { min-height: 2.75rem; line-height: 1.2; }
+  .offer-banner-link { padding-inline: .625rem; }
+  .offer-coupon code { flex: 1; padding-inline: .5rem; }
+  .offer-coupon button { flex-basis: 4.75rem; padding-inline: .25rem; }
+  .offer-countdown {
+    grid-area: 1 / 2;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .25rem;
+    padding: .3rem .4rem;
+    border: 1px solid color-mix(in srgb, var(--brand) 20%, var(--line));
+    border-radius: .5rem;
+    background: var(--surface-soft);
+    line-height: 1.2;
+  }
+  .offer-countdown-label { margin: 0; color: var(--muted); font-size: .625rem; }
+  .offer-countdown-unit { min-width: 0; gap: 1px; padding: 0; border: 0; background: none; }
+  .offer-countdown-unit b { font-size: .6875rem; }
+  .offer-countdown-unit small { color: var(--muted); font-size: .5625rem; }
   .navbar { min-height: calc(66 * var(--design-px)); padding: calc(7 * var(--design-px)) 0; }
   .navbar-brand img { width: calc(126 * var(--design-px)); }
   .brand-tagline { font-size: calc(7 * var(--design-px)); }
