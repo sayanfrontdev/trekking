@@ -138,8 +138,21 @@ p { color: var(--muted); }
   .offer-banner-decoration { display: none; }
   .offer-banner[data-offer-theme] .offer-banner-icon span { animation: none; }
 }
+.offer-banner-text { flex: 1; min-width: 0; }
 .offer-banner-copy strong { display: block; color: var(--ink); }
 .offer-banner-copy [data-banner-message] { margin: .15rem 0 0; color: var(--muted); white-space: pre-line; }
+.offer-message-track > [aria-hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .offer-banner-copy [data-banner-message] { overflow: hidden; white-space: nowrap; }
+  .offer-message-track { display: flex; width: max-content; }
+  .is-overflowing > .offer-message-track {
+    gap: 2rem;
+    padding-inline-end: 2rem;
+    animation: notice-ticker-scroll var(--offer-message-duration) linear infinite;
+  }
+  .is-overflowing > .offer-message-track > [aria-hidden] { display: block; }
+  .offer-banner:is(:hover, :focus-within) .offer-message-track { animation-play-state: paused; }
+}
 .offer-banner-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; min-width: 0; max-width: 100%; }
 .offer-banner-link, .offer-coupon button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.5rem; font-size: .8rem; font-weight: 700; }
 .offer-banner-link { padding: .35rem .7rem; border-radius: .55rem; background: var(--brand); color: var(--brand-ink); overflow-wrap: anywhere; }

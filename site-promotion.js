@@ -38,12 +38,14 @@ export function mountPublicPromotion(header, { animations = true, copyCoupon = t
   let banner;
   let timer;
   let copyTimer;
+  let messageObserver;
   let lastPromotion;
   let loading = false;
 
   function clearBanner() {
     window.clearInterval(timer);
     window.clearTimeout(copyTimer);
+    messageObserver?.disconnect();
     banner?.remove();
     banner = null;
   }
@@ -55,7 +57,13 @@ export function mountPublicPromotion(header, { animations = true, copyCoupon = t
     banner.className = "offer-banner";
     banner.setAttribute("aria-label", kinds[promotion.kind]);
     banner.innerHTML = `<div class="container offer-banner-inner">
-      <div class="offer-banner-copy"><span class="offer-banner-icon" aria-hidden="true"><i class="bi bi-megaphone"></i></span><div><strong></strong><p data-banner-message hidden></p></div></div>
+      <div class="offer-banner-copy">
+        <span class="offer-banner-icon" aria-hidden="true"><i class="bi bi-megaphone"></i></span>
+        <div class="offer-banner-text">
+          <strong></strong>
+          <p data-banner-message hidden><span class="offer-message-track"><span></span><span aria-hidden="true"></span></span></p>
+        </div>
+      </div>
       <div class="offer-banner-actions" hidden>
         <div class="offer-coupon" hidden><code></code><button type="button"><i class="bi bi-copy" aria-hidden="true"></i><span>Copy</span></button></div>
         <a class="offer-banner-link" hidden><span></span><i class="bi bi-arrow-right" aria-hidden="true"></i></a>
@@ -70,7 +78,9 @@ export function mountPublicPromotion(header, { animations = true, copyCoupon = t
     </div>`;
     banner.querySelector("strong").textContent = promotion.title;
     const message = banner.querySelector("[data-banner-message]");
-    message.textContent = promotion.message;
+    const [messageText, messageRepeat] = message.querySelector(".offer-message-track").children;
+    messageText.textContent = promotion.message;
+    messageRepeat.textContent = promotion.message;
     message.hidden = !promotion.message;
     if (promotion.message?.trim() === promotion.title?.trim()) message.setAttribute("data-duplicate-message", "");
     if (animations) addOfferAnimation(banner, promotion);
@@ -137,6 +147,17 @@ export function mountPublicPromotion(header, { animations = true, copyCoupon = t
       countdown.hidden = false;
       update();
       if (banner) timer = window.setInterval(update, 1000);
+    }
+    if (banner && !message.hidden) {
+      messageObserver = new ResizeObserver(() => {
+        const availableWidth = message.getBoundingClientRect().width;
+        const textWidth = messageText.getBoundingClientRect().width;
+        const overflows = availableWidth > 0 && textWidth > availableWidth + 1;
+        message.classList.toggle("is-overflowing", overflows);
+        if (overflows) message.style.setProperty("--offer-message-duration", `${textWidth / 42}s`);
+      });
+      messageObserver.observe(message);
+      messageObserver.observe(messageText);
     }
   }
 
