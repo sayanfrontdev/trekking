@@ -252,7 +252,7 @@ html.auth-popup-open { overflow: hidden; overscroll-behavior: none; scrollbar-gu
 .auth-account-requests-heading, .auth-account-email-heading { display: flex; align-items: center; justify-content: space-between; gap: calc(10 * var(--design-px)); padding: calc(10 * var(--design-px)) calc(14 * var(--design-px)); }
 .auth-account-requests h3, .auth-account-email h3 { display: flex; align-items: center; gap: calc(7 * var(--design-px)); margin: 0; font-size: .95rem; }
 .auth-account-requests h3 i, .auth-account-email h3 i, .auth-account-signout i { color: var(--navy); }
-.auth-account-email form { margin: 0 calc(10 * var(--design-px)) calc(10 * var(--design-px)); background: var(--surface); }
+.auth-account-email form { margin: calc(10 * var(--design-px)) calc(10 * var(--design-px)); background: var(--surface); }
 .auth-panel-body button[data-resend-code] { width: auto; min-height: calc(34 * var(--design-px)); margin-top: calc(4 * var(--design-px)); }
 .auth-account-refresh { min-height: calc(34 * var(--design-px)); padding: calc(3 * var(--design-px)) calc(8 * var(--design-px)); border: var(--design-px) solid var(--line); border-radius: calc(8 * var(--design-px)); background: var(--surface); color: var(--navy); font-size: .75rem; }
 .auth-account-refresh:disabled { opacity: .55; cursor: wait; }
