@@ -33,7 +33,7 @@ function weatherTheme(weather) {
   return "";
 }
 
-function makeParticles(count, className, duration, size) {
+function makeParticles(count, className, duration, sizeRem) {
   return Array.from({ length: count }, (_, index) => {
     const particle = document.createElement("span");
     particle.className = className;
@@ -41,7 +41,7 @@ function makeParticles(count, className, duration, size) {
     particle.style.setProperty("--weather-y", `${Math.random() * 100}%`);
     particle.style.setProperty("--weather-delay", `-${Math.random() * duration * 4}s`);
     particle.style.setProperty("--weather-duration", `${duration * (.8 + Math.random() * .4)}s`);
-    particle.style.setProperty("--weather-size", `${size * (.55 + Math.random() * .85)}px`);
+    particle.style.setProperty("--weather-size", `${sizeRem * (.55 + Math.random() * .85)}rem`);
     return particle;
   });
 }
@@ -52,6 +52,7 @@ function createWeatherEffect(parent, compact = false) {
   if (compact) effect.classList.add("is-card-effect");
   effect.setAttribute("aria-hidden", "true");
   effect.hidden = true;
+  effect.innerHTML = '<div class="weather-particles"></div>';
   parent.append(effect);
   return effect;
 }
@@ -84,11 +85,86 @@ function renderEffect(effect, weather) {
   effect.style.setProperty("--weather-wind-angle", `${direction + 90}deg`);
   effect.style.setProperty("--weather-rain-opacity", .4 + intensity * .42);
   effect.style.setProperty("--weather-rain-shade", .08 + intensity * .14);
-  effect.replaceChildren(
-    ...makeParticles(rainCount, "weather-drop", (compact ? 1.1 : 1.55) - intensity * .52, 13 + intensity * 19),
-    ...makeParticles(snowCount, "weather-flake", compact ? 5 : 9, 4 + intensity * 2),
-    ...makeParticles(windCount, "weather-streak", 3.4 - wind * 2.1, (compact ? 36 : 65) + wind * 48)
+  const particles = effect.querySelector(".weather-particles");
+  particles.replaceChildren(
+    ...makeParticles(rainCount, "weather-drop", (compact ? 1.1 : 1.55) - intensity * .52, .8125 + intensity * 1.1875),
+    ...makeParticles(snowCount, "weather-flake", compact ? 5 : 9, .3125 + intensity * .125),
+    ...makeParticles(windCount, "weather-streak", 3.4 - wind * 2.1, (compact ? 2.25 : 4.0625) + wind * 3)
   );
+  if (storm) {
+    const bolt = document.createElement("div");
+    bolt.className = "weather-lightning";
+    particles.append(bolt);
+  }
+}
+
+function bindWeatherPointer(effect, signal) {
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const pointer = document.createElement("div");
+  pointer.className = "weather-pointer";
+  const bursts = document.createElement("div");
+  bursts.className = "weather-bursts";
+  effect.append(pointer, bursts);
+  let frame = 0;
+  let x;
+  let y;
+
+  function clearPointer() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    pointer.classList.remove("is-visible");
+  }
+
+  const visibility = new MutationObserver(() => {
+    if (effect.hidden) {
+      clearPointer();
+      bursts.replaceChildren();
+    }
+  });
+  visibility.observe(effect, { attributeFilter: ["hidden"] });
+  reducedMotion.addEventListener("change", () => {
+    clearPointer();
+    bursts.replaceChildren();
+  }, { signal });
+
+  window.addEventListener("pointermove", event => {
+    if (effect.hidden || reducedMotion.matches || event.pointerType !== "mouse") return;
+    x = event.clientX;
+    y = event.clientY;
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      pointer.style.transform = `translate(${x}px, ${y}px)`;
+      pointer.classList.add("is-visible");
+    });
+  }, { passive: true, signal });
+  document.documentElement.addEventListener("pointerleave", clearPointer, { signal });
+  window.addEventListener("blur", clearPointer, { signal });
+  window.addEventListener("click", event => {
+    if (effect.hidden || reducedMotion.matches || !event.detail || !(event.target instanceof Element) ||
+        event.target.closest("[data-weather-toggle]")) return;
+    const burst = document.createElement("div");
+    burst.className = "weather-burst";
+    burst.dataset.theme = effect.dataset.theme;
+    burst.style.left = `${event.clientX}px`;
+    burst.style.top = `${event.clientY}px`;
+    if (burst.dataset.theme === "rain" || burst.dataset.theme === "sleet") {
+      for (let index = 0; index < 7; index += 1) {
+        const drop = document.createElement("span");
+        drop.className = "weather-splash-drop";
+        drop.style.setProperty("--splash-x", `${(index - 3) * (.5 + Math.random() * .28)}rem`);
+        drop.style.setProperty("--splash-y", `${-(.65 + Math.random() * 1.05)}rem`);
+        burst.append(drop);
+      }
+    }
+    if (bursts.childElementCount >= 8) bursts.firstElementChild.remove();
+    bursts.append(burst);
+    setTimeout(() => burst.remove(), 1000);
+  }, { passive: true, capture: true, signal });
+  signal.addEventListener("abort", () => {
+    visibility.disconnect();
+    clearPointer();
+  }, { once: true });
 }
 
 function bindWeatherEffects(toggle, effects, signal) {
@@ -259,6 +335,7 @@ export function mountDestinationWeather(root, slug, signal, { animations = true 
   card.querySelector(".destination-weather-location").textContent = location.point;
   const effect = animations ? createWeatherEffect(document.body) : null;
   const updateEffects = effect ? bindWeatherEffects(card.querySelector("[data-weather-toggle]"), [effect], signal) : null;
+  if (effect) bindWeatherPointer(effect, signal);
 
   watchForecasts([slug], signal, (_, weather) => {
     renderReading(reading, weather);
