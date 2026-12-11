@@ -265,11 +265,7 @@ html.auth-popup-open { overflow: hidden; overscroll-behavior: none; scrollbar-gu
 .auth-account-requests-heading, .auth-account-email-heading { display: flex; align-items: center; justify-content: space-between; gap: calc(10 * var(--design-px)); padding: calc(10 * var(--design-px)) calc(14 * var(--design-px)); }
 .auth-account-requests h3, .auth-account-email h3 { display: flex; align-items: center; gap: calc(7 * var(--design-px)); margin: 0; font-size: .95rem; }
 .auth-account-requests h3 i, .auth-account-email h3 i, .auth-account-signout i { color: var(--navy); }
-<<<<<<< HEAD
-.auth-account-email form { margin: 0 calc(10 * var(--design-px)) calc(10 * var(--design-px)); background: var(--surface); }
-=======
 .auth-account-email form { margin: calc(10 * var(--design-px)) calc(10 * var(--design-px)); background: var(--surface); }
->>>>>>> c14b0ee (Fixed design)
 .auth-panel-body button[data-resend-code] { width: auto; min-height: calc(34 * var(--design-px)); margin-top: calc(4 * var(--design-px)); }
 .auth-account-refresh { min-height: calc(34 * var(--design-px)); padding: calc(3 * var(--design-px)) calc(8 * var(--design-px)); border: var(--design-px) solid var(--line); border-radius: calc(8 * var(--design-px)); background: var(--surface); color: var(--navy); font-size: .75rem; }
 .auth-account-refresh:disabled { opacity: .55; cursor: wait; }
@@ -2089,11 +2085,7 @@ body:has(#cookieConsent:not([hidden]), #authPopup.is-open) .support-launcher { v
 .support-file-selection { justify-content: space-between; flex-wrap: wrap; align-items: center; }
 .support-composer-actions .btn { min-height: 44px; }
 .support-attachment-label, .support-send { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: .4rem; }
-<<<<<<< HEAD
-.support-attachment-label { width: 44px; height: 44px; border-radius: 50%; color: var(--navy); font-size: 1.15rem; cursor: pointer; }
-=======
 .support-attachment-label { width: 2.8rem; height: 2.8rem; border-radius: 50%; color: var(--navy); font-size: 1.15rem; cursor: pointer; }
->>>>>>> c14b0ee (Fixed design)
 .support-attachment-label:hover { background: var(--surface); }
 #support-file:focus-visible + .support-attachment-label { outline: 2px solid var(--navy); outline-offset: 2px; }
 .support-file-selection[hidden] { display: none; }

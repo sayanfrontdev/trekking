@@ -150,11 +150,7 @@ function hideInactiveFeatures(root) {
 
 const RECAPTCHA_SITE_KEY = "6Lc2YiAuAAAAAPuWTAV2cNIWnLJoKAiFP2heoayo";
 const RECAPTCHA_ENABLED = siteFeatures.RECAPTCHA === true;
-<<<<<<< HEAD
-const bookingEmail = "trekking.india.booking@gmail.com";
-=======
 const   bookingEmail = "trekking.india.booking@gmail.com";
->>>>>>> c14b0ee (Fixed design)
 const bookingMailto = `mailto:${bookingEmail}`;
 const bookingEmailLink = `<a class="booking-email-link" href="${bookingMailto}">${bookingEmail}</a>`;
 let communityPhotosAuthListener = null;
@@ -5225,11 +5221,7 @@ function route() {
     html = selectedTrip ? tripDetail(selectedTrip.slug) : `${pageHero("Trip not found", "This journey is no longer available. Browse our current trips to find another route.")}<section class="page-content"><div class="container">${noResultsMarkup("Browse the current trip collection to find a journey that suits you.")}<div class="text-center mt-3"><a class="btn btn-primary-navy" href="tour-packages.html">Browse all journeys</a></div></div></section>`;
   }
   else if (admin) html = adminPage(admin);
-<<<<<<< HEAD
-  else if (path === "support-chat") html = `<section class="section section-soft">
-=======
   else if (path === "support-chat") html = `<section class="support-page-section section-soft">
->>>>>>> c14b0ee (Fixed design)
     <div class="container"><div class="content-panel support-page">
       <header class="support-page-heading">
         <a class="support-page-back" href="/contact" aria-label="Back to Contact"><i class="bi bi-arrow-left" aria-hidden="true"></i></a>
