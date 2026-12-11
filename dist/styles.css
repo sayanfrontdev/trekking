@@ -1856,6 +1856,12 @@ html[data-theme="dark"] .site-header .navbar .navbar-nav > li > .nav-link.dropdo
   .content-panel.admin-access-card { grid-template-columns: minmax(0, 1fr); }
   .admin-access-photo { height: clamp(7rem, 32vw, 12rem); aspect-ratio: auto; }
 }
+body:has(> #main-content[data-static-page="admin"]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+#main-content[data-static-page="admin"] { display: grid; flex: 1 0 auto; }
 .admin-dashboard { max-width: calc(980 * var(--design-px)); margin-inline: auto; }
 .admin-navigation { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; padding: .45rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .admin-navigation a { display: inline-flex; min-height: 44px; align-items: center; gap: .5rem; padding: .5rem .8rem; border-radius: .65rem; color: var(--muted); font-weight: 700; text-decoration: none; }
