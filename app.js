@@ -5005,6 +5005,53 @@ function loadSitePageOverride(path) {
 
 let homeDestinationTimer;
 let reviewSliderReady;
+let pageMotionObserver;
+let lastMotionPage;
+
+function setupPageMotion(path) {
+  if (!matchMedia("(prefers-reduced-motion: no-preference)").matches
+      || new URLSearchParams(location.search).has("cms-import")) return;
+
+  const page = `${path}${location.search}`;
+  if (page !== lastMotionPage) {
+    lastMotionPage = page;
+    const intro = main.querySelector(".home-hero-intro, .page-hero > .container, .gallery-hero-copy, .support-page-heading")
+      || main.querySelector("h1");
+    intro?.classList.add("site-motion-intro");
+  }
+
+  if (!window.IntersectionObserver || path === "admin" || path === "support-chat") return;
+  const sections = main.querySelectorAll(
+    ".section-heading, .feature-copy, .region-card, .journey-card, .about-note-card, " +
+    ".blog-card, .review-card, .gallery-card, .newsletter-box"
+  );
+  if (!sections.length) return;
+
+  const initialViewportBottom = window.scrollY + window.innerHeight;
+  pageMotionObserver = new IntersectionObserver((entries, observer) => {
+    let order = 0;
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      observer.unobserve(entry.target);
+      // Content already on screen stays steady, including after a saved page refresh.
+      const { top } = entry.boundingClientRect;
+      if (top < 0 || top + window.scrollY < initialViewportBottom || entry.target.matches(":focus-within")) continue;
+      entry.target.style.setProperty("--site-motion-delay", `${Math.min(order++, 3) * 40}ms`);
+      entry.target.classList.add("site-motion-reveal");
+    }
+  }, { rootMargin: "0px 0px 24px" });
+  sections.forEach(section => pageMotionObserver.observe(section));
+}
+
+function clearPageMotion(event) {
+  if (event.animationName !== "site-content-enter") return;
+  event.target.classList.remove("site-motion-intro", "site-motion-reveal");
+  event.target.style.removeProperty("--site-motion-delay");
+}
+
+main.addEventListener("animationend", clearPageMotion);
+main.addEventListener("animationcancel", clearPageMotion);
+
 function setupReviewSlider() {
   const slider = main.querySelector(".reviews-swiper");
   if (!slider) return;
@@ -5046,6 +5093,7 @@ function setupReviewSlider() {
   else window.addEventListener("load", load, { once: true });
 }
 function route() {
+  pageMotionObserver?.disconnect();
   supportChatController?.abort();
   destinationWeatherController?.abort();
   window.clearInterval(homeDestinationTimer);
@@ -5403,6 +5451,7 @@ function route() {
   setupReviewSlider();
   document.querySelectorAll('[data-back-top]').forEach(link => link.addEventListener("click", event => { event.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
   window.scrollTo({ top: 0, behavior: "instant" });
+  setupPageMotion(path);
   if (!path && location.hash === "#tripSearch") {
     const searchForm = main.querySelector("#tripSearch");
     const searchParams = new URLSearchParams(location.search);

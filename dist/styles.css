@@ -2809,3 +2809,57 @@ body:not(.mobile-app) .hero-search button[type="submit"] .bi-arrow-right {
   .mobile-app .booking-map-canvas { height: clamp(13rem, 65dvh, 20rem); }
   .mobile-app .ai-chat-widget .ai-chat-panel { height: calc(var(--app-chat-height) - var(--ai-chat-top)); }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --site-motion-quick: 160ms;
+    --site-motion-ease: cubic-bezier(.22, 1, .36, 1);
+  }
+
+  .site-motion-intro:not(:focus-within) {
+    --site-motion-distance: .65rem;
+    animation: site-content-enter 420ms var(--site-motion-ease);
+  }
+  .site-motion-reveal:not(:focus-within) {
+    animation: site-content-enter 360ms var(--site-motion-ease) var(--site-motion-delay, 0ms) backwards;
+  }
+
+  .site-header .dropdown-menu.show, .theme-palette-popover:not([hidden]) {
+    animation: site-menu-enter 180ms var(--site-motion-ease);
+  }
+  .ai-chat-panel:not([hidden]) {
+    --site-motion-distance: .5rem;
+    animation: site-content-enter 220ms var(--site-motion-ease);
+  }
+
+  :is(.btn-primary-navy, .btn-outline-navy, .ai-chat-toggle, .support-launcher-link, .support-send) {
+    transition: color var(--site-motion-quick), background-color var(--site-motion-quick),
+      border-color var(--site-motion-quick), box-shadow var(--site-motion-quick),
+      transform var(--site-motion-quick) var(--site-motion-ease), scale var(--site-motion-quick) var(--site-motion-ease);
+  }
+  :is(.btn-primary-navy, .btn-outline-navy, .ai-chat-toggle, .support-launcher-link, .support-send):active:not(:disabled) {
+    scale: .98;
+  }
+  :is(.form-control, .form-select, .search-input):not(:disabled) {
+    transition: border-color var(--site-motion-quick), background-color var(--site-motion-quick), box-shadow var(--site-motion-quick);
+  }
+
+  @keyframes site-content-enter {
+    from { opacity: .68; translate: 0 var(--site-motion-distance, .45rem); }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @keyframes site-menu-enter {
+    from { opacity: .72; translate: 0 -.25rem; }
+    to { opacity: 1; translate: 0 0; }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  :is(.about-note-card, .hotel-card, .community-photo-card) {
+    transition: translate 220ms var(--site-motion-ease), box-shadow 220ms var(--site-motion-ease);
+  }
+  :is(.about-note-card, .hotel-card, .community-photo-card):hover {
+    translate: 0 -.1875rem;
+    box-shadow: var(--shadow);
+  }
+}
