@@ -77,9 +77,9 @@ function hideInactiveFeatures(root) {
 
 const RECAPTCHA_SITE_KEY = "6Lc2YiAuAAAAAPuWTAV2cNIWnLJoKAiFP2heoayo";
 const RECAPTCHA_ENABLED = siteFeatures.RECAPTCHA === true;
-const bookingEmail = "trekking.india.booking@gmail.com";
-const bookingGmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(bookingEmail)}`;
-const bookingEmailLink = `<a class="booking-email-link" href="${bookingGmailUrl}" target="_blank" rel="noopener noreferrer">${bookingEmail}</a>`;
+const   bookingEmail = "trekking.india.booking@gmail.com";
+const bookingMailto = `mailto:${bookingEmail}`;
+const bookingEmailLink = `<a class="booking-email-link" href="${bookingMailto}">${bookingEmail}</a>`;
 let communityPhotosAuthListener = null;
 let recaptchaApiPromise;
 let activeRecaptchaToken = "";
@@ -564,21 +564,29 @@ function seoImageFor(path, trip) {
   return "images/sandakphu-ridge.jpg";
 }
 function updateSavedBookingEmail(root, html) {
+  if (typeof html !== "string") return;
   const oldAddress = /[\w.%+-]+@trekking\.example(?![\w-]|\.[a-z\d])/gi;
-  if (typeof html !== "string" || html.search(oldAddress) === -1) return;
 
-  const template = document.createElement("template");
-  template.innerHTML = bookingEmailLink;
-  const bookingLink = template.content.firstElementChild;
   function updateLink(link) {
-    link.href = bookingLink.href;
-    link.target = bookingLink.target;
-    link.rel = bookingLink.rel;
+    link.setAttribute("href", bookingMailto);
+    link.removeAttribute("target");
+    link.removeAttribute("rel");
     link.classList.add("booking-email-link");
   }
-  for (const link of root.querySelectorAll('a[href^="mailto:" i]')) {
-    if (link.getAttribute("href").search(oldAddress) !== -1) updateLink(link);
+  for (const link of root.querySelectorAll('a[href^="mailto:" i], a[href^="https://mail.google.com/" i]')) {
+    const url = new URL(link.href);
+    if (url.protocol === "mailto:") {
+      const recipient = url.pathname.toLowerCase().replaceAll("%40", "@");
+      if (recipient === bookingEmail || recipient.search(oldAddress) !== -1) updateLink(link);
+    } else if (url.searchParams.get("to")?.trim().toLowerCase() === bookingEmail) {
+      updateLink(link);
+    }
   }
+
+  if (html.search(oldAddress) === -1) return;
+  const bookingLink = document.createElement("a");
+  bookingLink.textContent = bookingEmail;
+  updateLink(bookingLink);
 
   const textNodes = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -4671,6 +4679,7 @@ function setupSitePageEditor(section) {
   };
   const renderSections = html => {
     const parsed = new DOMParser().parseFromString(html, "text/html");
+    updateSavedBookingEmail(parsed.body, html);
     editor.replaceChildren();
     editorEntries = [];
     [...parsed.body.childNodes].forEach(node => {
