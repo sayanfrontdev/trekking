@@ -445,6 +445,8 @@ if (!document.querySelector("#mobileNav")) {
   document.body.insertAdjacentHTML("beforeend", `<div class="offcanvas offcanvas-end mobile-nav" tabindex="-1" id="mobileNav" aria-labelledby="mobileNavLabel"><div class="offcanvas-header"><a href="index.html" class="navbar-brand" id="mobileNavLabel"><img src="images/logo.svg" alt="TREKKING" width="142" height="38"></a><button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close menu"></button></div><div class="offcanvas-body"><a class="mobile-link" href="index.html">Home</a><a class="mobile-link" href="destinations.html">Destinations <i class="bi bi-arrow-up-right"></i></a><a class="mobile-link" href="destination-sandakphu.html">Sandakphu</a><a class="mobile-link" href="destination-sikkim.html">Sikkim</a><a class="mobile-link" href="destination-darjeeling.html">Darjeeling</a><a class="mobile-link" href="destination-kashmir.html">Kashmir</a><a class="mobile-link" href="destination-himachal.html">Himachal Pradesh</a><a class="mobile-link" href="tour-packages.html">Tour packages</a><a class="mobile-link" href="trekking.html">Trekking</a><a class="mobile-link" href="weekend-trips.html">Weekend trips</a><a class="mobile-link" href="about.html">About us</a><a class="mobile-link" href="blog.html">Journal</a><a class="mobile-link" href="contact.html">Contact</a><div class="mobile-nav-footer"><a class="btn btn-primary-navy w-100" href="trip-planner.html">Plan your trip <i class="bi bi-arrow-up-right ms-2"></i></a><a class="btn btn-outline-navy w-100 mt-2" href="booking-details.html">Book now</a><p class="small mt-4 mb-2">Have a question? Give us a call</p><a class="fw-semibold" href="tel:+911234567890">+91 12345 67890</a></div></div></div>`);
 }
 const mobileHelp = document.querySelector(".mobile-nav-footer");
+document.querySelector("#pageDesktopNav .navbar-nav")?.insertAdjacentHTML("beforeend", '<li class="nav-item"><a class="nav-link" href="/shop">Gear Shop</a></li>');
+mobileHelp?.insertAdjacentHTML("beforebegin", '<a class="mobile-link" href="/shop">Gear Shop</a>');
 if (mobileHelp) {
   const mobileHelpText = mobileHelp.querySelector("p");
   if (mobileHelpText) mobileHelpText.textContent = "Have a question about a route?";
@@ -552,6 +554,7 @@ let cookieConsentInitialized = false;
 let cookieFocusReturn = null;
 let sectionNavigationCleanup;
 let bookingAccessController;
+let gearShopController;
 let bookingMap;
 const statsAnimationTimers = new Set();
 const routeHref = path => pageFile(path);
@@ -582,10 +585,11 @@ function updateMobileAppNavigation(path, enquiry) {
   const [section, detail] = path.split("/");
   const bookingStatus = ["confirmation", "payment", "payment-success", "payment-failed"].includes(path);
   const journey = section === "trip" || path === "trip-detail";
-  const explores = ["destination", "destinations", "hotels", "packages", "trip-results", "journey-enquiry", "trekking", "weekend-trips", "departures", "blog", "gallery", "community-photos"].includes(section);
+  const explores = ["destination", "destinations", "hotels", "packages", "trip-results", "journey-enquiry", "trekking", "weekend-trips", "departures", "blog", "gallery", "community-photos", "shop"].includes(section);
   const activeTab = bookingStatus ? "booking" : journey || explores ? "destinations" : path;
   document.body.classList.toggle("app-home", !path);
-  document.body.classList.toggle("app-form-screen", ["booking", "planner", "contact", "journey-enquiry", "reset-password", "admin"].includes(path) || bookingStatus);
+  const shopCheckout = path === "shop" && new URLSearchParams(location.search).get("view") === "checkout";
+  document.body.classList.toggle("app-form-screen", ["booking", "planner", "contact", "journey-enquiry", "reset-password", "admin"].includes(path) || bookingStatus || shopCheckout);
   document.querySelectorAll("[data-app-tab]").forEach(tab => {
     const selected = tab.dataset.appTab === activeTab;
     tab.classList.toggle("is-active", selected);
@@ -599,7 +603,8 @@ function updateMobileAppNavigation(path, enquiry) {
     payment: "Booking status",
     "trip-detail": "Journey details",
     "journey-enquiry": "Send an enquiry",
-    "trip-results": "Trip results"
+    "trip-results": "Trip results",
+    shop: "Gear Shop"
   };
   const destination = ["destination", "hotels"].includes(section) && destinations.find(item => item.slug === detail);
   const title = destination
@@ -618,6 +623,7 @@ function updateMobileAppNavigation(path, enquiry) {
   document.querySelector(".app-screen-title").textContent = title || "Trekking";
 }
 function seoImageFor(path, trip) {
+  if (path === "shop") return "images/gear-hero.webp";
   if (trip?.image) return trip.image;
   if (path.startsWith("destination/") || path.startsWith("hotels/")) {
     const destination = destinations.find(item => item.slug === path.split("/")[1]);
@@ -3218,6 +3224,7 @@ async function resolveBookingStatus(kind, signal) {
 }
 const adminSections = {
   forms: { title: "Submitted forms", icon: "inbox", description: "Review booking requests, enquiries, and newsletter signups." },
+  orders: { title: "Shop orders", icon: "bag-check", description: "Review gear purchases, payment status, and delivery details." },
   accounts: { title: "Accounts", icon: "people", description: "View members, check active sign-ins, and manage account access." },
   promotions: { title: "Offers & announcements", icon: "megaphone", description: "Publish an offer, coupon code, or announcement in the banner visitors see below the site header." },
   chat: { title: "Live chat", icon: "chat-dots", description: "Reply to members and share files in private conversations." },
@@ -3228,6 +3235,7 @@ const adminSections = {
 };
 const adminFeatureFlags = {
   forms: ["ADMIN_SUBMISSIONS"],
+  orders: [],
   accounts: ["ADMIN_ACCOUNTS"],
   promotions: ["OFFER_BANNER"],
   chat: ["SUPPORT_CHAT"],
@@ -3257,6 +3265,7 @@ function adminPage(section) {
   const page = new URLSearchParams(location.search).get("page");
   const reviewsSubmissions = section === "forms" || section === "photos";
   const screen = section === "forms" ? adminFormsMarkup()
+    : section === "orders" ? '<div data-gear-orders><p class="admin-status" role="status">Loading shop orders…</p></div>'
     : section === "chat" ? `${supportChatAlertMarkup()}<div data-support-chat></div>`
     : section === "promotions" ? '<div data-admin-promotion><p class="admin-status" role="status">Loading banner…</p></div>'
     : section === "accounts" ? `<form class="admin-account-search d-flex flex-wrap align-items-end gap-2 mb-3" data-admin-account-search>
@@ -4102,7 +4111,7 @@ async function loadSiteContent() {
       const select = main.querySelector("#bookingTrip");
       if (select) syncBookingTripOptions(select);
       bookingMap?.update(trips, destinations);
-    } else if (main.dataset.staticPage !== "admin") {
+    } else if (!["admin", "shop"].includes(currentRoute())) {
       const hasFormInput = [...main.querySelectorAll("input, textarea, select")].some(field => {
         if (accountFieldValues.get(field) === null) return true;
         if (isAccountAutofilled(field)) return false;
@@ -5191,6 +5200,7 @@ function route() {
   destinationWeatherController?.abort();
   window.clearInterval(homeDestinationTimer);
   bookingAccessController?.abort();
+  gearShopController?.abort();
   bookingMap?.destroy();
   bookingMap = null;
   if (communityPhotosAuthListener) {
@@ -5227,6 +5237,7 @@ function route() {
     html = selectedTrip ? tripDetail(selectedTrip.slug) : `${pageHero("Trip not found", "This journey is no longer available. Browse our current trips to find another route.")}<section class="page-content"><div class="container">${noResultsMarkup("Browse the current trip collection to find a journey that suits you.")}<div class="text-center mt-3"><a class="btn btn-primary-navy" href="tour-packages.html">Browse all journeys</a></div></div></section>`;
   }
   else if (admin) html = adminPage(admin);
+  else if (path === "shop") html = '<div class="gear-shop" data-gear-root><div class="container py-5"><h1>Gear Shop</h1><p role="status">Loading the gear collection…</p></div></div>';
   else if (path === "support-chat") html = `<section class="support-page-section section-soft">
     <div class="container"><div class="content-panel support-page">
       <header class="support-page-heading">
@@ -5253,6 +5264,21 @@ function route() {
     if (intro) description = intro[1].replace(/<[^>]+>/g, "").slice(0, 155);
   }
   main.innerHTML = html;
+  if (path === "shop" || admin === "orders") {
+    gearShopController = new AbortController();
+    const { signal } = gearShopController;
+    const root = main.querySelector(path === "shop" ? "[data-gear-root]" : "[data-gear-orders]");
+    if (path === "shop" && !document.querySelector('link[href="/shop.css"]')) {
+      document.head.insertAdjacentHTML("beforeend", '<link rel="stylesheet" href="/shop.css">');
+    }
+    import("./shop.js").then(({ mountGearShop, mountGearOrders }) => {
+      if (signal.aborted) return;
+      if (path === "shop") mountGearShop(root, signal);
+      else mountGearOrders(root, signal);
+    }).catch(() => {
+      if (!signal.aborted) root.querySelector("[role=status]").textContent = "The shop could not be loaded. Refresh to try again.";
+    });
+  }
   if (featureOn("DESTINATION_WEATHER") && (path === "destinations" || parts[0] === "destination") && !new URLSearchParams(location.search).has("cms-import")) {
     destinationWeatherController = new AbortController();
     const { signal } = destinationWeatherController;
@@ -5443,6 +5469,7 @@ function route() {
         group: key.startsWith("destination/") ? "Destinations and stays" : key.startsWith("trip/") ? "Tours" : key.startsWith("legal/") ? "Policies" : "Website pages"
       }));
       if (pageFeatureOn("support-chat")) pages.push({ label: "Live chat", href: routeHref("support-chat"), group: "Website pages" });
+      pages.push({ label: "Gear Shop", href: routeHref("shop"), group: "Website pages" });
       for (const destination of pageFeatureOn("hotels") ? destinations : []) {
         pages.push({ label: `${destination.title} hotels`, href: routeHref(`hotels/${destination.slug}`), group: "Destinations and stays" });
       }
@@ -5468,7 +5495,7 @@ function route() {
       if (!signal.aborted) chat.textContent = "Live chat could not be loaded. Refresh to try again.";
     });
   }
-  else if (admin) setupSitePageEditor(admin);
+  else if (admin && admin !== "orders") setupSitePageEditor(admin);
   if (path === "planner") {
     const previewNote = main.querySelector("#plannerForm .alert");
     if (previewNote) previewNote.textContent = "Your trip preferences will be saved securely as an enquiry. Submitting does not confirm a booking.";
@@ -5504,6 +5531,8 @@ function route() {
   document.title = title;
   document.querySelector('meta[name="description"]').setAttribute("content", description);
   const canonical = new URL(pageFile(path), location.href);
+  const gearProductId = path === "shop" ? new URLSearchParams(location.search).get("product") : null;
+  if (gearProductId && /^[a-z0-9-]{1,80}$/.test(gearProductId)) canonical.searchParams.set("product", gearProductId);
   if (path === "trip-detail" && detailTrip) canonical.searchParams.set("trip", detailTrip.slug);
   if (enquiry) canonical.searchParams.set(enquiry.kind, enquiry.item.slug);
   const canonicalUrl = canonical.href;

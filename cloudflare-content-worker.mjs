@@ -13,6 +13,7 @@ import { formatSiteSearchContext, siteSearchInstruction } from "./functions/site
 import { onRequestGet as getBookingMapConfig } from "./functions/api/booking-map-config.js";
 import { readRequestJson, RequestBodyTooLarge, sameOrigin } from "./functions/request-input.mjs";
 import { messageDraftResponse } from "./functions/message-drafts.mjs";
+import { handleShopRequest } from "./functions/shop.mjs";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -167,6 +168,8 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
     const url = new URL(request.url);
     if (disabledApiFeature(url, request.method)) return json({ error: "This feature is currently turned off." }, 404);
+    const shop = await handleShopRequest(request, env, url);
+    if (shop) return shop;
     if (url.pathname === "/api/booking-map-config" && request.method === "GET") return getBookingMapConfig({ env });
     if (url.pathname === "/api/destination-weather") return handleDestinationWeather(request.method, url);
     if (["/api/site-promotion", "/api/admin/site-promotion"].includes(url.pathname)) {

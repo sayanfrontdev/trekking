@@ -1,0 +1,193 @@
+import { calculateGearCart } from "../shop-catalog.js";
+import { rateLimitReached, readCurrentUser } from "./auth.mjs";
+import { contactEmail, readBody, readRequestJson, sameOrigin } from "./request-input.mjs";
+
+const encoder = new TextEncoder();
+const orderIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const providerOrderPattern = /^order_[A-Za-z0-9]{8,40}$/;
+const paymentIdPattern = /^pay_[A-Za-z0-9]{8,40}$/;
+const json = (body, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+
+function settings(env) {
+  const key = env.SHOP_RAZORPAY_KEY_ID;
+  const secret = env.SHOP_RAZORPAY_KEY_SECRET;
+  if (!secret || !/^rzp_(test|live)_[A-Za-z0-9]+$/.test(key || "")) return null;
+  const mode = key.startsWith("rzp_live_") ? "live" : "test";
+  if (mode === "live" && (env.SHOP_LIVE_CHECKOUT !== "true" || !env.SHOP_RAZORPAY_WEBHOOK_SECRET)) return null;
+  return { key, secret, mode };
+}
+
+function deliveryDetails(input) {
+  const field = (name, max) => typeof input?.[name] === "string"
+    ? input[name].trim().replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, max + 1) : "";
+  const name = field("name", 100);
+  const email = contactEmail(input?.email);
+  const phone = field("phone", 20).replace(/[-\s()]/g, "");
+  const address = field("address", 200);
+  const city = field("city", 80);
+  const state = field("state", 80);
+  const pin = field("pin", 6);
+  if (name.length < 2 || name.length > 100 || !email || !/^(?:\+91)?[6-9]\d{9}$/.test(phone) ||
+      address.length < 8 || address.length > 200 || city.length < 2 || city.length > 80 ||
+      state.length < 2 || state.length > 80 || !/^[1-9]\d{5}$/.test(pin)) {
+    throw new Error("Enter a valid name, email address, Indian mobile number, and delivery address.");
+  }
+  return { name, email, phone, address, city, state, pin, country: "India" };
+}
+
+async function providerRequest(config, path, body) {
+  const response = await fetch(`https://api.razorpay.com/v1/${path}`, {
+    method: body ? "POST" : "GET",
+    headers: { Authorization: `Basic ${btoa(`${config.key}:${config.secret}`)}`, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(10_000)
+  });
+  if (!response.ok) throw new Error("payment_provider_unavailable");
+  return response.json();
+}
+
+const getOrder = (env, id) => env.DB.prepare("SELECT * FROM shop_orders WHERE id = ?").bind(id).first();
+const publicOrder = row => ({
+  id: row.id, status: row.status, mode: row.mode, amount: row.total, currency: "INR", providerOrderId: row.provider_order_id
+});
+
+async function createOrder(request, env) {
+  const config = settings(env);
+  if (!config) return json({ error: "Online checkout is currently unavailable." }, 503);
+  const ip = request.headers.get("CF-Connecting-IP") || "local";
+  if (await rateLimitReached(env, `shop-order:${ip}`, 60_000, 12)) return json({ error: "Please wait before starting another checkout." }, 429);
+
+  let id, cart, delivery;
+  try {
+    const input = await readRequestJson(request);
+    id = input.id;
+    if (!orderIdPattern.test(id)) throw new Error("Start checkout again from your cart.");
+    cart = calculateGearCart(input.items);
+    if (!cart.lines.length) throw new Error("Add at least one item to your cart.");
+    delivery = deliveryDetails(input.delivery);
+  } catch (error) {
+    return json({ error: error.message || "Check your cart and delivery details." }, 400);
+  }
+
+  const lines = JSON.stringify(cart.lines.sort((a, b) => a.productId.localeCompare(b.productId) || a.size.localeCompare(b.size)));
+  const shipping = JSON.stringify(delivery);
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(JSON.stringify([lines, shipping, cart.total, config.mode])));
+  const hash = Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
+  const inserted = await env.DB.prepare(`INSERT INTO shop_orders
+    (id, request_hash, lines_json, delivery_json, subtotal, shipping, total, mode, status, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'creating', ?) ON CONFLICT(id) DO NOTHING RETURNING id`)
+    .bind(id, hash, lines, shipping, cart.subtotal, cart.shipping, cart.total, config.mode, Date.now()).first();
+  if (!inserted) {
+    const existing = await getOrder(env, id);
+    if (!existing || existing.request_hash !== hash) return json({ error: "Your cart or delivery details changed. Start a new checkout." }, 409);
+    if (existing.status === "creating") return json({ error: "Checkout is still starting. Wait a moment and try again." }, 409);
+    if (existing.status === "creation_failed") return json({ error: "Checkout could not start. Please try again.", retry: true }, 502);
+    return json({ order: publicOrder(existing), key: config.key });
+  }
+
+  try {
+    const provider = await providerRequest(config, "orders", { amount: cart.total, currency: "INR", receipt: id });
+    if (!providerOrderPattern.test(provider.id) || provider.amount !== cart.total || provider.currency !== "INR") throw new Error("invalid_provider_order");
+    await env.DB.prepare("UPDATE shop_orders SET provider_order_id = ?, status = 'ready' WHERE id = ? AND status = 'creating'")
+      .bind(provider.id, id).run();
+    return json({ order: publicOrder(await getOrder(env, id)), key: config.key }, 201);
+  } catch {
+    await env.DB.prepare("UPDATE shop_orders SET status = 'creation_failed' WHERE id = ? AND status = 'creating'").bind(id).run();
+    return json({ error: "The payment provider could not start checkout. Please try again.", retry: true }, 502);
+  }
+}
+
+async function validSignature(secret, signature, bytes) {
+  if (typeof signature !== "string" || !/^[a-f0-9]{64}$/i.test(signature)) return false;
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  const expected = Uint8Array.from(signature.match(/../g), pair => parseInt(pair, 16));
+  return crypto.subtle.verify("HMAC", key, expected, bytes);
+}
+
+async function recordCapture(env, row, payment) {
+  if (payment?.order_id !== row.provider_order_id || !paymentIdPattern.test(payment.id) ||
+      payment.amount !== row.total || payment.currency !== "INR" || payment.status !== "captured") return false;
+  await env.DB.prepare(`UPDATE shop_orders SET status = 'paid', payment_id = ?, paid_at = ?
+    WHERE id = ? AND status = 'ready'`).bind(payment.id, Date.now(), row.id).run();
+  return true;
+}
+
+async function verifyPayment(request, env) {
+  const config = settings(env);
+  if (!config) return json({ error: "Payment verification is temporarily unavailable." }, 503);
+  let input;
+  try { input = await readRequestJson(request, 2048); }
+  catch { return json({ error: "The payment response could not be read." }, 400); }
+  if (!orderIdPattern.test(input.id) || !paymentIdPattern.test(input.paymentId)) return json({ error: "The payment response is incomplete." }, 400);
+  const row = await getOrder(env, input.id);
+  if (!row || !row.provider_order_id || row.mode !== config.mode) return json({ error: "Order not found." }, 404);
+  if (!await validSignature(config.secret, input.signature, encoder.encode(`${row.provider_order_id}|${input.paymentId}`))) {
+    return json({ error: "The payment signature could not be verified." }, 400);
+  }
+  if (row.status === "paid") return json({ order: publicOrder(row) });
+  const payment = await providerRequest(config, `payments/${input.paymentId}`);
+  if (payment.id === input.paymentId) await recordCapture(env, row, payment);
+  return json({ order: publicOrder(await getOrder(env, row.id)) });
+}
+
+async function webhook(request, env) {
+  const secret = env.SHOP_RAZORPAY_WEBHOOK_SECRET;
+  if (!secret) return json({ error: "Webhook is unavailable." }, 503);
+  let bytes;
+  try { bytes = await (await readBody(request, 96_000)).arrayBuffer(); }
+  catch { return json({ error: "Webhook body could not be read." }, 400); }
+  if (!await validSignature(secret, request.headers.get("X-Razorpay-Signature"), bytes)) return json({ error: "Invalid webhook signature." }, 401);
+  let data;
+  try { data = JSON.parse(new TextDecoder().decode(bytes)); }
+  catch { return json({ error: "Invalid webhook payload." }, 400); }
+  if (data?.event !== "payment.captured") return json({ received: true });
+  const payment = data.payload?.payment?.entity;
+  if (!providerOrderPattern.test(payment?.order_id)) return json({ error: "Invalid payment order." }, 400);
+  const row = await env.DB.prepare("SELECT * FROM shop_orders WHERE provider_order_id = ?").bind(payment.order_id).first();
+  if (row) await recordCapture(env, row, payment);
+  return json({ received: true });
+}
+
+async function adminOrders(request, env, url) {
+  const user = await readCurrentUser(request, env);
+  if (!user?.isAdmin) return json({ error: "Admin access is required." }, user ? 403 : 401);
+  const before = url.searchParams.get("before");
+  const cursor = before?.match(/^(\d{1,15}):([0-9a-f-]{36})$/);
+  if (before && !cursor) return json({ error: "Invalid page cursor." }, 400);
+  const recent = cursor
+    ? env.DB.prepare("SELECT * FROM shop_orders WHERE (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC LIMIT 31")
+      .bind(Number(cursor[1]), cursor[2])
+    : env.DB.prepare("SELECT * FROM shop_orders ORDER BY created_at DESC, id DESC LIMIT 31");
+  const { results } = await recent.all();
+  const rows = results.slice(0, 30);
+  const last = rows.at(-1);
+  return json({ orders: rows.map(row => ({
+    ...publicOrder(row), createdAt: row.created_at, paidAt: row.paid_at, paymentId: row.payment_id,
+    lines: JSON.parse(row.lines_json), delivery: JSON.parse(row.delivery_json)
+  })), next: results.length > 30 ? `${last.created_at}:${last.id}` : null });
+}
+
+export async function handleShopRequest(request, env, url) {
+  const path = url.pathname;
+  if (!path.startsWith("/api/shop/") && path !== "/api/admin/shop-orders") return null;
+  try {
+    if (path === "/api/shop/config" && request.method === "GET") {
+      const config = settings(env);
+      return json(config ? { mode: config.mode, key: config.key } : { mode: "unavailable" });
+    }
+    if (path === "/api/shop/webhook" && request.method === "POST") return await webhook(request, env);
+    if (!sameOrigin(request)) return json({ error: "This request could not be verified." }, 403);
+    if (path === "/api/shop/orders" && request.method === "POST") return await createOrder(request, env);
+    if (path === "/api/shop/verify" && request.method === "POST") return await verifyPayment(request, env);
+    if (path === "/api/admin/shop-orders" && request.method === "GET") return await adminOrders(request, env, url);
+    const id = /^\/api\/shop\/orders\/([0-9a-f-]{36})$/.exec(path)?.[1];
+    if (id && request.method === "GET") {
+      const row = await getOrder(env, id);
+      return row ? json({ order: publicOrder(row) }) : json({ error: "Order not found." }, 404);
+    }
+    return json({ error: "Shop route not found." }, 404);
+  } catch (error) {
+    console.error("Shop request failed", error.name);
+    return json({ error: "The shop service is temporarily unavailable. If you already paid, check your order status before trying again." }, 503);
+  }
+}

@@ -1,0 +1,489 @@
+import { calculateGearCart, gearCategories, gearFreeShipping, gearLineKey, gearProduct, gearProducts } from "./shop-catalog.js";
+
+const pageSize = 8;
+const cartKey = "trekking-gear-cart";
+const orderKey = "trekking-gear-last-order";
+const orderIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const paymentScript = "https://checkout.razorpay.com/v1/checkout.js";
+const formatPrice = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+const price = amount => formatPrice.format(amount / 100);
+const escape = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+const icon = name => `<i class="bi bi-${name}" aria-hidden="true"></i>`;
+const shopUrl = (params = {}) => {
+  const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value));
+  return "/shop" + (query.size ? `?${query}` : "");
+};
+const categoryName = id => gearCategories.find(category => category.id === id)?.name || "All gear";
+
+function readStored(key) {
+  try { return JSON.parse(localStorage.getItem(key)); }
+  catch { return null; }
+}
+function saveStored(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Use memory when storage is unavailable. */ }
+}
+function readCart() {
+  try { return calculateGearCart(readStored(cartKey) || []).lines; }
+  catch { return []; }
+}
+
+async function request(path, body, signal) {
+  const response = await fetch(path, {
+    cache: "no-store",
+    ...(body && { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
+    signal
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw Object.assign(new Error(data.error || "The shop is temporarily unavailable."), { retry: data.retry });
+  return data;
+}
+
+let checkoutScript;
+function loadPayment() {
+  if (window.Razorpay) return Promise.resolve();
+  checkoutScript ||= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = paymentScript;
+    script.onload = () => window.Razorpay ? resolve() : reject(new Error("The payment window did not load."));
+    script.onerror = () => {
+      script.remove();
+      reject(new Error("The payment window did not load. Please try again."));
+    };
+    document.head.append(script);
+  }).catch(error => {
+    checkoutScript = null;
+    throw error;
+  });
+  return checkoutScript;
+}
+
+function navMarkup(view, savedOrder) {
+  return `<div class="gear-navbar"><div class="gear-container gear-navbar-inner">
+    <a class="gear-shop-link" href="/shop">${icon("compass")} Gear Shop</a>
+    <nav aria-label="Shop navigation" class="gear-nav-links">
+      <a href="/shop"${view === "catalog" ? ' aria-current="page"' : ""}>Browse gear</a>
+      ${savedOrder ? `<a href="${shopUrl({ order: savedOrder })}">Order status</a>` : ""}
+      <a href="${shopUrl({ view: "cart" })}" class="gear-cart-link"${view === "cart" ? ' aria-current="page"' : ""}>${icon("bag")} Cart <span data-gear-cart-count>0</span></a>
+    </nav>
+  </div></div>`;
+}
+
+function imageMarkup(product, loading = "lazy") {
+  return `<img src="${product.image}" alt="${escape(`${product.name} in ${product.color.toLowerCase()}`)}" loading="${loading}" width="362" height="362">`;
+}
+
+function productCard(product) {
+  const href = shopUrl({ product: product.id });
+  return `<article class="gear-product-card">
+    <a href="${href}" class="gear-product-image" tabindex="-1" aria-hidden="true">${imageMarkup(product)}</a>
+    <div class="gear-product-copy">
+      <p class="gear-product-type">${categoryName(product.category)} <span aria-hidden="true">·</span> ${product.spec}</p>
+      <h3><a href="${href}">${product.name}</a></h3>
+      <p class="gear-product-color">${product.color}</p>
+      <div class="gear-product-actions"><strong>${price(product.price)}</strong>
+        ${product.sizes.length
+          ? `<a class="gear-icon-button" href="${href}" aria-label="Choose size for ${product.name}">${icon("arrow-up-right")}</a>`
+          : `<button class="gear-icon-button" type="button" data-gear-add="${product.id}" aria-label="Add ${product.name} to cart">${icon("bag-plus")}</button>`}
+      </div>
+    </div>
+  </article>`;
+}
+
+function pagination(page, pageCount, filters) {
+  if (pageCount <= 1) return "";
+  const link = (target, label, attrs = "") => `<a href="${escape(shopUrl({ ...filters, page: target > 1 ? target : "" }))}" ${attrs}>${label}</a>`;
+  return `<nav class="gear-pagination" aria-label="Product pages">
+    ${page > 1 ? link(page - 1, icon("chevron-left"), 'aria-label="Previous page"') : ""}
+    ${Array.from({ length: pageCount }, (_, index) => link(index + 1, index + 1, index + 1 === page ? 'aria-current="page"' : "")).join("")}
+    ${page < pageCount ? link(page + 1, icon("chevron-right"), 'aria-label="Next page"') : ""}
+  </nav>`;
+}
+
+function catalogMarkup(params) {
+  const category = gearCategories.some(item => item.id === params.get("category")) ? params.get("category") : "";
+  const query = (params.get("q") || "").trim().slice(0, 100);
+  const sort = ["low", "high", "name"].includes(params.get("sort")) ? params.get("sort") : "";
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const matched = gearProducts.filter(product => {
+    const searchable = [product.name, product.color, product.spec, product.description, categoryName(product.category)].join(" ").toLowerCase();
+    return (!category || category === product.category) && terms.every(term => searchable.includes(term));
+  });
+  if (sort === "low") matched.sort((a, b) => a.price - b.price);
+  if (sort === "high") matched.sort((a, b) => b.price - a.price);
+  if (sort === "name") matched.sort((a, b) => a.name.localeCompare(b.name));
+  const pageCount = Math.max(1, Math.ceil(matched.length / pageSize));
+  const requested = Number(params.get("page"));
+  const page = Number.isSafeInteger(requested) ? Math.min(pageCount, Math.max(1, requested)) : 1;
+  const start = (page - 1) * pageSize;
+  const filters = { category, q: query, sort };
+  const filtered = Boolean(category || query);
+  return `
+    ${filtered ? `<section class="gear-container gear-page-title"><a class="gear-back" href="/shop">${icon("arrow-left")} All gear</a><h1>${query ? `Results for “${escape(query)}”` : categoryName(category)}</h1></section>`
+      : `<section class="gear-container gear-hero-wrap"><div class="gear-hero">
+         <div class="gear-hero-content"><img src="/images/logo-dark.svg" alt="TREKKING" width="112" height="34">
+         <h1>Gear for the<br>long way.</h1><p>Packs, layers, and trail essentials for days outdoors.</p>
+         <a class="gear-button gear-button-light" href="#gear-products">Explore the collection ${icon("arrow-down-right")}</a></div>
+       </div></section>`}
+    <div class="gear-container">
+      <nav class="gear-categories" aria-label="Product categories">
+        ${[{ id: "", name: "All gear", icon: "grid" }, ...gearCategories].map(item =>
+          `<a href="${escape(shopUrl({ ...filters, category: item.id }))}"${item.id === category ? ' aria-current="page"' : ""}>${icon(item.icon)} ${item.name}</a>`).join("")}
+      </nav>
+      <section class="gear-catalog" id="gear-products" aria-labelledby="gear-catalog-heading">
+        <div class="gear-catalog-head"><div><h2 id="gear-catalog-heading">${filtered ? "Shop results" : "The gear collection"}</h2>
+          <p>${matched.length ? `Showing ${start + 1}–${Math.min(start + pageSize, matched.length)} of ${matched.length} products` : "0 products"}</p></div>
+          <form class="gear-filters" action="/shop" method="get" role="search" aria-label="Search and sort products">
+            ${category ? `<input type="hidden" name="category" value="${category}">` : ""}
+            <div class="gear-search"><label class="visually-hidden" for="gear-search">Search gear</label><input id="gear-search" type="search" name="q" maxlength="100" value="${escape(query)}" placeholder="Search gear…"><button type="submit" aria-label="Search gear">${icon("search")}</button></div>
+            <div class="gear-sort"><label for="gear-sort">Sort by</label><select id="gear-sort" name="sort">
+              ${[["", "Featured"], ["low", "Price: low to high"], ["high", "Price: high to low"], ["name", "Name A–Z"]].map(([value, label]) => `<option value="${value}"${sort === value ? " selected" : ""}>${label}</option>`).join("")}
+            </select></div>
+          </form>
+        </div>
+        ${matched.length ? `<div class="gear-product-grid">${matched.slice(start, start + pageSize).map(productCard).join("")}</div>${pagination(page, pageCount, filters)}`
+          : `<div class="gear-empty"><h3>No matching gear</h3><p>Try a different search or browse the full collection.</p><a href="/shop" class="gear-button">Show all gear</a></div>`}
+      </section>
+    </div>`;
+}
+
+function productMarkup(product) {
+  if (!product) return `<section class="gear-container gear-page-title"><h1>Product unavailable</h1><a class="gear-button" href="/shop">Browse gear</a></section>`;
+  const similar = gearProducts.filter(item => item.category === product.category && item !== product).slice(0, 4);
+  return `<div class="gear-container">
+    <nav class="gear-breadcrumb" aria-label="Product breadcrumb"><a href="/shop">Gear Shop</a>${icon("chevron-right")}<a href="${shopUrl({ category: product.category })}">${categoryName(product.category)}</a></nav>
+    <article class="gear-detail">
+      <div class="gear-detail-image">${imageMarkup(product, "eager")}<img class="gear-photo-mark" src="/images/logo.svg" width="94" height="27" alt=""></div>
+      <div class="gear-detail-copy"><p class="gear-product-type">TREKKING <span aria-hidden="true">·</span> ${product.spec}</p><h1>${product.name}</h1>
+      <p class="gear-detail-price">${price(product.price)}</p><p>${product.description}</p>
+      <dl class="gear-specs"><div><dt>Colour</dt><dd>${product.color}</dd></div><div><dt>Specification</dt><dd>${product.spec}</dd></div></dl>
+      <form class="gear-add-form" data-gear-product="${product.id}">
+        ${product.sizes.length ? `<label for="gear-size">Size</label><select id="gear-size" name="size" required><option value="">Choose a size</option>${product.sizes.map(size => `<option>${size}</option>`).join("")}</select>` : ""}
+        <label for="gear-quantity">Quantity</label><input id="gear-quantity" name="quantity" type="number" min="1" max="10" value="1" required>
+        <div class="gear-buy-actions"><button type="submit" class="gear-button" value="add">${icon("bag-plus")} Add to cart</button><button type="submit" class="gear-button gear-button-outline" value="buy">Buy now</button></div>
+      </form>
+      <p class="gear-delivery-note">${icon("truck")} Delivery within India. Free shipping on orders of ${price(gearFreeShipping)} or more.</p></div>
+    </article>
+    <section class="gear-related" aria-labelledby="gear-related-title"><h2 id="gear-related-title">More ${categoryName(product.category).toLowerCase()}</h2><div class="gear-product-grid">${similar.map(productCard).join("")}</div></section>
+  </div>`;
+}
+
+function totalsMarkup(cart) {
+  return `<dl class="gear-total-lines"><div><dt>Subtotal</dt><dd>${price(cart.subtotal)}</dd></div><div><dt>Shipping</dt><dd>${cart.shipping ? price(cart.shipping) : "Free"}</dd></div><div class="gear-total"><dt>Total</dt><dd>${price(cart.total)}</dd></div></dl>`;
+}
+
+function cartMarkup(cart, props) {
+  if (!cart.lines.length) return `<section class="gear-empty"><h2>Your cart is empty</h2><p>Explore the collection and find the gear you need.</p><a class="gear-button" href="/shop">Browse gear</a></section>`;
+  return `<div class="gear-order-layout">
+    <ul class="gear-cart-list">${cart.lines.map((line, index) => {
+      const product = gearProduct(line.productId);
+      return `<li class="gear-cart-row">
+        <a href="${shopUrl({ product: product.id })}" class="gear-cart-image" tabindex="-1" aria-hidden="true">${imageMarkup(product)}</a>
+        <div class="gear-cart-copy"><h2><a href="${shopUrl({ product: product.id })}">${product.name}</a></h2>
+        <p>${product.color}${line.size ? ` · ${line.size}` : ""}</p>
+        ${props ? `<label class="visually-hidden" for="gear-line-${index}">Quantity for ${product.name}${line.size ? ` (${line.size})` : ""}</label>
+        <select id="gear-line-${index}" data-gear-line="${index}">${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}"${line.quantity === i + 1 ? " selected" : ""}>${i + 1}</option>`).join("")}</select>
+        <button class="gear-link-button" type="button" data-gear-remove="${index}" aria-label="Remove ${product.name}${line.size ? ` (${line.size})` : ""}">Remove</button>`
+        : `<p>Quantity ${line.quantity}</p>`}</div><strong>${price(line.quantity * line.price)}</strong>
+      </li>`;
+    }).join("")}</ul>
+    <aside class="gear-summary"><h2>Order summary</h2>${totalsMarkup(cart)}
+      ${props ? `<a href="${shopUrl({ view: "checkout" })}" class="gear-button">Continue to checkout ${icon("arrow-right")}</a>` : ""}
+    </aside>
+  </div>`;
+}
+
+function checkoutForm() {
+  return `<form class="gear-checkout-form">
+    <h2>Delivery details</h2>
+    <div class="gear-field-grid">
+      <label>Full name<input name="name" autocomplete="name" required minlength="2" maxlength="100"></label>
+      <label>Email address<input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+      <label>Mobile number<input name="phone" type="tel" autocomplete="tel" required maxlength="20" placeholder="+91"></label>
+      <label>PIN code<input name="pin" autocomplete="postal-code" inputmode="numeric" pattern="[1-9][0-9]{5}" required maxlength="6"></label>
+      <label class="gear-field-wide">Street address<textarea name="address" autocomplete="street-address" required minlength="8" maxlength="200" rows="2"></textarea></label>
+      <label>City<input name="city" autocomplete="address-level2" required minlength="2" maxlength="80"></label>
+      <label>State or union territory<input name="state" autocomplete="address-level1" required minlength="2" maxlength="80"></label>
+    </div>
+    <p class="gear-delivery-note">${icon("geo-alt")} Delivery country: India</p>
+    <h2>Payment</h2>
+    <p>Continue to Razorpay to choose from the payment methods available for your order, such as UPI, cards, or net banking.</p>
+    <p><a href="/privacy-policy">Privacy policy</a> · <a href="/contact">Questions about delivery or returns?</a></p>
+    <button class="gear-button" type="submit">${icon("lock")} Continue to Razorpay</button>
+    <p class="gear-checkout-status" data-gear-payment-status role="status"></p>
+  </form>`;
+}
+
+function pageHeading(title, href = "/shop", label = "Continue shopping") {
+  return `<header class="gear-page-title"><a href="${href}" class="gear-back">${icon("arrow-left")} ${label}</a><h1>${title}</h1></header>`;
+}
+
+export function mountGearShop(root, signal) {
+  const params = new URLSearchParams(location.search);
+  const requestedOrder = params.get("order");
+  const orderId = orderIdPattern.test(requestedOrder) ? requestedOrder : null;
+  const productId = params.get("product");
+  const product = gearProduct(productId);
+  const view = orderId ? "order" : productId ? "product" : ["cart", "checkout"].includes(params.get("view")) ? params.get("view") : "catalog";
+  let items = readCart();
+  const savedOrder = readStored(orderKey);
+  let lastOrder = orderIdPattern.test(savedOrder?.id) ? savedOrder : null;
+  const receipt = value => shopUrl({ order: value });
+  const updateCartCount = () => {
+    const total = calculateGearCart(items).quantity;
+    const count = root.querySelector("[data-gear-cart-count]");
+    count.textContent = total;
+    count.parentElement.setAttribute("aria-label", `Cart, ${total} item${total === 1 ? "" : "s"}`);
+  };
+  root.innerHTML = `${navMarkup(view, lastOrder?.id)}<div data-gear-view></div><p class="gear-toast" role="status" data-gear-feedback></p>`;
+  const content = root.querySelector("[data-gear-view]");
+  const feedback = root.querySelector("[data-gear-feedback]");
+  let feedbackTimer;
+  const notify = message => {
+    feedback.textContent = message;
+    clearTimeout(feedbackTimer);
+    feedbackTimer = setTimeout(() => { feedback.textContent = ""; }, 3200);
+  };
+  signal.addEventListener("abort", () => clearTimeout(feedbackTimer), { once: true });
+  const saveCart = () => { saveStored(cartKey, items); updateCartCount(); };
+  const add = (id, quantity = 1, size = "") => {
+    const current = gearProduct(id);
+    if (!current) return false;
+    const key = gearLineKey({ productId: id, size });
+    const existing = items.find(item => gearLineKey(item) === key);
+    if (existing && existing.quantity + quantity > 10) { notify("You can add up to 10 of each item and size."); return false; }
+    if (!existing && items.length >= 24) { notify("Your cart can hold up to 24 different items."); return false; }
+    if (existing) existing.quantity += quantity;
+    else items.push({ productId: id, quantity, size });
+    saveCart();
+    notify(`Added ${current.name} to your cart.`);
+    return true;
+  };
+  const renderCart = () => {
+    content.innerHTML = `<section class="gear-container gear-order-view">${pageHeading("Your cart")}<div data-gear-cart-body>${cartMarkup(calculateGearCart(items), true)}</div></section>`;
+  };
+
+  function rememberOrder(order) {
+    lastOrder = { id: order.id, items: items.map(({ productId, quantity, size }) => ({ productId, quantity, size })) };
+    saveStored(orderKey, lastOrder);
+  }
+  function clearPaidItems(order) {
+    if (order.status !== "paid" || lastOrder?.id !== order.id || !Array.isArray(lastOrder.items)) return;
+    items = readCart().map(item => {
+      const bought = lastOrder.items.find(line => gearLineKey(line) === gearLineKey(item));
+      return { ...item, quantity: item.quantity - (bought?.quantity || 0) };
+    }).filter(item => item.quantity > 0);
+    lastOrder.items = null;
+    saveStored(orderKey, lastOrder);
+    saveCart();
+  }
+
+  let activePayment;
+  async function openPayment(order, key, prefill, button, message, update) {
+    button.disabled = true;
+    message.textContent = "Opening secure checkout…";
+    try {
+      await loadPayment();
+      if (signal.aborted) return;
+      const payment = new window.Razorpay({
+        key, order_id: order.providerOrderId, amount: order.amount, currency: order.currency, name: "TREKKING Gear",
+        image: new URL("/images/logo.svg", location.origin).href,
+        prefill, theme: { color: "#a83c00" },
+        modal: { ondismiss: () => {
+          activePayment = null;
+          button.disabled = false;
+          message.textContent = "Checkout closed. You can reopen it or check payment status.";
+        } },
+        handler: async result => {
+          message.textContent = "Verifying payment…";
+          try {
+            const { order: verified } = await request("/api/shop/verify", {
+              id: order.id, paymentId: result.razorpay_payment_id, signature: result.razorpay_signature
+            }, signal);
+            clearPaidItems(verified);
+          } catch { /* Order status remains available while a payment is reconciled. */ }
+          if (!signal.aborted) update();
+        }
+      });
+      activePayment = payment;
+      payment.on("payment.failed", () => { message.textContent = "Payment was declined. You can try a different method in checkout."; });
+      payment.open();
+    } catch (error) {
+      button.disabled = false;
+      message.textContent = error.message;
+    }
+  }
+  signal.addEventListener("abort", () => activePayment?.close(), { once: true });
+
+  async function renderCheckout() {
+    const cart = calculateGearCart(items);
+    const heading = pageHeading("Checkout", shopUrl({ view: "cart" }), "Back to cart");
+    content.innerHTML = `<section class="gear-container gear-order-view">${heading}${cart.lines.length
+      ? `<div class="gear-order-layout"><div data-gear-checkout><p role="status">Checking payment availability…</p></div><aside class="gear-summary"><h2>Order summary</h2>${totalsMarkup(cart)}</aside></div>`
+      : cartMarkup(cart, false)}</section>`;
+    if (!cart.lines.length) return;
+    const panel = content.querySelector("[data-gear-checkout]");
+    const config = await request("/api/shop/config", null, signal).catch(() => null);
+    if (signal.aborted) return;
+    if (!config || config.mode === "unavailable") {
+      panel.innerHTML = '<div class="gear-checkout-notice"><h2>Online checkout is unavailable</h2><p>Your cart is saved. Contact TREKKING about gear availability.</p><a href="/contact" class="gear-button gear-button-outline">Contact the team</a></div>';
+      return;
+    }
+    if (lastOrder?.items && params.get("new") !== "1") {
+      const latest = await request(`/api/shop/orders/${lastOrder.id}`, null, signal).catch(() => null);
+      if (signal.aborted) return;
+      if (latest?.order.status === "ready") {
+        panel.innerHTML = `<div class="gear-checkout-notice"><h2>You have an open checkout</h2><p>Review the payment status before starting another order.</p><a class="gear-button" href="${receipt(latest.order.id)}">View order status</a></div>`;
+        return;
+      }
+      if (latest?.order.status === "paid") {
+        clearPaidItems(latest.order);
+        renderCheckout();
+        return;
+      }
+    }
+    panel.innerHTML = `${config.mode === "test" ? '<p class="gear-test-note" role="note">Test checkout. Use Razorpay test payment details.</p>' : ""}${checkoutForm()}`;
+    const form = panel.querySelector("form");
+    let attemptId;
+    form.addEventListener("input", () => { attemptId = undefined; }, { signal });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      const button = form.querySelector("button");
+      if (button.disabled) return;
+      const message = form.querySelector("[data-gear-payment-status]");
+      const delivery = Object.fromEntries(new FormData(form));
+      const payloadItems = cart.lines.map(({ productId, quantity, size }) => ({ productId, quantity, size }));
+      attemptId ||= crypto.randomUUID();
+      button.disabled = true;
+      message.textContent = "Creating your order…";
+      try {
+        const { order, key } = await request("/api/shop/orders", { id: attemptId, items: payloadItems, delivery }, signal);
+        rememberOrder(order);
+        if (order.status === "paid") return location.assign(receipt(order.id));
+        await openPayment(order, key, { name: delivery.name, email: delivery.email, contact: delivery.phone }, button, message,
+          () => location.assign(receipt(order.id)));
+        if (!signal.aborted && message.textContent.startsWith("Opening")) message.textContent = "Complete your payment in the Razorpay window.";
+        if (!signal.aborted && !form.querySelector("[data-gear-order-status-link]")) {
+          const link = document.createElement("a");
+          link.href = receipt(order.id);
+          link.dataset.gearOrderStatusLink = "";
+          link.textContent = "Check order status";
+          message.after(link);
+        }
+      } catch (error) {
+        if (error.retry) attemptId = undefined;
+        button.disabled = false;
+        message.textContent = error.message;
+      }
+    }, { signal });
+  }
+
+  async function renderOrder() {
+    content.innerHTML = `<section class="gear-container gear-order-view">${pageHeading("Order status")}<div class="gear-checkout-notice" aria-live="polite" data-gear-receipt>Checking your order…</div></section>`;
+    const panel = content.querySelector("[data-gear-receipt]");
+    try {
+      const { order } = await request(`/api/shop/orders/${orderId}`, null, signal);
+      clearPaidItems(order);
+      const paid = order.status === "paid";
+      const ready = order.status === "ready";
+      panel.innerHTML = `${order.mode === "test" ? '<p class="gear-test-note">Test order. This does not create a shipment.</p>' : ""}
+        <h2>${paid ? "Payment confirmed" : ready ? "Payment pending" : order.status === "creating" ? "Checkout starting" : "Checkout did not start"}</h2>
+        <dl class="gear-specs"><div><dt>Order reference</dt><dd>${escape(order.id)}</dd></div><div><dt>Order total</dt><dd>${price(order.amount)}</dd></div></dl>
+        ${ready ? `<p>If you already paid, refresh the status before reopening payment. If you need to change the delivery details and haven’t paid, <a class="gear-back" href="${shopUrl({ view: "checkout", new: 1 })}">start a new checkout</a>.</p>` : ""}
+        <div class="gear-buy-actions"><a class="gear-button gear-button-outline" href="/shop">Continue shopping</a>
+        ${paid ? "" : '<button type="button" class="gear-button gear-button-outline" data-gear-refresh>Refresh status</button>'}
+        ${ready ? '<button type="button" class="gear-button" data-gear-resume hidden>Open Razorpay</button>' : ""}</div>
+        <p class="gear-checkout-status" role="status" data-gear-order-message></p>`;
+      panel.querySelector("[data-gear-refresh]")?.addEventListener("click", renderOrder, { signal });
+      if (ready) {
+        const config = await request("/api/shop/config", null, signal).catch(() => null);
+        if (config?.mode !== order.mode || !config?.key || signal.aborted) return;
+        const button = panel.querySelector("[data-gear-resume]");
+        if (!button) return;
+        button.hidden = false;
+        button.addEventListener("click", () => openPayment(order, config.key, {}, button, panel.querySelector("[data-gear-order-message]"), renderOrder), { signal });
+      }
+    } catch (error) {
+      panel.textContent = error.message;
+    }
+  }
+
+  root.addEventListener("click", event => {
+    const button = event.target.closest("[data-gear-add], [data-gear-remove]");
+    if (!button) return;
+    if (button.dataset.gearAdd) add(button.dataset.gearAdd);
+    else {
+      const line = items[Number(button.dataset.gearRemove)];
+      if (!line) return;
+      items.splice(Number(button.dataset.gearRemove), 1);
+      saveCart();
+      renderCart();
+      (content.querySelector("[data-gear-remove], .gear-empty a") || content.querySelector("h1")).focus();
+      notify(`Removed ${line.name || gearProduct(line.productId).name} from your cart.`);
+    }
+  }, { signal });
+  root.addEventListener("change", event => {
+    const select = event.target;
+    if (select.id === "gear-sort") select.form.requestSubmit();
+    if (!select.matches("[data-gear-line]")) return;
+    const index = Number(select.dataset.gearLine);
+    if (!items[index]) return;
+    items[index].quantity = Number(select.value);
+    saveCart();
+    renderCart();
+    content.querySelector(`[data-gear-line="${index}"]`)?.focus();
+  }, { signal });
+  root.addEventListener("submit", event => {
+    const form = event.target;
+    if (!form.matches("[data-gear-product]")) return;
+    event.preventDefault();
+    const values = new FormData(form);
+    if (add(form.dataset.gearProduct, Number(values.get("quantity")), values.get("size") || "") && event.submitter?.value === "buy") {
+      location.assign(shopUrl({ view: "checkout" }));
+    }
+  }, { signal });
+  window.addEventListener("storage", event => {
+    if (event.key !== cartKey) return;
+    items = readCart();
+    updateCartCount();
+    if (view === "cart") renderCart();
+  }, { signal });
+
+  updateCartCount();
+  if (view === "cart") renderCart();
+  else if (view === "checkout") renderCheckout();
+  else if (view === "order") renderOrder();
+  else if (view === "product") {
+    content.innerHTML = productMarkup(product);
+    if (product) document.title = `${product.name} | TREKKING Gear`;
+  } else content.innerHTML = catalogMarkup(params);
+}
+
+export async function mountGearOrders(root, signal) {
+  const date = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
+  const history = [];
+  let before = "";
+  async function load() {
+    const status = root.querySelector("[role=status]");
+    if (status) status.textContent = "Loading shop orders…";
+    try {
+      const query = before ? `?${new URLSearchParams({ before })}` : "";
+      const { orders, next } = await request(`/api/admin/shop-orders${query}`, null, signal);
+      if (signal.aborted) return;
+      root.innerHTML = `<p class="admin-status" role="status">${orders.length ? `${orders.length} orders on this page` : "No orders yet."}</p>
+        <div class="admin-submissions">${orders.map(order => `<details class="admin-submission-card">
+          <summary><strong>${escape(order.id)}</strong> · ${price(order.amount)} · ${escape(order.status)}${order.mode === "test" ? " (test)" : ""}</summary>
+          <p class="admin-status mt-2">${date.format(order.createdAt)}</p>
+          <p><strong>${escape(order.delivery.name)}</strong><br>${escape(order.delivery.email)} · ${escape(order.delivery.phone)}<br>${escape(order.delivery.address)}<br>${escape(order.delivery.city)}, ${escape(order.delivery.state)} ${escape(order.delivery.pin)}</p>
+          <ul>${order.lines.map(line => `<li>${escape(line.name)}${line.size ? ` (${escape(line.size)})` : ""} × ${line.quantity}</li>`).join("")}</ul>
+          ${order.paymentId ? `<p>Payment reference: ${escape(order.paymentId)}</p>` : ""}
+          </details>`).join("")}</div>
+        <div class="d-flex gap-2 mt-3">${history.length ? '<button class="btn btn-outline-navy" type="button" data-gear-previous>Previous</button>' : ""}${next ? '<button class="btn btn-outline-navy" type="button" data-gear-next>Next</button>' : ""}</div>`;
+      root.querySelector("[data-gear-previous]")?.addEventListener("click", () => { before = history.pop(); load(); }, { signal });
+      root.querySelector("[data-gear-next]")?.addEventListener("click", () => { history.push(before); before = next; load(); }, { signal });
+    } catch (error) {
+      if (!signal.aborted && status) status.textContent = error.message;
+    }
+  }
+  await load();
+}

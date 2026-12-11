@@ -1,0 +1,68 @@
+export const gearCategories = [
+  { id: "packs", name: "Packs & bags", icon: "backpack" },
+  { id: "footwear", name: "Footwear", icon: "signpost-split" },
+  { id: "layers", name: "Clothing", icon: "cloud-snow" },
+  { id: "camp", name: "Camp & sleep", icon: "tree" },
+  { id: "accessories", name: "Trail essentials", icon: "compass" }
+];
+
+const catalog = [
+  ["ridgeline-45", "Ridgeline 45 Trek Pack", "packs", 5499, "Forest green", "45 L", "A multi-day pack with an adjustable harness, a padded hip belt, and external lash points for gear you want within reach."],
+  ["summit-hiker", "Summit Mid Hiking Boots", "footwear", 6299, "Sand / black", "UK sizing", "A mid-cut hiking boot with a lugged outsole, padded ankle collar, and a reinforced toe for uneven ground."],
+  ["cloudbreak-shell", "Cloudbreak Rain Shell", "layers", 4499, "Burnt orange", "Unisex", "A hooded shell with adjustable cuffs, covered zip pockets, and a drop-tail hem for wet-weather layering."],
+  ["stride-carbon", "Stride Carbon Trekking Poles", "accessories", 3699, "Black / cork", "Pair", "Collapsible poles with cork grips, adjustable wrist straps, and replaceable tips."],
+  ["daybreak-25", "Daybreak 25 Trail Pack", "packs", 2999, "Midnight blue", "25 L", "A day pack with a ventilated back panel, stretch bottle pockets, and a front compartment for small essentials."],
+  ["valley-low", "Valley Low Trail Shoes", "footwear", 3799, "Khaki", "UK sizing", "A low-cut trail shoe with breathable panels, cushioning, and a grippy outsole for everyday walks."],
+  ["meadow-fleece", "Meadow Grid Fleece", "layers", 2399, "Oat", "Unisex", "A soft, easy-layering fleece with a high collar and a half-zip for adjusting warmth on the move."],
+  ["altitude-vest", "Altitude Insulated Vest", "layers", 2899, "Charcoal", "Unisex", "A sleeveless insulated layer with zipped hand pockets and room to move over a fleece."],
+  ["expedition-60", "Expedition 60 Trek Pack", "packs", 6899, "Olive", "60 L", "A roomy pack with a floating lid, side compression straps, and a separate lower compartment."],
+  ["glacier-mid", "Glacier Mid Trek Boots", "footwear", 7499, "Slate grey", "UK sizing", "A weather-resistant boot with a high-traction sole and supportive mid-height collar."],
+  ["ember-puffer", "Ember Insulated Jacket", "layers", 5899, "Mustard", "Unisex", "A quilted insulated jacket with a high collar and a full-length zip for cold mornings and camp evenings."],
+  ["switchback-poles", "Switchback Alloy Trekking Poles", "accessories", 2499, "Alpine blue", "Pair", "Adjustable aluminium poles with comfortable grips and quick-lock levers that are easy to reach."],
+  ["basecamp-two", "Basecamp 2 Dome Tent", "camp", 9499, "Sage green", "2 person", "A freestanding dome tent with a separate rainfly and mesh ventilation for two sleepers."],
+  ["nightfall-bag", "Nightfall Sleeping Bag", "camp", 4699, "Rust", "Regular", "A mummy-shaped sleeping bag with a draft collar, hood drawcord, and a compression sack."],
+  ["rest-ridge-mat", "Rest Ridge Foam Mat", "camp", 1599, "Olive", "Single", "A lightweight closed-cell mat with a textured surface that rolls up for easy packing."],
+  ["spring-steel-bottle", "Spring Steel Trail Bottle", "accessories", 1099, "Brushed steel", "750 mL", "A refillable stainless-steel bottle with a screw-top lid and a carry loop."],
+  ["dusk-headlamp", "Dusk Rechargeable Headlamp", "accessories", 1799, "Charcoal", "USB rechargeable", "A compact lamp with an adjustable headband and multiple brightness settings for camp and early starts."],
+  ["ridge-sun-cap", "Ridge Sun Cap", "layers", 899, "Khaki", "Adjustable", "A lightweight cap with a wide bill, adjustable fit, and a neck flap for sunny routes."],
+  ["merino-crew", "Merino Trek Crew Socks", "footwear", 799, "Slate", "Pair", "Cushioned crew socks with a merino blend, reinforced heel and toe, and an arch band."],
+  ["frostline-gloves", "Frostline Insulated Gloves", "layers", 1399, "Black", "Unisex", "Insulated gloves with a textured palm, soft lining, and an adjustable wrist cuff."],
+  ["dryline-set", "Dryline Roll-Top Bag Set", "packs", 1699, "Signal orange", "Set of 3", "Three roll-top bags in graduated sizes to organise spare clothing and keep gear separate."],
+  ["campfire-mug", "Campfire Trail Mug", "camp", 699, "Sand", "350 mL", "A compact camp mug with a wide opening and a full-size handle."],
+  ["trail-care-pouch", "Trail Care Gear Pouch", "accessories", 599, "Midnight blue", "Pouch only", "A zippered organiser for carrying your own first-aid supplies and other small essentials."],
+  ["rapid-dry-towel", "Rapid Dry Trek Towel", "camp", 649, "Tan", "Medium", "A lightweight microfiber towel with a hanging loop for drying at camp."]
+];
+
+export const gearProducts = catalog.map(([id, name, category, rupees, color, spec, description]) => ({
+  id, name, category, price: rupees * 100, color, spec, description, image: `/images/gear-${id}.webp`,
+  sizes: category === "footwear" && spec === "UK sizing" ? ["UK 5", "UK 6", "UK 7", "UK 8", "UK 9", "UK 10", "UK 11"] :
+    spec === "Unisex" ? ["XS", "S", "M", "L", "XL"] : []
+}));
+
+const byId = new Map(gearProducts.map(product => [product.id, product]));
+export const gearProduct = id => byId.get(id);
+export const gearLineKey = line => [line.productId, line.size].join(":");
+export const gearFreeShipping = 300_000;
+const gearShipping = 14_900;
+
+export function calculateGearCart(items) {
+  if (!Array.isArray(items) || items.length > 24) throw new Error("A cart can have up to 24 different items.");
+  const lines = new Map();
+  for (const item of items) {
+    const product = gearProduct(item?.productId);
+    const size = item?.size ?? "";
+    const quantity = item?.quantity;
+    if (!product || (product.sizes.length ? !product.sizes.includes(size) : size !== "") ||
+        !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10) {
+      throw new Error("Check the size and quantity of each item in your cart.");
+    }
+    const line = { productId: product.id, size, quantity, price: product.price, name: product.name };
+    const key = gearLineKey(line);
+    if (lines.has(key)) throw new Error("Combine matching items into one cart line.");
+    lines.set(key, line);
+  }
+  const cart = [...lines.values()];
+  const subtotal = cart.reduce((sum, line) => sum + line.price * line.quantity, 0);
+  const shipping = subtotal && subtotal < gearFreeShipping ? gearShipping : 0;
+  return { lines: cart, quantity: cart.reduce((sum, line) => sum + line.quantity, 0), subtotal, shipping, total: subtotal + shipping };
+}

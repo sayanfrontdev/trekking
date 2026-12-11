@@ -1172,6 +1172,7 @@ async function handleRequest(request, response) {
   if (url.pathname === "/api/booking-map-config" && request.method === "GET") {
     return sendJson(response, 200, { key: process.env.GOOGLE_MAPS_BROWSER_KEY || "" });
   }
+  if (url.pathname === "/api/shop/config" && request.method === "GET") return sendJson(response, 200, { mode: "unavailable" });
   if (url.pathname === "/api/destination-weather") {
     const weather = await handleDestinationWeather(request.method, url);
     response.writeHead(weather.status, Object.fromEntries(weather.headers));
@@ -1241,7 +1242,7 @@ async function handleRequest(request, response) {
     return response.end(request.method === "HEAD" ? undefined : "Site administration is currently turned off.");
   }
   const publicFile = /^\/[a-z0-9-]+\.html$/i.test(page)
-    || ["/app.js", "/booking-map.js", "/booking-destinations.js", "/destination-weather.js", "/message-drafts.js", "/site-promotion.js", "/offer-themes.js", "/phone-input.js", "/support-chat.js", "/styles.css", "/images/IMAGE-CREDITS.md"].includes(page)
+    || ["/app.js", "/booking-map.js", "/booking-destinations.js", "/destination-weather.js", "/message-drafts.js", "/site-promotion.js", "/offer-themes.js", "/phone-input.js", "/support-chat.js", "/styles.css", "/shop.js", "/shop-catalog.js", "/shop.css", "/images/IMAGE-CREDITS.md"].includes(page)
     || /^\/vendor\/intl-tel-input\/(?:css\/intlTelInput\.min\.css|js\/intlTelInputWithUtils\.js|img\/flags(?:@2x)?\.webp)$/.test(page)
     || page === "/vendor/dompurify/purify.es.mjs"
     || /^\/vendor\/(?:bootstrap\/bootstrap(?:\.bundle\.min\.js|\.min\.css)|bootstrap-icons\/(?:bootstrap-icons\.min\.css|fonts\/bootstrap-icons\.woff2)|fonts\/(?:fonts\.css|(?:dm-sans|manrope)-latin(?:-ext)?\.woff2))$/.test(page)

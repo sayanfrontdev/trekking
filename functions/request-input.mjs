@@ -1,7 +1,7 @@
 export class RequestBodyTooLarge extends Error {}
 
 // Count the bytes actually received, including when Content-Length is omitted.
-async function readBody(request, maxBytes) {
+export async function readBody(request, maxBytes) {
   if (Number(request.headers.get("Content-Length")) > maxBytes) throw new RequestBodyTooLarge();
   if (!request.body) throw new Error("Missing request body");
   const reader = request.body.getReader();

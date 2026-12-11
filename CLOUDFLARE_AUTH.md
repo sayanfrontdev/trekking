@@ -1,5 +1,13 @@
 # Cloudflare authentication setup
 
+## Gear Shop checkout
+
+The Gear Shop is served at `/shop` with product photos bundled in the Worker’s static assets. Apply D1 migration `0024_shop_orders.sql` before enabling checkout. The protected admin page lists purchases and delivery details under **Shop orders**.
+
+Set the Worker secrets `SHOP_RAZORPAY_KEY_ID`, `SHOP_RAZORPAY_KEY_SECRET`, and `SHOP_RAZORPAY_WEBHOOK_SECRET` from the Razorpay account for the shop. Configure a `payment.captured` webhook at `https://trekking.trekking-india.workers.dev/api/shop/webhook` using the same webhook secret and enable automatic capture. Test keys enable test checkout. Before switching to live keys and setting `SHOP_LIVE_CHECKOUT=true`, confirm the catalog, current prices, inventory, India delivery and shipping charges, return terms, and how paid orders will be fulfilled. Checkout stays unavailable without payment configuration.
+
+Use `npm run deploy:cloudflare` from an authenticated Wrangler session to deploy the Worker and the storefront assets.
+
 Accounts and sessions are stored in D1 by the Cloudflare Worker. Apply database schema changes with `npm run migrate:d1:seed` (this applies pending D1 migrations) and deploy with `npm run build` followed by `npx wrangler deploy`.
 
 Booking, trip-planner, and contact submissions are stored in the D1 `inquiries` table and shown in the admin page. Admin access is restricted to the verified Google account `sayanmandal72011902@gmail.com`.
