@@ -449,6 +449,9 @@ export function setupSupportChat(root, { admin, signal, notifications, features 
   let thread;
   let selectedFile;
   let filePreviewUrl;
+  let composerResizeFrame;
+  let composerScrollTimer;
+  let composerWidth;
   let activeAction;
   let receiptTimer;
   let inboxLoading = false;
@@ -682,6 +685,7 @@ export function setupSupportChat(root, { admin, signal, notifications, features 
         if (firstLoad) {
           older.hidden = !result.hasMore;
           composerDraft.fill();
+          resizeComposer();
         }
         current.ready = true;
         status.textContent = current.last ? "" : "Send a message to start the conversation.";
@@ -737,6 +741,37 @@ export function setupSupportChat(root, { admin, signal, notifications, features 
     return true;
   }
 
+  function resizeComposer() {
+    if (!composer.clientWidth) return;
+    const inputScroll = composer.scrollTop;
+    const logHeight = log.clientHeight;
+    const atBottom = log.scrollHeight - logHeight - log.scrollTop < 24;
+    composer.style.height = "0px";
+    composer.style.height = `${composer.scrollHeight}px`;
+    composer.scrollTop = inputScroll;
+    if (atBottom && log.clientHeight !== logHeight) log.scrollTop = log.scrollHeight;
+  }
+
+  function scheduleComposerResize() {
+    cancelAnimationFrame(composerResizeFrame);
+    composerResizeFrame = requestAnimationFrame(resizeComposer);
+  }
+
+  const composerSize = new ResizeObserver(([entry]) => {
+    const width = entry.contentRect.width;
+    if (width === composerWidth) return;
+    composerWidth = width;
+    scheduleComposerResize();
+  });
+  composerSize.observe(composer.parentElement);
+  form.addEventListener("reset", scheduleComposerResize);
+  composer.addEventListener("scroll", () => {
+    if (composer.scrollHeight <= composer.clientHeight) return;
+    composer.classList.add("is-scrolling");
+    clearTimeout(composerScrollTimer);
+    composerScrollTimer = setTimeout(() => composer.classList.remove("is-scrolling"), 750);
+  });
+
   attachment.addEventListener("change", () => setAttachment(attachment.files[0]));
   filePreview.addEventListener("error", () => { filePreview.hidden = true; });
   composer.addEventListener("paste", event => {
@@ -759,7 +794,10 @@ export function setupSupportChat(root, { admin, signal, notifications, features 
     setAttachment();
     composer.focus({ preventScroll: true });
   });
-  composer.addEventListener("input", () => { if (thread) thread.sendKey = null; });
+  composer.addEventListener("input", () => {
+    if (thread) thread.sendKey = null;
+    scheduleComposerResize();
+  });
   composer.addEventListener("keydown", event => {
     if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
         || event.isComposing || event.keyCode === 229) return;
@@ -919,6 +957,9 @@ export function setupSupportChat(root, { admin, signal, notifications, features 
   signal.addEventListener("abort", () => {
     clearMessageView();
     clearInterval(interval);
+    composerSize.disconnect();
+    cancelAnimationFrame(composerResizeFrame);
+    clearTimeout(composerScrollTimer);
     if (filePreviewUrl) URL.revokeObjectURL(filePreviewUrl);
   }, { once: true });
   if (!admin && window.visualViewport) {
