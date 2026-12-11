@@ -344,6 +344,7 @@ let legalData = {
 };
 
 const main = document.querySelector("#main-content");
+const messageDraftsReady = import("./message-drafts.js").catch(() => null);
 const footer = document.querySelector("#site-footer");
 function destinationMenuTemplate() {
   const feature = { title: "India, beyond the ordinary", image: photo("photo-1464822759023-fed622ff2c3b", 700) };
@@ -3451,6 +3452,12 @@ function setupGalleryReactions(root, cards, tiles, modal, closeViewer) {
   const more = dialog.querySelector(".gallery-reaction-more");
   const form = dialog.querySelector(".gallery-comment-form");
   const field = form.querySelector("textarea");
+  let commentDraft;
+  messageDraftsReady.then(module => {
+    if (!module || !field.isConnected) return;
+    commentDraft = module.mountMessageDraft(field, "gallery", { fill: false });
+    paintPanel();
+  });
   const fieldLabel = form.querySelector("label");
   const submit = form.querySelector('button[type="submit"]');
   const cancelEdit = form.querySelector("[data-comment-cancel]");
@@ -3513,6 +3520,10 @@ function setupGalleryReactions(root, cards, tiles, modal, closeViewer) {
     signIn.hidden = kind !== "comment" || signedIn;
     const busy = pending.has(active.photo);
     field.readOnly = submit.disabled = cancelEdit.disabled = busy;
+    if (commentDraft && !form.hidden && !busy && !editing && !active.draftSuggested) {
+      active.draftSuggested = true;
+      commentDraft.fill();
+    }
     for (const button of list.querySelectorAll("[data-comment-edit], [data-comment-delete]")) button.disabled = busy;
   }
 
@@ -3632,6 +3643,7 @@ function setupGalleryReactions(root, cards, tiles, modal, closeViewer) {
       field.value = entry.body;
       field.focus();
     }
+    commentDraft?.updateLabel();
   }
 
   function commentError(error, activity, id) {
@@ -4979,6 +4991,7 @@ function loadSitePageOverride(path) {
         key: fieldKey(field),
         occurrence: fields.slice(0, index).filter(candidate => fieldKey(candidate) === fieldKey(field)).length,
         value: field.type === "file" ? undefined : field.value,
+        messageDraft: field.dataset.messageDraft,
         accountAutofilled: isAccountAutofilled(field),
         accountEdited: accountFieldValues.get(field) === null,
         checked: field.type === "checkbox" || field.type === "radio" ? field.checked : undefined,
@@ -4992,6 +5005,7 @@ function loadSitePageOverride(path) {
         if (!field) return;
         if (!saved.accountAutofilled && saved.value !== undefined && (field.id !== "bookingTrip" || [...field.options].some(option => option.value === saved.value))) {
           field.value = saved.value;
+          if (saved.messageDraft) field.dataset.messageDraft = saved.messageDraft;
           if (saved.accountEdited) accountFieldValues.set(field, null);
           else accountFieldValues.delete(field);
         }
@@ -5448,6 +5462,11 @@ function route() {
   renderFooter();
   hideInactiveFeatures(document);
   supportChatNotifications?.render();
+  if (["contact", "journey-enquiry", "planner", "booking"].includes(path) && !new URLSearchParams(location.search).has("cms-import")) {
+    messageDraftsReady.then(module => {
+      if (currentRoute() === path) module?.mountPageMessageDrafts(main);
+    });
+  }
   setupReviewSlider();
   document.querySelectorAll('[data-back-top]').forEach(link => link.addEventListener("click", event => { event.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
   window.scrollTo({ top: 0, behavior: "instant" });
@@ -6088,7 +6107,7 @@ document.addEventListener("submit", async event => {
           phone: form.querySelector("#contactPhone").value,
           interest: form.querySelector("#contactInterest").value,
           message: form.querySelector("#contactMessage").value,
-          consent: form.querySelector("#contactAgree")?.checked === true
+          consent: form.querySelector("#privacyAgree, #contactAgree")?.checked === true
         });
         if (note) note.textContent = `Your message is saved for the trip team. Reference: ${result.reference}.`;
         submitButton.textContent = "Message saved";
@@ -6259,6 +6278,12 @@ function initializeAiChat() {
   const close = widget.querySelector("[data-ai-chat-close]");
   const form = widget.querySelector("[data-ai-chat-form]");
   const input = widget.querySelector("#aiChatInput");
+  let questionDraft;
+  messageDraftsReady.then(module => {
+    if (!module || !input.isConnected) return;
+    questionDraft = module.mountMessageDraft(input, "question", { anchor: form, fill: false });
+    if (!panel.hidden && form.dataset.sending !== "true") questionDraft.fill();
+  });
   const messagesEl = widget.querySelector("[data-ai-chat-messages]");
   const greeting = widget.querySelector("[data-ai-chat-greeting]");
   const status = widget.querySelector("[data-ai-chat-status]");
@@ -6305,6 +6330,7 @@ function initializeAiChat() {
     document.body.classList.toggle("ai-chat-open", isOpen);
     if (isOpen) {
       panel.scrollTop = 0;
+      if (form.dataset.sending !== "true") questionDraft?.fill();
       const focusTarget = mobileAppMedia.matches || panel.scrollHeight > panel.clientHeight ? close : input;
       focusTarget.focus({ preventScroll: true });
     } else {
@@ -6346,6 +6372,7 @@ function initializeAiChat() {
     addMessage("user", text);
     widget.querySelector("[data-ai-chat-suggestions]").hidden = true;
     input.value = "";
+    questionDraft?.updateLabel();
     input.style.height = "auto";
     form.dataset.sending = "true";
     form.querySelector("button[type=submit]").disabled = true;

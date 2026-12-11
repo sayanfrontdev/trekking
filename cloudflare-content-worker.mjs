@@ -12,6 +12,7 @@ import { accountDecisionHub } from "./functions/account-decisions.mjs";
 import { formatSiteSearchContext, siteSearchInstruction } from "./functions/site-search-context.mjs";
 import { onRequestGet as getBookingMapConfig } from "./functions/api/booking-map-config.js";
 import { readRequestJson, RequestBodyTooLarge, sameOrigin } from "./functions/request-input.mjs";
+import { messageDraftResponse } from "./functions/message-drafts.mjs";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -273,6 +274,7 @@ export default {
     }
     if (url.pathname === "/api/admin/site-pages" && request.method !== "GET") return json({ error: "Use PUT to save page content." }, 405);
     if (url.pathname === "/api/chat") return handleChatRequest(request, env);
+    if (url.pathname === "/api/message-drafts") return messageDraftResponse(request.method, sameOrigin(request), env);
 
     if (url.pathname === "/api/account/decision-events") {
       if (request.method !== "GET") return json({ error: "Use GET to connect to request updates." }, 405);

@@ -1,4 +1,5 @@
 import { offerTheme, offerThemes } from "./offer-themes.js";
+import { mountMessageDraft } from "./message-drafts.js";
 
 const kinds = { offer: "Special offer", coupon: "Coupon", announcement: "Announcement" };
 const adminEndpoint = "/api/admin/site-promotion";
@@ -216,6 +217,10 @@ export function mountAdminPromotion(panel, pages, { animations = true } = {}) {
   const retry = panel.querySelector("[data-promotion-retry]");
   const form = panel.querySelector("form");
   const fields = form.elements;
+  const messageField = fields.namedItem("message");
+  const messageDraft = mountMessageDraft(messageField, "promotion", {
+    anchor: messageField.closest("label"), fill: false
+  });
   const fieldset = form.querySelector("fieldset");
   const publish = form.querySelector('[type="submit"]');
   const unpublish = form.querySelector("[data-promotion-unpublish]");
@@ -289,6 +294,7 @@ export function mountAdminPromotion(panel, pages, { animations = true } = {}) {
       showPublication(promotion);
       form.hidden = false;
       fieldset.disabled = false;
+      messageDraft.fill();
     } catch (error) {
       showStatus(error.message, true);
       retry.hidden = false;

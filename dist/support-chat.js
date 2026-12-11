@@ -1,5 +1,8 @@
+import { mountMessageDraft } from "./message-drafts.js";
+
 const endpoint = "/api/support-chat";
 const fileLimit = 10 * 1024 * 1024;
+const previewImageTypes = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const clockFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const formatTime = time => timeFormat.format(new Date(time));
@@ -240,6 +243,38 @@ function renderReceipt(receipt, seen) {
   receipt.querySelector("span").textContent = label;
 }
 
+function trimLinkPunctuation(value) {
+  const openings = { ")": "(", "]": "[", "}": "{" };
+  let link = value.replace(/[.,!?;:'…]+$/, "");
+  while (Object.hasOwn(openings, link.at(-1))) {
+    const last = link.at(-1);
+    if (link.split(last).length <= link.split(openings[last]).length) break;
+    link = link.slice(0, -1).replace(/[.,!?;:'…]+$/, "");
+  }
+  return link;
+}
+
+function renderMessageText(element, text) {
+  const candidates = text.matchAll(/(?<![\p{L}\p{N}_@/])(?:https?:\/\/|www\.)[^\s<>“”‘’"`\u0000-\u001f]+/giu);
+  let offset = 0;
+  for (const match of candidates) {
+    const label = trimLinkPunctuation(match[0]);
+    const address = /^www\./i.test(label) ? `https://${label}` : label;
+    let url;
+    try { url = new URL(address); } catch { continue; }
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) continue;
+    const link = document.createElement("a");
+    link.className = "support-message-link";
+    link.href = url.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = label;
+    element.append(text.slice(offset, match.index), link);
+    offset = match.index + label.length;
+  }
+  element.append(text.slice(offset));
+}
+
 function messageElement(message, admin, member, enabled) {
   const row = document.createElement("div");
   row.className = "support-message-row";
@@ -273,7 +308,8 @@ function messageElement(message, admin, member, enabled) {
   if (message.deletedAt || message.text) {
     const text = document.createElement("p");
     text.className = message.deletedAt ? "support-message-text is-deleted" : "support-message-text";
-    text.textContent = message.deletedAt ? "This message was deleted." : message.text;
+    if (message.deletedAt) text.textContent = "This message was deleted.";
+    else renderMessageText(text, message.text);
     bubble.append(text);
   }
   if (enabled("CHAT_ATTACHMENTS") && !message.deletedAt && message.file) {
@@ -349,15 +385,17 @@ export function setupSupportChat(root, { admin, signal, notifications, features 
           <form class="support-composer" data-support-form>
             <div class="support-composer-actions">
               <div class="support-composer-input">
-                <input type="file" class="visually-hidden" id="support-file" name="file" aria-describedby="support-file-hint">
+                <input type="file" class="visually-hidden" id="support-file" name="file" aria-describedby="support-file-hint"${enabled("CHAT_ATTACHMENTS") ? "" : " disabled"}>
                 <label class="support-attachment-label" for="support-file"${enabled("CHAT_ATTACHMENTS") ? "" : ' data-feature-off'}><i class="bi bi-paperclip" aria-hidden="true"></i><span class="visually-hidden">Attach file</span></label>
                 <small class="visually-hidden" id="support-file-hint">Up to 10 MB</small>
                 <label class="visually-hidden" for="support-message">Your message</label>
-                <textarea class="form-control support-message-input" id="support-message" name="message" rows="1" maxlength="4000" placeholder="Write a message"></textarea>
+                <textarea class="form-control support-message-input" id="support-message" name="message" rows="1" maxlength="4000" placeholder="Write a message" aria-describedby="support-message-keys" enterkeyhint="send"></textarea>
+                <small class="visually-hidden" id="support-message-keys">Enter sends. Shift+Enter adds a new line.</small>
               </div>
               <button type="submit" class="btn btn-primary-navy support-send" aria-label="Send message"><i class="bi bi-send-fill" aria-hidden="true"></i><span>Send</span></button>
             </div>
             <div class="support-file-selection" data-support-file-selection hidden>
+              <img class="support-file-preview" data-support-file-preview alt="" hidden>
               <span data-support-filename></span>
               <button type="button" class="btn btn-outline-navy btn-sm" data-support-remove-file>Remove file</button>
             </div>
@@ -391,17 +429,26 @@ export function setupSupportChat(root, { admin, signal, notifications, features 
   const messages = get("[data-support-messages]");
   const older = get("[data-support-older]");
   const form = get("[data-support-form]");
+  const composer = get("#support-message");
+  const draftKind = admin ? "reply" : "member";
+  const composerDraft = mountMessageDraft(composer, draftKind, {
+    anchor: form.querySelector(".support-composer-actions"), fill: false
+  });
   const send = form.querySelector('[type="submit"]');
   const sendStatus = get("[data-support-send-status]");
   const attachment = get("#support-file");
   const fileSelection = get("[data-support-file-selection]");
+  const filePreview = get("[data-support-file-preview]");
   const actionDialog = get("[data-support-message-dialog]");
   const actionForm = get("[data-support-message-action-form]");
   const actionText = actionForm.elements.namedItem("text");
+  const editDraft = mountMessageDraft(actionText, draftKind, { anchor: actionText.closest("label"), fill: false });
   const actionStatus = get("[data-support-action-status]");
   const actionSubmit = actionForm.querySelector('[type="submit"]');
   const entries = new Map();
   let thread;
+  let selectedFile;
+  let filePreviewUrl;
   let activeAction;
   let receiptTimer;
   let inboxLoading = false;
@@ -445,7 +492,7 @@ export function setupSupportChat(root, { admin, signal, notifications, features 
       nextInbox = 0;
       loadedOlderInbox = false;
       form.reset();
-      updateFile();
+      setAttachment();
       thread = undefined;
       layout.classList.remove("is-thread-open");
       if (more) more.hidden = true;
@@ -632,7 +679,10 @@ export function setupSupportChat(root, { admin, signal, notifications, features 
         appendMessages(current, result.messages);
         applyMessageUpdates(current, result.updates || []);
         current.changeCursor = result.changeCursor ?? current.changeCursor;
-        if (firstLoad) older.hidden = !result.hasMore;
+        if (firstLoad) {
+          older.hidden = !result.hasMore;
+          composerDraft.fill();
+        }
         current.ready = true;
         status.textContent = current.last ? "" : "Send a message to start the conversation.";
         queueReceipts();
@@ -658,7 +708,7 @@ export function setupSupportChat(root, { admin, signal, notifications, features 
     form.reset();
     form.inert = false;
     send.disabled = false;
-    updateFile();
+    setAttachment();
     sendStatus.textContent = "";
     conversation.hidden = true;
     status.textContent = "Loading conversation…";
@@ -669,19 +719,53 @@ export function setupSupportChat(root, { admin, signal, notifications, features 
     syncMessages();
   }
 
-  function updateFile() {
-    const file = attachment.files[0];
+  function setAttachment(file) {
+    if (file && (!file.size || file.size > fileLimit)) {
+      sendStatus.textContent = file.size ? "Files must be 10 MB or smaller." : "The attached file is empty.";
+      return false;
+    }
+    selectedFile = file;
+    if (thread) thread.sendKey = null;
+    if (filePreviewUrl) URL.revokeObjectURL(filePreviewUrl);
+    filePreviewUrl = file && previewImageTypes.has(file.type) ? URL.createObjectURL(file) : undefined;
+    if (filePreviewUrl) filePreview.src = filePreviewUrl;
+    else filePreview.removeAttribute("src");
+    filePreview.hidden = !filePreviewUrl;
     get("[data-support-filename]").textContent = file?.name || "";
     fileSelection.hidden = !file;
+    sendStatus.textContent = "";
+    return true;
   }
 
-  attachment.addEventListener("change", updateFile);
+  attachment.addEventListener("change", () => setAttachment(attachment.files[0]));
+  filePreview.addEventListener("error", () => { filePreview.hidden = true; });
+  composer.addEventListener("paste", event => {
+    if (!thread || form.inert || !event.clipboardData) return;
+    const { files, items } = event.clipboardData;
+    const pasted = files.length ? Array.from(files) :
+      Array.from(items || []).filter(item => item.kind === "file").map(item => item.getAsFile()).filter(Boolean);
+    if (!pasted.length) return;
+    event.preventDefault();
+    if (!enabled("CHAT_ATTACHMENTS")) {
+      sendStatus.textContent = "Chat attachments are currently turned off.";
+      return;
+    }
+    if (!setAttachment(pasted[0])) return;
+    attachment.value = "";
+    if (pasted.length > 1) sendStatus.textContent = "The first file was attached. You can send one file per message.";
+  });
   get("[data-support-remove-file]").addEventListener("click", () => {
     attachment.value = "";
-    updateFile();
-    attachment.focus();
+    setAttachment();
+    composer.focus({ preventScroll: true });
   });
-  form.addEventListener("input", () => { if (thread) thread.sendKey = null; });
+  composer.addEventListener("input", () => { if (thread) thread.sendKey = null; });
+  composer.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
+        || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (!event.repeat && thread && !form.inert && !send.disabled) form.requestSubmit(send);
+  });
   older.addEventListener("click", async () => {
     const current = thread;
     if (!current?.first) return;
@@ -714,6 +798,8 @@ export function setupSupportChat(root, { admin, signal, notifications, features 
     actionText.disabled = deleting;
     actionText.required = !deleting;
     actionText.value = deleting ? "" : message.text;
+    editDraft.tools.hidden = deleting;
+    editDraft.updateLabel();
     actionStatus.textContent = "";
     actionSubmit.textContent = deleting ? "Delete for everyone" : "Save edit";
     actionSubmit.disabled = false;
@@ -754,14 +840,15 @@ export function setupSupportChat(root, { admin, signal, notifications, features 
     const current = thread;
     if (!current || send.disabled) return;
     const body = new FormData(form);
-    const file = attachment.files[0];
-    if (file?.size > fileLimit) { sendStatus.textContent = "Files must be 10 MB or smaller."; return; }
+    const file = selectedFile;
     if (!String(body.get("message")).trim() && !file?.size) {
       sendStatus.textContent = "Write a message or choose a file.";
       return;
     }
     current.sendKey ||= crypto.randomUUID();
     body.set("key", current.sendKey);
+    if (file) body.set("file", file);
+    else body.delete("file");
     send.disabled = true;
     form.inert = true;
     sendStatus.textContent = file ? "Uploading file…" : "Sending…";
@@ -770,7 +857,7 @@ export function setupSupportChat(root, { admin, signal, notifications, features 
       if (thread !== current) return;
       form.reset();
       current.sendKey = null;
-      updateFile();
+      setAttachment();
       sendStatus.textContent = "";
       await syncMessages();
     } catch (error) { if (thread === current) showError(error, sendStatus); }
@@ -832,6 +919,7 @@ export function setupSupportChat(root, { admin, signal, notifications, features 
   signal.addEventListener("abort", () => {
     clearMessageView();
     clearInterval(interval);
+    if (filePreviewUrl) URL.revokeObjectURL(filePreviewUrl);
   }, { once: true });
   if (!admin && window.visualViewport) {
     const page = root.closest(".support-page");

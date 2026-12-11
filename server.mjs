@@ -20,6 +20,7 @@ import { accountEmail, emailProof } from "./functions/email-verification.mjs";
 import { exchangeOAuthIdentity, googleAvatarUrl, OAuthExchangeError, oauthCookieName, oauthDisplayName, oauthStateCookie } from "./functions/oauth-identity.mjs";
 import { galleryPreviewSize, galleryReactionResponse, galleryReactionSummaries } from "./functions/gallery-reactions.mjs";
 import { contactEmail, hasJsonContentType } from "./functions/request-input.mjs";
+import { messageDraftResponse } from "./functions/message-drafts.mjs";
 
 const moduleUrl = typeof import.meta.url === "string" ? import.meta.url : "";
 const root = moduleUrl ? path.dirname(fileURLToPath(moduleUrl)) : process.cwd();
@@ -1178,6 +1179,10 @@ async function handleRequest(request, response) {
   }
   if (url.pathname.startsWith("/auth/")) return handleOAuthRequest(request, response, url);
   if (url.pathname === "/api/chat") return handleChat(request, response);
+  if (url.pathname === "/api/message-drafts") {
+    const drafts = await messageDraftResponse(request.method, sameOrigin(request), process.env);
+    return sendJson(response, drafts.status, await drafts.json());
+  }
   if (url.pathname === "/api/gallery-reactions") return handleGalleryReactions(request, response, url);
   if (url.pathname === "/api/site-content") return handleSiteContent(request, response);
   if (url.pathname === "/api/site-promotion" || url.pathname === "/api/admin/site-promotion") {
@@ -1236,7 +1241,7 @@ async function handleRequest(request, response) {
     return response.end(request.method === "HEAD" ? undefined : "Site administration is currently turned off.");
   }
   const publicFile = /^\/[a-z0-9-]+\.html$/i.test(page)
-    || ["/app.js", "/booking-map.js", "/booking-destinations.js", "/destination-weather.js", "/site-promotion.js", "/offer-themes.js", "/phone-input.js", "/support-chat.js", "/styles.css", "/images/IMAGE-CREDITS.md"].includes(page)
+    || ["/app.js", "/booking-map.js", "/booking-destinations.js", "/destination-weather.js", "/message-drafts.js", "/site-promotion.js", "/offer-themes.js", "/phone-input.js", "/support-chat.js", "/styles.css", "/images/IMAGE-CREDITS.md"].includes(page)
     || /^\/vendor\/intl-tel-input\/(?:css\/intlTelInput\.min\.css|js\/intlTelInputWithUtils\.js|img\/flags(?:@2x)?\.webp)$/.test(page)
     || page === "/vendor/dompurify/purify.es.mjs"
     || /^\/vendor\/(?:bootstrap\/bootstrap(?:\.bundle\.min\.js|\.min\.css)|bootstrap-icons\/(?:bootstrap-icons\.min\.css|fonts\/bootstrap-icons\.woff2)|fonts\/(?:fonts\.css|(?:dm-sans|manrope)-latin(?:-ext)?\.woff2))$/.test(page)
