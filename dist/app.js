@@ -4121,7 +4121,8 @@ function syncBookingTripOptions(select) {
   const options = [...select.options];
   const newRequestedTrip = !options.some(option => option.value === requested) && select.selectedIndex === 0;
   if (options.length !== trips.length || trips.some((trip, index) => options[index].value !== trip.slug || options[index].text !== trip.title)) {
-    select.replaceChildren(...trips.map(trip => new Option(trip.title, trip.slug)));
+    options.forEach(option => option.remove());
+    select.append(...trips.map(trip => new Option(trip.title, trip.slug)));
   }
   const preferred = newRequestedTrip && trips.some(trip => trip.slug === requested) ? requested : previous;
   if (trips.some(trip => trip.slug === preferred)) select.value = preferred;
@@ -4173,7 +4174,12 @@ function setupBookingAccess() {
   const submit = form.querySelector('button[type="submit"]');
   const trip = form.querySelector("#bookingTrip");
   const requestedTrip = new URLSearchParams(location.search).get("trip");
-  if (trip) syncBookingTripOptions(trip);
+  if (trip) {
+    if (CSS.supports("appearance", "base-select") && !trip.querySelector("selectedcontent")) {
+      trip.insertAdjacentHTML("afterbegin", '<button type="button"><selectedcontent></selectedcontent></button>');
+    }
+    syncBookingTripOptions(trip);
+  }
   if (trip && [...trip.options].some(option => option.value === requestedTrip)) trip.value = requestedTrip;
   const controller = new AbortController();
   bookingAccessController = controller;

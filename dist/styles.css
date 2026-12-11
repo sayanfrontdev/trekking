@@ -1442,6 +1442,8 @@ textarea { resize: none; }
   .header-actions { order: 2 !important; }
   .navbar-brand { margin-right: auto; }
   .brand-tagline { font-size: calc(8 * var(--design-px)); }
+}
+@media (max-width: 1263.98px) {
   .container > .row.g-5 { --bs-gutter-x: 1.5rem; }
 }
 @media (min-width: 1200px) and (max-width: 1499.98px) {
@@ -1929,6 +1931,8 @@ html[data-theme="dark"] .site-header .navbar .navbar-nav > li > .nav-link.dropdo
   .home-destination-grid .region-card-content h3 { font-size: clamp(1.15rem, 5vw, 1.45rem); }
 }
 .booking-fields { min-width: 0; padding: 0; border: 0; }
+#bookingTrip > button { flex: 1 1 0; min-inline-size: 0; overflow: hidden; }
+#bookingTrip selectedcontent { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .booking-map-section { margin-bottom: clamp(2.5rem, 7vw, 5rem); }
 .booking-map-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: clamp(1rem, 3vw, 2rem); margin-top: 1rem; }
 .booking-map-stage { position: relative; overflow: hidden; border: var(--design-px) solid var(--line); border-radius: calc(14 * var(--design-px)); background: var(--surface-soft); }
@@ -2006,10 +2010,10 @@ body:has(> #main-content[data-static-page="admin"]) {
   min-height: 100dvh;
   overflow: clip;
 }
-#main-content[data-static-page="admin"] { display: grid; flex: 1 0 auto; }
+#main-content[data-static-page="admin"] { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 0 auto; }
 .admin-dashboard { max-width: calc(980 * var(--design-px)); margin-inline: auto; }
 .admin-navigation { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; padding: .45rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.admin-navigation a { display: inline-flex; min-height: 44px; align-items: center; gap: .5rem; padding: .5rem .8rem; border-radius: .65rem; color: var(--muted); font-weight: 700; text-decoration: none; }
+.admin-navigation a { display: inline-flex; min-height: 44px; min-inline-size: 0; max-inline-size: 100%; align-items: center; gap: .5rem; padding: .5rem .8rem; border-radius: .65rem; color: var(--muted); font-weight: 700; text-decoration: none; overflow-wrap: anywhere; transition: color .3s ease-in-out, background-color .3s ease-in-out; }
 .admin-navigation a:hover { color: var(--navy); background: var(--surface-soft); }
 .admin-navigation a[aria-current="page"] { color: var(--brand-ink); background: var(--brand); }
 .admin-refresh-controls { display: flex; align-items: center; gap: calc(12 * var(--design-px)); }
@@ -2090,6 +2094,7 @@ body:has(> #main-content[data-static-page="admin"]) {
 }
 .support-launcher-hint[hidden],
 .support-launcher.is-admin .support-launcher-hint,
+.mobile-app.app-form-screen .support-launcher-hint,
 .support-launcher:has(.support-unread-badge:not([hidden])) .support-launcher-hint { display: none; }
 .support-launcher-hint p { margin: 0; font-size: .8125rem; line-height: 1.45; }
 .support-launcher-hint button {
