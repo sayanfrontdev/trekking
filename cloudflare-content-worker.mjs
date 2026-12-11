@@ -11,6 +11,7 @@ import { disabledApiFeature, featureEnabled } from "./functions/site-feature-pol
 import { accountDecisionHub } from "./functions/account-decisions.mjs";
 import { formatSiteSearchContext, siteSearchInstruction } from "./functions/site-search-context.mjs";
 import { onRequestGet as getBookingMapConfig } from "./functions/api/booking-map-config.js";
+import { readRequestJson, RequestBodyTooLarge, sameOrigin } from "./functions/request-input.mjs";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -31,6 +32,7 @@ const chatSystemPrompt = "You are the TREKKING website assistant. Answer clearly
 
 async function handleChatRequest(request, env) {
   if (request.method !== "POST") return json({ error: "Use POST to send a chat message." }, 405);
+  if (!sameOrigin(request)) return json({ error: "This request could not be verified." }, 403);
   if (!env.GEMINI_API_KEY) return json({ error: "The Google AI Studio chat service is not configured yet." }, 503);
 
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
@@ -45,11 +47,12 @@ async function handleChatRequest(request, env) {
     }
   }
 
-  const contentLength = Number(request.headers.get("Content-Length") || 0);
-  if (contentLength > 32_000) return json({ error: "That conversation is too long. Start a new chat." }, 413);
   let body;
-  try { body = await request.json(); }
-  catch { return json({ error: "The message could not be read." }, 400); }
+  try { body = await readRequestJson(request, 32_000); }
+  catch (error) {
+    if (error instanceof RequestBodyTooLarge) return json({ error: "That conversation is too long. Start a new chat." }, 413);
+    return json({ error: "The message could not be read." }, 400);
+  }
   const captcha = await verifyRecaptcha(body?.recaptchaToken, env.RECAPTCHA_API_KEY || env.RECAPTCHA_SECRET_KEY, request);
   if (!captcha.ok) return json({ error: captcha.error }, 400);
 
@@ -189,12 +192,7 @@ export default {
         unpublish() {
           return env.DB.prepare("UPDATE site_promotion SET published = 0 WHERE id = 1").run();
         },
-        async readBody() {
-          if (Number(request.headers.get("Content-Length")) > 4096) throw new Error("Banner update too large");
-          const body = await request.text();
-          if (body.length > 4096) throw new Error("Banner update too large");
-          return JSON.parse(body);
-        }
+        readBody: () => readRequestJson(request, 4096)
       }, featureEnabled("AI_OFFER_THEMES") && featureEnabled("OFFER_ANIMATIONS") ? env : {});
     }
     if (url.pathname === "/api/destination-hotels") {
@@ -247,17 +245,15 @@ export default {
       } catch { return json({ error: "Page content is unavailable." }, 503); }
     }
     if (url.pathname === "/api/admin/site-pages" && request.method === "PUT") {
-      if (!request.headers.get("Origin") || !sameOriginForWebSocket(request)) return json({ error: "This request could not be verified." }, 403);
+      if (!sameOrigin(request)) return json({ error: "This request could not be verified." }, 403);
       const admin = await readCurrentUser(request, env);
       if (!admin || admin.email.toLowerCase() !== ADMIN_EMAIL || !admin.providerVerified) return json({ error: "Admin access is required." }, admin ? 403 : 401);
-      const declaredLength = Number(request.headers.get("Content-Length") || 0);
-      if (declaredLength > 8_000_000) return json({ error: "The page update is too large." }, 413);
       let body;
-      try {
-        const rawBody = await request.text();
-        if (rawBody.length > 8_000_000) return json({ error: "The page update is too large." }, 413);
-        body = JSON.parse(rawBody);
-      } catch { return json({ error: "The page update could not be read." }, 400); }
+      try { body = await readRequestJson(request, 8_000_000); }
+      catch (error) {
+        if (error instanceof RequestBodyTooLarge) return json({ error: "The page update is too large." }, 413);
+        return json({ error: "The page update could not be read." }, 400);
+      }
       if (!Array.isArray(body?.pages) || !body.pages.length || body.pages.length > 50) return json({ error: "Choose one or more pages to save." }, 400);
       const seen = new Set();
       for (const page of body.pages) {
@@ -289,7 +285,7 @@ export default {
       return accountDecisionHub(env, user.id).fetch(new Request("https://submission-hub/connect", request));
     }
     if (request.method === "GET" && url.pathname === "/api/admin/events" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
-      if (!sameOriginForWebSocket(request)) return json({ error: "This request could not be verified." }, 403);
+      if (request.headers.get("Origin") !== url.origin) return json({ error: "This request could not be verified." }, 403);
       const admin = await readCurrentUser(request, env);
       if (!admin || admin.email.toLowerCase() !== ADMIN_EMAIL || !admin.providerVerified) {
         return json({ error: "Admin access is required." }, admin ? 403 : 401);
@@ -380,12 +376,6 @@ export default {
     return env.ASSETS ? env.ASSETS.fetch(request) : new Response("Not found", { status: 404 });
   }
 };
-
-function sameOriginForWebSocket(request) {
-  const origin = request.headers.get("Origin");
-  if (!origin) return true;
-  try { return new URL(origin).host === new URL(request.url).host; } catch { return false; }
-}
 
 export class AdminSubmissionHub extends DurableObject {
   async fetch(request) {

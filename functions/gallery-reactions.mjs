@@ -1,5 +1,6 @@
 import { profileImageResponse, rateLimitReached, readCurrentUser } from "./auth.mjs";
 import { googleAvatarUrl } from "./oauth-identity.mjs";
+import { readRequestJson, sameOrigin } from "./request-input.mjs";
 
 export const galleryPreviewSize = 3;
 const galleryPageSize = 20;
@@ -32,7 +33,7 @@ export function galleryReactionSummaries(photos, rows) {
   return summaries;
 }
 
-export async function galleryReactionResponse({ method, params, sameOrigin, readUser, readBody, allowComment, storage }) {
+export async function galleryReactionResponse({ method, params, sameOrigin, readUser, readBody, allowChange, allowComment, storage }) {
   const fail = (status, error) => ({ status, body: { error } });
   if (!["GET", "POST", "PATCH", "DELETE"].includes(method)) return fail(405, "Unsupported gallery reaction action.");
   if (method !== "GET" && !sameOrigin) return fail(403, "This request could not be verified.");
@@ -63,6 +64,7 @@ export async function galleryReactionResponse({ method, params, sameOrigin, read
     try { input = await readBody(); } catch { return fail(400, "This reaction could not be read."); }
     if (!validPhoto(input?.photo)) return fail(400, "Choose a gallery photo.");
     const { photo, liked, commentId, id } = input;
+    if (!await allowChange(user.id)) return fail(429, "Wait a minute before making another change.");
     const body = typeof input.comment === "string" ? input.comment.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim() : "";
     if (method === "POST") {
       if (typeof liked !== "boolean" && (!body || body.length > 500 || typeof commentId !== "string" || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(commentId))) {
@@ -107,14 +109,10 @@ export async function handleGalleryReactionRequest(request, env, url) {
   const result = await galleryReactionResponse({
     method: request.method,
     params: url.searchParams,
-    sameOrigin: !request.headers.has("Origin") || request.headers.get("Origin") === url.origin,
+    sameOrigin: sameOrigin(request),
     readUser: () => readCurrentUser(request, env),
-    async readBody() {
-      if (Number(request.headers.get("Content-Length")) > 4096) throw new Error("Reaction request too large");
-      const raw = await request.text();
-      if (raw.length > 4096) throw new Error("Reaction request too large");
-      return JSON.parse(raw);
-    },
+    readBody: () => readRequestJson(request, 4096),
+    allowChange: async userId => !await rateLimitReached(env, `gallery-change:${userId}`, 60_000, 60),
     allowComment: async userId => !await rateLimitReached(env, `gallery-comment:${userId}`, 60_000, 8),
     storage: {
       async summary(photos, userId) {

@@ -1,5 +1,6 @@
 import { readCurrentUser } from "./auth.mjs";
 import { ADMIN_EMAIL } from "./submissions.mjs";
+import { readRequestJson } from "./request-input.mjs";
 
 const blockDurations = { "1h": 3_600_000, "24h": 86_400_000, "7d": 604_800_000 };
 const pageSize = 50;
@@ -62,7 +63,7 @@ export async function handleAdminAccounts(request, env) {
     }
 
     let body;
-    try { body = await request.json(); } catch { return json({ error: "The account action could not be read." }, 400); }
+    try { body = await readRequestJson(request, 2_000); } catch { return json({ error: "The account action could not be read." }, 400); }
     const duration = typeof body?.duration === "string" && Object.hasOwn(blockDurations, body.duration)
       ? blockDurations[body.duration] : 0;
     if (body?.action !== "unblock" && !(body?.action === "block" && duration)) {

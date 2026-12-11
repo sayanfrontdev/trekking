@@ -19,6 +19,7 @@ import { resolveJourneyEnquiry, validateJourneyEnquiry } from "./functions/journ
 import { accountEmail, emailProof } from "./functions/email-verification.mjs";
 import { exchangeOAuthIdentity, googleAvatarUrl, OAuthExchangeError, oauthCookieName, oauthDisplayName, oauthStateCookie } from "./functions/oauth-identity.mjs";
 import { galleryPreviewSize, galleryReactionResponse, galleryReactionSummaries } from "./functions/gallery-reactions.mjs";
+import { contactEmail, hasJsonContentType } from "./functions/request-input.mjs";
 
 const moduleUrl = typeof import.meta.url === "string" ? import.meta.url : "";
 const root = moduleUrl ? path.dirname(fileURLToPath(moduleUrl)) : process.cwd();
@@ -33,6 +34,7 @@ const mimeTypes = {
   ".jpeg": "image/jpeg",
   ".jpg": "image/jpeg",
   ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".md": "text/plain; charset=utf-8",
   ".mp4": "video/mp4",
@@ -235,8 +237,9 @@ function sessionAccount(user, providerVerified) {
 
 function sameOrigin(request) {
   const origin = request.headers.origin;
-  if (!origin) return true;
-  try { return new URL(origin).host === request.headers.host; } catch { return false; }
+  if (!origin) return ["GET", "HEAD"].includes(request.method);
+  const protocol = request.socket.encrypted || request.headers["x-forwarded-proto"] === "https" ? "https" : "http";
+  try { return origin === new URL(`${protocol}://${request.headers.host}`).origin; } catch { return false; }
 }
 
 function allowAuthRequest(request, key = request.socket.remoteAddress || "unknown", windowMs = 60_000, limit = 8) {
@@ -254,12 +257,16 @@ async function createSession(user, response, providerEmail = null) {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
   const tokenHash = createHash("sha256").update(token).digest("hex");
-  await updateStore(store => {
+  const signedIn = await updateStore(store => {
+    const account = store.users.find(item => item.id === user.id && item.email === user.email);
+    if (!account || !verifiedAccount(account) || (providerEmail === null && account.passwordHash !== user.passwordHash)) return null;
     store.sessions = store.sessions.filter(item => item.expiresAt > Date.now());
     store.sessions.push({ tokenHash, userId: user.id, expiresAt, emailVerified: true, providerEmail });
+    return account;
   });
+  if (!signedIn) return null;
   setSessionCookie(response, token);
-  return sessionAccount(user, providerEmail === user.email);
+  return sessionAccount(signedIn, providerEmail === signedIn.email);
 }
 
 function oauthProviderReady(provider) {
@@ -325,6 +332,7 @@ async function oauthLogin(provider, claims, name, response) {
   }
   if (!user) return sendOAuthError(response, 409, "That email is already linked to a different social account.");
   const account = await createSession(user, response, email);
+  if (!account) return sendOAuthError(response, 409, "Account details changed. Please sign in again.");
   response.writeHead(303, { Location: account.isAdmin && featureEnabled("ADMIN_PANEL", siteFeatures) ? "/admin" : "/", "Cache-Control": "no-store" });
   response.end();
 }
@@ -428,6 +436,8 @@ function sendJson(response, status, payload) {
 }
 
 async function readJson(request, maxBytes = 16_000) {
+  if (!hasJsonContentType(request.headers["content-type"])) throw new Error("invalid_content_type");
+  if (Number(request.headers["content-length"]) > maxBytes) throw new Error("request_too_large");
   const chunks = [];
   let size = 0;
   for await (const chunk of request) {
@@ -464,6 +474,7 @@ function allowRequest(request) {
 
 async function handleChat(request, response) {
   if (request.method !== "POST") return sendJson(response, 405, { error: "Use POST to send a chat message." });
+  if (!sameOrigin(request)) return sendJson(response, 403, { error: "This request could not be verified." });
   if (!allowRequest(request)) return sendJson(response, 429, { error: "Please wait a moment before sending another message." });
   if (!process.env.GEMINI_API_KEY) {
     return sendJson(response, 503, { error: "The AI assistant is not configured yet. Add GEMINI_API_KEY to the server environment." });
@@ -560,11 +571,10 @@ async function handleInquiry(request, response, type, isJourneyEnquiry = false) 
   if (type === "booking" && !user) return sendJson(response, 401, { error: "Sign in before submitting a booking request." });
   let body;
   try { body = await readJson(request); } catch { return sendJson(response, 400, { error: "The form could not be read." }); }
-  if (!body || typeof body !== "object" || Array.isArray(body)) return sendJson(response, 400, { error: "The form could not be read." });
   if (!await checkRecaptcha(request, response, body)) return;
   const name = type === "booking" ? cleanText(user.name, 120) : cleanText(body.name, 120).trim();
-  const email = type === "booking" ? cleanText(user.email, 254).toLowerCase() : cleanText(body.email, 254).toLowerCase();
-  if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  const email = contactEmail(type === "booking" ? user.email : body.email);
+  if (name.length < 2 || !email) {
     return sendJson(response, 400, { error: "Enter a valid name and email address." });
   }
   const allowedTypes = new Set(["booking", "planner", "contact"]);
@@ -596,6 +606,7 @@ async function handleInquiry(request, response, type, isJourneyEnquiry = false) 
     payload.people = cleanText(body.people, 40);
     if (!payload.place || !payload.style) return sendJson(response, 400, { error: "Choose a destination and travel style." });
   } else {
+    if (body.consent !== true) return sendJson(response, 400, { error: "Agree to the privacy policy before submitting." });
     payload.interest = cleanText(body.interest, 120);
     if (payload.message.length < 5) return sendJson(response, 400, { error: "Add a short message before submitting." });
   }
@@ -615,15 +626,14 @@ async function handleNewsletterSignup(request, response) {
   let body;
   try { body = await readJson(request); } catch { return sendJson(response, 400, { error: "The signup could not be read." }); }
   if (!await checkRecaptcha(request, response, body)) return;
-  const email = cleanText(body.email, 254).toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return sendJson(response, 400, { error: "Enter a valid email address." });
-  const alreadySubscribed = await updateStore(store => {
-    if (store.inquiries.some(inquiry => inquiry.type === "newsletter" && inquiry.email === email)) return true;
+  const email = contactEmail(body.email);
+  if (!email) return sendJson(response, 400, { error: "Enter a valid email address." });
+  await updateStore(store => {
+    if (store.inquiries.some(inquiry => inquiry.type === "newsletter" && inquiry.email === email)) return;
     const id = `NEWS-${randomBytes(8).toString("hex").toUpperCase()}`;
     store.inquiries.push({ id, type: "newsletter", status: "subscribed", name: "", email, createdAt: new Date().toISOString() });
-    return false;
   });
-  return sendJson(response, alreadySubscribed ? 200 : 201, { status: "subscribed", alreadySubscribed });
+  return sendJson(response, 200, { status: "subscribed" });
 }
 
 async function requireEmailProof(email, scope, body, response) {
@@ -675,10 +685,8 @@ async function handleAuth(request, response, action) {
   }
   let body;
   try { body = await readJson(request); } catch { return sendJson(response, 400, { error: "The account details could not be read." }); }
-  if (!body || typeof body !== "object") return sendJson(response, 400, { error: "Invalid account request." });
   if (action !== "setup-password" && !await checkRecaptcha(request, response, body)) return;
   if (action === "setup-password") {
-    if (!request.headers.origin) return sendJson(response, 403, { error: "This request could not be verified." });
     const member = await currentUser(request);
     if (!member?.canSetPassword) return sendJson(response, 403, { error: "A verified sign-in and an account without a password are required." });
     const name = cleanText(body.name, 120);
@@ -747,7 +755,9 @@ async function handleAuth(request, response, action) {
     console.error("Session storage failed:", error.code || error.name || "Error");
     return sendJson(response, 500, { error: "Your account is ready, but sign-in could not be completed. Please try again." });
   }
-  return sendJson(response, 200, { user: publicUser });
+  return publicUser
+    ? sendJson(response, 200, { user: publicUser })
+    : sendJson(response, 409, { error: "Account details changed. Please sign in again." });
 }
 
 async function sendPasswordResetEmail(email, resetUrl) {
@@ -775,11 +785,11 @@ async function handleForgotPassword(request, response) {
   let body;
   try { body = await readJson(request); } catch { return sendJson(response, 400, { error: "The email address could not be read." }); }
   if (!await checkRecaptcha(request, response, body)) return;
-  const email = cleanText(body.email, 254).toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return sendJson(response, 400, { error: "Enter a valid email address." });
+  const email = contactEmail(body.email);
+  if (!email) return sendJson(response, 400, { error: "Enter a valid email address." });
   const store = await readStore();
   const user = store.users.find(item => item.email === email);
-  if (user) {
+  if (user && allowAuthRequest(request, `password-reset-email:${user.id}`, 60_000, 1)) {
     const token = randomBytes(32).toString("base64url");
     const tokenHash = createHash("sha256").update(token).digest("hex");
     const expiresAt = Date.now() + 30 * 60 * 1000;
@@ -811,7 +821,7 @@ async function handleResetPassword(request, response) {
   if (!await checkRecaptcha(request, response, body)) return;
   const token = typeof body.token === "string" ? body.token : "";
   const password = typeof body.password === "string" ? body.password : "";
-  if (!token || password.length < 12 || password.length > 128) {
+  if (!/^[\w-]{43}$/.test(token) || password.length < 12 || password.length > 128) {
     return sendJson(response, 400, { error: "Use a reset link and a password between 12 and 128 characters." });
   }
   const tokenHash = createHash("sha256").update(token).digest("hex");
@@ -985,7 +995,7 @@ async function handleCreatePaymentOrder(request, response) {
   const reference = cleanText(body.reference, 48);
   const store = await readStore();
   const booking = store.inquiries.find(item => item.type === "booking" && item.id === reference
-    && (item.userId ? item.userId === user.id : item.email === user.email));
+    && bookingOwnedBy(item, user));
   if (!booking) return sendJson(response, 404, { error: "Booking request not found." });
   if (booking.paymentStatus === "paid" || booking.status === "rejected") {
     return sendJson(response, 409, { error: "A deposit is no longer due for this booking request." });
@@ -1031,6 +1041,9 @@ async function handlePaymentConfig(request, response, url) {
 async function handleVerifyPayment(request, response) {
   if (request.method !== "POST") return sendJson(response, 405, { error: "Use POST to verify a payment." });
   if (!sameOrigin(request)) return sendJson(response, 403, { error: "This request could not be verified." });
+  const user = await currentUser(request);
+  if (!user) return sendJson(response, 401, { error: "Sign in to verify your booking deposit." });
+  if (!allowRequest(request)) return sendJson(response, 429, { error: "Please wait before verifying payment again." });
   let body;
   try { body = await readJson(request); } catch { return sendJson(response, 400, { error: "Payment response could not be read." }); }
   const orderId = cleanText(body.orderId, 80);
@@ -1042,8 +1055,10 @@ async function handleVerifyPayment(request, response) {
   const expected = createHmac("sha256", settings.keySecret).update(`${orderId}|${paymentId}`).digest();
   const received = Buffer.from(signature, "hex");
   if (received.length !== expected.length || !timingSafeEqual(received, expected)) return sendJson(response, 400, { error: "Payment signature verification failed." });
-  const payment = (await readStore()).payments?.find(item => item.orderId === orderId && item.bookingReference === reference);
-  if (!payment) return sendJson(response, 404, { error: "Payment order was not found for this booking." });
+  const store = await readStore();
+  const booking = store.inquiries.find(item => item.id === reference && item.type === "booking");
+  const payment = store.payments?.find(item => item.orderId === orderId && item.bookingReference === reference);
+  if (!payment || !bookingOwnedBy(booking, user)) return sendJson(response, 404, { error: "Payment order was not found for this booking." });
   try {
     const auth = Buffer.from(`${settings.keyId}:${settings.keySecret}`).toString("base64");
     const upstream = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, {
@@ -1058,23 +1073,35 @@ async function handleVerifyPayment(request, response) {
     console.error("Razorpay payment status check failed:", error.name || "Error");
     return sendJson(response, 502, { error: "Payment signature received, but capture could not be confirmed yet. Please check again shortly." });
   }
-  await updateStore(store => {
-    const stored = store.payments.find(item => item.orderId === orderId);
-    if (stored) { stored.status = "paid"; stored.paymentId = paymentId; stored.paidAt = new Date().toISOString(); }
+  const verified = await updateStore(store => {
     const booking = store.inquiries.find(item => item.id === reference && item.type === "booking");
-    if (booking) booking.paymentStatus = "paid";
+    if (!bookingOwnedBy(booking, user)) return false;
+    const stored = store.payments.find(item => item.orderId === orderId);
+    if (stored?.bookingReference !== reference) return false;
+    if (stored.status === "paid") return stored.paymentId === paymentId;
+    stored.status = "paid";
+    stored.paymentId = paymentId;
+    stored.paidAt = new Date().toISOString();
+    booking.paymentStatus = "paid";
+    return true;
   });
+  if (!verified) return sendJson(response, 409, { error: "The payment order changed. Refresh the booking before retrying." });
   return sendJson(response, 200, { verified: true, reference });
 }
 
 async function handleBookingStatus(request, response, reference) {
   if (request.method !== "GET") return sendJson(response, 405, { error: "Use GET to read a booking status." });
+  const user = await currentUser(request);
+  if (!user) return sendJson(response, 401, { error: "Sign in to view your booking status." });
   const store = await readStore();
   const booking = store.inquiries.find(item => item.type === "booking" && item.id === reference);
-  if (!booking) return sendJson(response, 404, { error: "Booking request not found." });
-  const user = await currentUser(request);
-  const canPay = Boolean(user && (booking.userId ? booking.userId === user.id : booking.email === user.email));
+  const canPay = bookingOwnedBy(booking, user);
+  if (!booking || (!canPay && !user.isAdmin)) return sendJson(response, 404, { error: "Booking request not found." });
   return sendJson(response, 200, { reference: booking.id, status: booking.status, paymentStatus: booking.paymentStatus || "unpaid", trip: booking.tripName || booking.trip, tripSlug: booking.trip, canPay });
+}
+
+function bookingOwnedBy(booking, user) {
+  return Boolean(booking && (booking.userId ? booking.userId === user.id : booking.email === user.email));
 }
 
 async function readGalleryReactionRows(photos) {
@@ -1093,6 +1120,7 @@ async function handleGalleryReactions(request, response, url) {
     sameOrigin: sameOrigin(request),
     readUser: () => currentUser(request),
     readBody: () => readJson(request, 4096),
+    allowChange: userId => allowAuthRequest(request, `gallery-change:${userId}`, 60_000, 60),
     allowComment: userId => allowAuthRequest(request, `gallery-comment:${userId}`, 60_000, 8),
     storage: {
       async summary(photos, userId) {
@@ -1210,6 +1238,7 @@ async function handleRequest(request, response) {
   const publicFile = /^\/[a-z0-9-]+\.html$/i.test(page)
     || ["/app.js", "/booking-map.js", "/booking-destinations.js", "/destination-weather.js", "/site-promotion.js", "/offer-themes.js", "/phone-input.js", "/support-chat.js", "/styles.css", "/images/IMAGE-CREDITS.md"].includes(page)
     || /^\/vendor\/intl-tel-input\/(?:css\/intlTelInput\.min\.css|js\/intlTelInputWithUtils\.js|img\/flags(?:@2x)?\.webp)$/.test(page)
+    || page === "/vendor/dompurify/purify.es.mjs"
     || /^\/vendor\/(?:bootstrap\/bootstrap(?:\.bundle\.min\.js|\.min\.css)|bootstrap-icons\/(?:bootstrap-icons\.min\.css|fonts\/bootstrap-icons\.woff2)|fonts\/(?:fonts\.css|(?:dm-sans|manrope)-latin(?:-ext)?\.woff2))$/.test(page)
     || /^\/images\/[a-z0-9_.-]+\.(?:jpe?g|png|svg|webp|ico|mp4)$/i.test(page);
   try {

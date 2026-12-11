@@ -1,11 +1,12 @@
-import { ADMIN_EMAIL, readCurrentUser } from "./auth.mjs";
+import { ADMIN_EMAIL, matchesImageSignature, rateLimitReached, readCurrentUser } from "./auth.mjs";
 import { verifyRecaptcha } from "./recaptcha.mjs";
 import { resolveJourneyEnquiry, validateJourneyEnquiry } from "./journey-enquiry.mjs";
 import { accountDecisionHub, accountRequest } from "./account-decisions.mjs";
 import { featureEnabled } from "./site-feature-policy.mjs";
 
+import { contactEmail, readRequestForm, readRequestJson, RequestBodyTooLarge, sameOrigin } from "./request-input.mjs";
+
 export { ADMIN_EMAIL };
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const tripNames = {
   sandakphu: "Sandakphu: the trail above the clouds",
   "sandakphu-village-trail": "Singalila ridge and quiet villages",
@@ -26,12 +27,6 @@ function json(body, status = 200) {
 
 function clean(value, limit = 500) {
   return typeof value === "string" ? value.trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, limit) : "";
-}
-
-function sameOrigin(request) {
-  const origin = request.headers.get("Origin");
-  if (!origin) return true;
-  try { return new URL(origin).host === new URL(request.url).host; } catch { return false; }
 }
 
 async function broadcastSubmissionUpdate(env) {
@@ -61,14 +56,6 @@ function finishReviewInBackground(ctx, tasks) {
   else return updates;
 }
 
-async function readBody(request) {
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > 16_000) throw new Error("request_too_large");
-  const body = JSON.parse(raw);
-  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("invalid_request_body");
-  return body;
-}
-
 async function currentAdmin(request, env) {
   const user = await readCurrentUser(request, env);
   if (!user) return { response: json({ error: "Sign in with the administrator account to continue." }, 401) };
@@ -82,14 +69,18 @@ async function submitInquiry(request, env, type, isJourneyEnquiry = false) {
   if (request.method !== "POST") return json({ error: "Use POST to submit this form." }, 405);
   if (!sameOrigin(request)) return json({ error: "This request could not be verified." }, 403);
   let body;
-  try { body = await readBody(request); } catch { return json({ error: "The form could not be read." }, 400); }
+  try { body = await readRequestJson(request); } catch { return json({ error: "The form could not be read." }, 400); }
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (await rateLimitReached(env, `inquiry:${type}:${ip}`, 60_000, 15)) {
+    return json({ error: "Please wait a minute before submitting again." }, 429);
+  }
   const captcha = await verifyRecaptcha(body.recaptchaToken, env.RECAPTCHA_API_KEY, request);
   if (!captcha.ok) return json({ error: captcha.error }, 400);
   const user = type === "booking" ? await readCurrentUser(request, env) : null;
   if (type === "booking" && !user) return json({ error: "Sign in before submitting a booking request." }, 401);
   const name = type === "booking" ? user.name : clean(body.name, 120).trim();
-  const email = type === "booking" ? user.email : clean(body.email, 254).toLowerCase();
-  if (name.length < 2 || !EMAIL_RE.test(email)) return json({ error: "Enter a valid name and email address." }, 400);
+  const email = contactEmail(type === "booking" ? user.email : body.email);
+  if (name.length < 2 || !email) return json({ error: "Enter a valid name and email address." }, 400);
   const record = {
     reference: `${type.toUpperCase()}-${crypto.randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase()}`,
     type,
@@ -130,6 +121,7 @@ async function submitInquiry(request, env, type, isJourneyEnquiry = false) {
     record.people = clean(body.people, 40);
     if (!record.place || !record.style) return json({ error: "Choose a destination and travel style." }, 400);
   } else {
+    if (body.consent !== true) return json({ error: "Agree to the privacy policy before submitting." }, 400);
     record.interest = clean(body.interest, 120);
     if (record.message.length < 5) return json({ error: "Add a short message before submitting." }, 400);
   }
@@ -148,25 +140,21 @@ async function subscribeNewsletter(request, env) {
   if (request.method !== "POST") return json({ error: "Use POST to sign up for the newsletter." }, 405);
   if (!sameOrigin(request)) return json({ error: "This request could not be verified." }, 403);
   let body;
-  try { body = await readBody(request); } catch { return json({ error: "The signup could not be read." }, 400); }
+  try { body = await readRequestJson(request); } catch { return json({ error: "The signup could not be read." }, 400); }
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (await rateLimitReached(env, `newsletter:${ip}`, 60_000, 15)) {
+    return json({ error: "Please wait a minute before submitting again." }, 429);
+  }
   const captcha = await verifyRecaptcha(body.recaptchaToken, env.RECAPTCHA_API_KEY, request);
   if (!captcha.ok) return json({ error: captcha.error }, 400);
-  const email = clean(body.email, 254).toLowerCase();
-  if (!EMAIL_RE.test(email)) return json({ error: "Enter a valid email address." }, 400);
+  const email = contactEmail(body.email);
+  if (!email) return json({ error: "Enter a valid email address." }, 400);
   const reference = `NEWS-${crypto.randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase()}`;
   const createdAt = new Date().toISOString();
   const insert = await env.DB.prepare(`INSERT INTO newsletter_subscribers (reference, email, created_at)
     VALUES (?, ?, ?) ON CONFLICT(email) DO NOTHING`).bind(reference, email, createdAt).run();
-  if (!insert.meta?.changes) return json({ status: "subscribed", alreadySubscribed: true });
-  await broadcastSubmissionUpdate(env);
-  return json({ status: "subscribed", alreadySubscribed: false }, 201);
-}
-
-function validImageSignature(bytes, mimeType) {
-  if (mimeType === "image/jpeg") return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  if (mimeType === "image/png") return bytes.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((value, index) => bytes[index] === value);
-  if (mimeType === "image/webp") return bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
-  return false;
+  if (insert.meta?.changes) await broadcastSubmissionUpdate(env);
+  return json({ status: "subscribed" });
 }
 
 function bytesFromBlob(value) {
@@ -233,29 +221,35 @@ async function userTravelPhotos(request, env) {
   if (request.method !== "POST") return json({ error: "Use POST to upload a photo." }, 405);
   if (!sameOrigin(request)) return json({ error: "This request could not be verified." }, 403);
   const maxPhotoBytes = 5 * 1024 * 1024;
-  if (Number(request.headers.get("Content-Length") || 0) > maxPhotoBytes + 250_000) return json({ error: "Choose an image no larger than 5 MB." }, 413);
+  if (await rateLimitReached(env, `community-photo:${user.id}`, 60_000, 8)) {
+    return json({ error: "Wait a minute before uploading another photo." }, 429);
+  }
   let form;
-  try { form = await request.formData(); } catch { return json({ error: "The photo upload could not be read." }, 400); }
+  try { form = await readRequestForm(request, maxPhotoBytes + 250_000); }
+  catch (error) {
+    if (error instanceof RequestBodyTooLarge) return json({ error: "Choose an image no larger than 5 MB." }, 413);
+    return json({ error: "The photo upload could not be read." }, 400);
+  }
   const file = form.get("file");
   if (!(file instanceof File) || file.size < 1 || file.size > maxPhotoBytes) return json({ error: "Choose an image no larger than 5 MB." }, 413);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (!validImageSignature(bytes, file.type)) return json({ error: "Upload a valid JPG, PNG, or WebP image." }, 415);
-  const existing = await env.DB.prepare("SELECT COUNT(*) AS total FROM community_travel_photos WHERE user_id = ? AND status != 'rejected'")
-    .bind(user.id).first();
-  if (Number(existing?.total || 0) >= 20) return json({ error: "You can keep up to 20 submitted or approved photos. Delete one before uploading another." }, 429);
+  if (!matchesImageSignature(bytes, file.type)) return json({ error: "Upload a valid JPG, PNG, or WebP image." }, 415);
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
   const insertPhoto = env.DB.prepare(`INSERT INTO community_travel_photos
     (id, user_id, caption, location, mime_type, data, status, created_at)
-    VALUES (?, ?, ?, ?, ?, X'', 'pending', ?)`)
-    .bind(id, user.id, clean(form.get("caption"), 180), clean(form.get("location"), 120), file.type, createdAt);
+    SELECT ?, ?, ?, ?, ?, X'', 'pending', ?
+    WHERE (SELECT COUNT(*) FROM community_travel_photos WHERE user_id = ? AND status != 'rejected') < 20`)
+    .bind(id, user.id, clean(form.get("caption"), 180), clean(form.get("location"), 120), file.type, createdAt, user.id);
   const chunkStatements = [];
   const chunkSize = 900_000;
   for (let offset = 0, chunkIndex = 0; offset < bytes.length; offset += chunkSize, chunkIndex++) {
-    chunkStatements.push(env.DB.prepare(`INSERT INTO community_travel_photo_chunks (photo_id, chunk_index, data) VALUES (?, ?, ?)`)
-      .bind(id, chunkIndex, bytes.slice(offset, Math.min(offset + chunkSize, bytes.length))));
+    chunkStatements.push(env.DB.prepare(`INSERT INTO community_travel_photo_chunks (photo_id, chunk_index, data)
+      SELECT id, ?, ? FROM community_travel_photos WHERE id = ?`)
+      .bind(chunkIndex, bytes.subarray(offset, offset + chunkSize), id));
   }
-  await env.DB.batch([insertPhoto, ...chunkStatements]);
+  const [inserted] = await env.DB.batch([insertPhoto, ...chunkStatements]);
+  if (!inserted.meta.changes) return json({ error: "You can keep up to 20 submitted or approved photos. Delete one before uploading another." }, 429);
   await broadcastSubmissionUpdate(env);
   return json({ id, status: "pending", message: "Photo submitted for review. Only you can see it until an admin approves it." }, 201);
 }
@@ -273,7 +267,7 @@ async function adminTravelPhotos(request, env, ctx) {
   const match = /^\/api\/admin\/travel-photos\/([^/]+)$/.exec(new URL(request.url).pathname);
   if (!match || request.method !== "PATCH") return json({ error: "Unsupported photo review action." }, 405);
   let body;
-  try { body = await readBody(request); } catch { return json({ error: "The review action could not be read." }, 400); }
+  try { body = await readRequestJson(request); } catch { return json({ error: "The review action could not be read." }, 400); }
   if (!["approved", "rejected"].includes(body?.status)) return json({ error: "Choose approve or reject." }, 400);
   const id = decodeURIComponent(match[1]);
   const reviewedAt = new Date().toISOString();
@@ -421,10 +415,17 @@ export async function handleSubmissionRequest(request, env, ctx) {
   }
   const bookingStatusMatch = /^\/api\/bookings\/([^/]+)$/.exec(pathname);
   if (bookingStatusMatch && request.method === "GET") {
-    const reference = decodeURIComponent(bookingStatusMatch[1]);
-    const booking = await env.DB.prepare("SELECT reference, status, payment_status, trip_name, trip FROM inquiries WHERE reference = ? AND type = 'booking'")
+    const user = await readCurrentUser(request, env);
+    if (!user) return json({ error: "Sign in to view your booking status." }, 401);
+    let reference;
+    try { reference = decodeURIComponent(bookingStatusMatch[1]); }
+    catch { return json({ error: "Invalid booking reference." }, 400); }
+    const booking = await env.DB.prepare("SELECT reference, status, payment_status, trip_name, trip, user_id, email FROM inquiries WHERE reference = ? AND type = 'booking'")
       .bind(reference).first();
-    if (!booking) return json({ error: "Booking request not found." }, 404);
+    const owner = booking && (booking.user_id ? booking.user_id === user.id : booking.email.toLowerCase() === user.email.toLowerCase());
+    if (!booking || (!owner && !(featureEnabled("ADMIN_PANEL") && user.isAdmin))) {
+      return json({ error: "Booking request not found." }, 404);
+    }
     return json({ reference: booking.reference, status: booking.status, paymentStatus: booking.payment_status || "unpaid", trip: booking.trip_name || booking.trip });
   }
   if (["/api/bookings", "/api/inquiries/planner", "/api/inquiries/contact", "/api/inquiries/journey"].includes(pathname)) {
@@ -470,7 +471,7 @@ export async function handleSubmissionRequest(request, env, ctx) {
     const admin = await currentAdmin(request, env);
     if (admin.response) return admin.response;
     let body;
-    try { body = await readBody(request); } catch { return json({ error: "The review action could not be read." }, 400); }
+    try { body = await readRequestJson(request); } catch { return json({ error: "The review action could not be read." }, 400); }
     const status = body?.status;
     if (!["accepted", "rejected"].includes(status)) return json({ error: "Choose accept or reject for this submission." }, 400);
     const reference = decodeURIComponent(actionMatch[1]);

@@ -172,6 +172,31 @@ const cmsPages = [
 ].filter((page, index, pages) => pages.findIndex(candidate => candidate[0] === page[0]) === index);
 const sitePageOverrides = new Map();
 const sitePageRequests = new Set();
+let pageSanitizer;
+
+async function sanitizePageHtml(html) {
+  if (typeof html !== "string") return null;
+  pageSanitizer ||= import("/vendor/dompurify/purify.es.mjs").then(module => module.default);
+  const sanitizer = await pageSanitizer;
+  if (!sanitizer.isSupported) throw new Error("This browser could not safely load the saved content.");
+  return sanitizer.sanitize(html, {
+    USE_PROFILES: { html: true, svg: true },
+    FORBID_TAGS: ["base", "embed", "iframe", "link", "meta", "object", "style", "template"],
+    FORBID_ATTR: ["action", "formaction", "formtarget", "ping", "srcdoc"],
+    ADD_ATTR: ["fetchpriority", "referrerpolicy", "target"]
+  });
+}
+
+function isPageEditorUrl(value, protocols) {
+  if (!value.trim()) return true;
+  try {
+    const url = new URL(value.trim(), location.href);
+    return !url.username && !url.password && protocols.includes(url.protocol);
+  } catch {
+    return false;
+  }
+}
+
 function isCurrentSitePageOverride(key, html) {
   if (typeof html !== "string") return false;
   if (key === "home") return html.includes('class="home-hero-slider"') && html.includes('class="home-destination-grid"');
@@ -739,7 +764,7 @@ function setupSectionNavigation(root) {
     window.removeEventListener("resize", updateFromScroll);
   };
 }
-const image = (src, alt, cls = "") => `<img class="${cls}" src="${src}" alt="${alt}" loading="lazy">`;
+const image = (src, alt, cls = "") => `<img class="${escapeHtml(cls)}" src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" loading="lazy">`;
 const breadcrumb = (items) => `<nav aria-label="Breadcrumb"><ol class="breadcrumb">${items.map((item, index) => `<li class="breadcrumb-item ${index === items.length - 1 ? "active" : ""}">${index === items.length - 1 ? item.label : `<a href="${item.href}">${item.label}</a>`}</li>`).join("")}</ol></nav>`;
 const pageHero = (title, intro, imageUrl = "", crumbs = []) => `<section class="page-hero ${imageUrl ? "has-image" : ""}" ${imageUrl ? `style="--page-image:url('${imageUrl}')"` : ""}><div class="container">${breadcrumb([{ label: "Home", href: "#/" }, ...crumbs, { label: title }])}<span class="eyebrow mt-4">${crumbs.length ? crumbs.at(-1).label : "A little inspiration"}</span><h1>${title}</h1><p>${intro}</p></div></section>`;
 const sectionHeading = (eyebrow, title, copy, centered = false) => `<div class="section-heading ${centered ? "centered" : ""}"><span class="eyebrow">${eyebrow}</span><h2>${title}</h2><p>${copy}</p></div>`;
@@ -3083,7 +3108,7 @@ function setupPasswordResetForm() {
     }
   });
 }
-async function resolveBookingStatus(kind) {
+async function resolveBookingStatus(kind, signal) {
   const reference = new URLSearchParams(location.search).get("ref");
   const isBooking = kind === "confirmation";
   const heading = document.querySelector("#paymentStatusHeading");
@@ -3106,7 +3131,24 @@ async function resolveBookingStatus(kind) {
   const payment = document.querySelector("#bookingPayment");
   let result;
   try {
-    const response = await fetch(`/api/bookings/${encodeURIComponent(reference)}`, { cache: "no-store" });
+    const response = await fetch(`/api/bookings/${encodeURIComponent(reference)}`, { cache: "no-store", signal });
+    if (response.status === 401) {
+      setStatus("Sign in to check your booking", "Sign in with the account you used to send the booking request.");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn btn-outline-navy";
+      button.dataset.openAuth = "";
+      button.textContent = "Sign in";
+      payment.append(button);
+      const retry = event => {
+        if (!event.detail.user) return;
+        window.removeEventListener("trekking-auth-state", retry);
+        button.remove();
+        resolveBookingStatus(kind, signal);
+      };
+      window.addEventListener("trekking-auth-state", retry, { signal });
+      return;
+    }
     if (response.status === 404 && isBooking) {
       setStatus("Booking request not found", "Check your booking reference or open the request from your account.");
       return;
@@ -3114,6 +3156,7 @@ async function resolveBookingStatus(kind) {
     if (!response.ok) throw new Error("Booking status could not be loaded.");
     result = await response.json();
   } catch {
+    if (signal.aborted) return;
     setStatus(isBooking ? "Booking status unavailable" : "Payment not verified",
       "We couldn’t check this reference. Try again later or contact the trip team.");
     return;
@@ -3145,7 +3188,7 @@ async function resolveBookingStatus(kind) {
     "success", "check-circle");
   if (!featureOn("DEPOSIT_PAYMENTS") || !payment || deposit || !result.canPay || !result.tripSlug) return;
   try {
-    const configResponse = await fetch(`/api/payments/config?trip=${encodeURIComponent(result.tripSlug)}`);
+    const configResponse = await fetch(`/api/payments/config?trip=${encodeURIComponent(result.tripSlug)}`, { signal });
     if (!configResponse.ok) return;
     const config = await configResponse.json();
     if (!payment.isConnected || !config.enabled) return;
@@ -4631,6 +4674,8 @@ function setupSitePageEditor(section) {
   const saveButton = main.querySelector("[data-cms-save]");
   const importButton = main.querySelector("[data-cms-import]");
   if (!select || !editor || !status || !frame) return;
+  const imageProtocols = ["http:", "https:"];
+  const linkProtocols = [...imageProtocols, "mailto:", "tel:"];
   let editorEntries = [];
   let loadedKey = "";
   let dirty = false;
@@ -4671,7 +4716,7 @@ function setupSitePageEditor(section) {
       ? frame.contentWindow.__trekkingFooterTemplateHtml
       : frame.contentWindow.__trekkingPageTemplateHtml;
     if (typeof html !== "string" || !html.trim()) throw new Error("The page template was not generated.");
-    return html;
+    return sanitizePageHtml(html);
   };
   const cleanEditorMarkup = root => {
     root.querySelectorAll("script, iframe, object, embed, grammarly-extension, superhuman-go-underlines, [data-grammarly-shadow-root]").forEach(node => node.remove());
@@ -4753,7 +4798,7 @@ function setupSitePageEditor(section) {
       }
       const mediaFields = document.createElement("div");
       mediaFields.className = "cms-section-media-fields";
-      const addMediaField = (labelText, value, onInput) => {
+      const addMediaField = (labelText, value, onInput, protocols) => {
         const label = document.createElement("label");
         label.className = "cms-section-media-field";
         const labelCopy = document.createElement("span");
@@ -4762,7 +4807,11 @@ function setupSitePageEditor(section) {
         input.className = "form-control";
         input.type = "text";
         input.value = value || "";
-        input.addEventListener("input", () => onInput(input.value));
+        input.addEventListener("input", () => {
+          const valid = !protocols || isPageEditorUrl(input.value, protocols);
+          input.setCustomValidity(valid ? "" : "Enter a valid site path or an approved URL.");
+          if (valid) onInput(input.value);
+        });
         label.append(labelCopy, input);
         mediaFields.append(label);
       };
@@ -4774,7 +4823,7 @@ function setupSitePageEditor(section) {
           markup.classList.toggle("has-image", Boolean(url));
           if (url) markup.style.setProperty("--page-image", `url(${JSON.stringify(url)})`);
           else markup.style.removeProperty("--page-image");
-        });
+        }, imageProtocols);
       }
       images.forEach((image, imageIndex) => {
         const thumbnail = document.createElement("img");
@@ -4793,7 +4842,7 @@ function setupSitePageEditor(section) {
           if (value.trim()) image.setAttribute("src", value.trim());
           else image.removeAttribute("src");
           updateThumbnail(value);
-        });
+        }, imageProtocols);
         addMediaField(`Image ${imageIndex + 1} alt text`, image.getAttribute("alt"), value => image.setAttribute("alt", value));
         const picture = image.closest("picture");
         [...(picture?.querySelectorAll("source") || [])].forEach((source, sourceIndex) => {
@@ -4808,7 +4857,7 @@ function setupSitePageEditor(section) {
         addMediaField(`Link ${linkIndex + 1} URL`, link.getAttribute("href"), value => {
           if (value.trim()) link.setAttribute("href", value.trim());
           else link.removeAttribute("href");
-        });
+        }, linkProtocols);
         addMediaField(`Link ${linkIndex + 1} button / link text`, link.textContent.replace(/\s+/g, " ").trim(), value => {
           const walker = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
           const textNodes = [];
@@ -4841,14 +4890,15 @@ function setupSitePageEditor(section) {
     const response = await fetch(`/api/site-pages?key=${encodeURIComponent(key)}`, { cache: "no-store" });
     if (response.ok) {
       const result = await response.json();
-      const html = upgradeSavedGallery(key, result.page?.html);
+      const savedHtml = await sanitizePageHtml(result.page?.html);
+      const html = upgradeSavedGallery(key, savedHtml);
       if (!isCurrentSitePageOverride(key, html)) {
         renderSections(await loadTemplate(key));
         setStatus("The saved layout is older than the current template. Review the current template before saving.");
         return;
       }
       renderSections(html);
-      setStatus(html !== result.page?.html
+      setStatus(html !== savedHtml
         ? "Loaded saved photos into the current gallery layout."
         : `Loaded saved content. Last updated ${new Date(result.page.updatedAt).toLocaleString()}.`);
       return;
@@ -4888,9 +4938,14 @@ function setupSitePageEditor(section) {
   select.addEventListener("change", selectPage);
   saveButton.addEventListener("click", async () => {
     if (!loadedKey) return;
+    const invalidInput = editor.querySelector("input:invalid");
+    if (invalidInput) {
+      invalidInput.reportValidity();
+      return;
+    }
     setBusy(true);
     try {
-      const html = getEditedContent();
+      const html = await sanitizePageHtml(getEditedContent());
       const response = await fetch("/api/admin/site-pages", {
         method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pages: [{ key: loadedKey, html }] })
@@ -4972,7 +5027,7 @@ function loadSitePageOverride(path) {
     if (response.status === 404) { sitePageOverrides.set(key, null); return; }
     if (!response.ok) return;
     const result = await response.json();
-    const html = upgradeSavedGallery(key, result.page?.html);
+    const html = upgradeSavedGallery(key, await sanitizePageHtml(result.page?.html));
     const compatible = isCurrentSitePageOverride(key, html);
     sitePageOverrides.set(key, compatible ? html : null);
     if (!compatible) return;
@@ -5137,7 +5192,8 @@ function route() {
   }
   updateSavedBookingEmail(main, savedPageHtml);
   if (["confirmation", "payment", "payment-success", "payment-failed"].includes(path)) {
-    resolveBookingStatus(path === "payment" ? "confirmation" : path);
+    bookingAccessController = new AbortController();
+    resolveBookingStatus(path === "payment" ? "confirmation" : path, bookingAccessController.signal);
   }
   if (path === "reset-password") setupPasswordResetForm();
   const detailTripSlug = path.startsWith("trip/") ? parts[1] : path === "trip-detail" ? new URLSearchParams(location.search).get("trip") : "";
@@ -6046,7 +6102,8 @@ document.addEventListener("submit", async event => {
           email: form.querySelector("#contactEmail").value,
           phone: form.querySelector("#contactPhone").value,
           interest: form.querySelector("#contactInterest").value,
-          message: form.querySelector("#contactMessage").value
+          message: form.querySelector("#contactMessage").value,
+          consent: form.querySelector("#contactAgree")?.checked === true
         });
         if (note) note.textContent = `Your message is saved for the trip team. Reference: ${result.reference}.`;
         submitButton.textContent = "Message saved";
@@ -6061,8 +6118,8 @@ document.addEventListener("submit", async event => {
       const emailInput = form.querySelector('input[type="email"]');
       submitButton.disabled = true;
       try {
-        const result = await postLocalRequest("/api/newsletter", { email: emailInput.value });
-        showToast(result.alreadySubscribed ? "This email is already signed up for TREKKING notes." : "Thanks for signing up. Your email has been saved.");
+        await postLocalRequest("/api/newsletter", { email: emailInput.value });
+        showToast("Thanks for signing up. Your email has been saved.");
         submitButton.textContent = "You're signed up";
         emailInput.value = "";
       } catch (error) {

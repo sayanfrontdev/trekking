@@ -2,6 +2,7 @@ import { profileImageResponse, rateLimitReached, readCurrentUser } from "./auth.
 import { googleAvatarUrl } from "./oauth-identity.mjs";
 import { featureEnabled } from "./site-feature-policy.mjs";
 import { ADMIN_EMAIL } from "./submissions.mjs";
+import { readRequestForm, readRequestJson, RequestBodyTooLarge } from "./request-input.mjs";
 
 const maxFileBytes = 10 * 1024 * 1024;
 const chunkBytes = 512 * 1024;
@@ -22,30 +23,6 @@ function broadcastUpdate(env, ctx, memberId) {
   ctx.waitUntil(chatHub(env).fetch("https://support-chat/broadcast-support", {
     method: "POST", body: memberId
   }).catch(() => {}));
-}
-
-async function boundedForm(request) {
-  const maxRequestBytes = maxFileBytes + 32 * 1024;
-  if (Number(request.headers.get("Content-Length")) > maxRequestBytes) return null;
-  if (!request.body) throw new Error("No upload body");
-  const reader = request.body.getReader();
-  const chunks = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > maxRequestBytes) {
-        await reader.cancel();
-        return null;
-      }
-      chunks.push(value);
-    }
-  } finally { reader.releaseLock(); }
-  return new Response(new Blob(chunks), {
-    headers: { "Content-Type": request.headers.get("Content-Type") || "" }
-  }).formData();
 }
 
 function fileType(bytes, declaredType) {
@@ -135,11 +112,7 @@ async function readMessages(env, url, user, memberId, admin) {
 }
 
 async function actionBody(request) {
-  try {
-    if (Number(request.headers.get("Content-Length")) > 24_000) return null;
-    const body = await request.text();
-    return body.length <= 24_000 ? JSON.parse(body) : null;
-  } catch { return null; }
+  try { return await readRequestJson(request, 24_000); } catch { return null; }
 }
 
 async function updateMessage(request, env, ctx, memberId, fromAdmin, id) {
@@ -190,8 +163,11 @@ async function sendMessage(request, env, ctx, user, memberId, fromAdmin) {
     return json({ error: "Please wait a minute before sending another message." }, 429);
   }
   let form;
-  try { form = await boundedForm(request); } catch { return json({ error: "The message or file could not be read." }, 400); }
-  if (!form) return json({ error: "Files must be 10 MB or smaller." }, 413);
+  try { form = await readRequestForm(request, maxFileBytes + 32 * 1024); }
+  catch (error) {
+    if (error instanceof RequestBodyTooLarge) return json({ error: "Files must be 10 MB or smaller." }, 413);
+    return json({ error: "The message or file could not be read." }, 400);
+  }
   const text = String(form.get("message") || "").trim();
   const requestKey = String(form.get("key") || "");
   const file = form.get("file");

@@ -2,6 +2,7 @@ import { verifyRecaptcha } from "./recaptcha.mjs";
 import { accountEmail, emailProof } from "./email-verification.mjs";
 import { exchangeOAuthIdentity, OAuthExchangeError, oauthCookieName, oauthDisplayName, oauthStateCookie } from "./oauth-identity.mjs";
 import { featureEnabled } from "./site-feature-policy.mjs";
+import { readRequestForm, readRequestJson, RequestBodyTooLarge, sameOrigin } from "./request-input.mjs";
 
 export const ADMIN_EMAIL = "sayanmandal72011902@gmail.com";
 
@@ -72,18 +73,6 @@ function cookieToken(request, name = "trekking_session") {
 
 function sessionCookie(token, maxAge = SESSION_SECONDS) {
   return `trekking_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
-}
-
-function sameOrigin(request) {
-  const origin = request.headers.get("Origin");
-  if (!origin) return true;
-  try { return new URL(origin).host === new URL(request.url).host; } catch { return false; }
-}
-
-async function parseJson(request) {
-  const raw = await request.text();
-  if (encoder.encode(raw).byteLength > 16_000) throw new Error("request_too_large");
-  return JSON.parse(raw);
 }
 
 export async function rateLimitReached(env, scope, windowMs, limit) {
@@ -176,7 +165,7 @@ async function changeEmail(request, env, body) {
   return json({ user: await readCurrentUser(request, env) });
 }
 
-function matchesImageSignature(bytes, mimeType) {
+export function matchesImageSignature(bytes, mimeType) {
   if (mimeType === "image/jpeg") return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
   if (mimeType === "image/png") return bytes.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((value, index) => bytes[index] === value);
   if (mimeType === "image/webp") return bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
@@ -212,10 +201,15 @@ async function profileImage(request, env) {
     return json({ user: await readCurrentUser(request, env) });
   }
   if (request.method !== "POST") return json({ error: "Use POST to upload a profile photo." }, 405);
-  const contentLength = Number(request.headers.get("Content-Length") || 0);
-  if (contentLength > 1_100_000) return json({ error: "Choose an image smaller than 1 MB." }, 413);
+  if (await rateLimitReached(env, `profile-photo:${user.id}`, 60_000, 8)) {
+    return json({ error: "Wait a minute before uploading another photo." }, 429);
+  }
   let form;
-  try { form = await request.formData(); } catch { return json({ error: "The image upload could not be read." }, 400); }
+  try { form = await readRequestForm(request, 1_100_000); }
+  catch (error) {
+    if (error instanceof RequestBodyTooLarge) return json({ error: "Choose an image smaller than 1 MB." }, 413);
+    return json({ error: "The image upload could not be read." }, 400);
+  }
   const file = form.get("file");
   if (!(file instanceof File)) return json({ error: "Choose a photo to upload." }, 400);
   if (file.size < 1 || file.size > 1_048_576) return json({ error: "Choose an image smaller than 1 MB." }, 413);
@@ -229,27 +223,27 @@ async function profileImage(request, env) {
   return json({ user: await readCurrentUser(request, env) });
 }
 
-async function createSessionCookie(env, userId, providerEmail = null) {
+async function createSessionCookie(env, user, { providerEmail = null, passwordHash = null } = {}) {
   const token = randomToken();
   const now = Date.now();
   await env.DB.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").bind(now).run();
   const result = await env.DB.prepare(`
     INSERT INTO auth_sessions (token_hash, user_id, expires_at, created_at, provider_email)
-    SELECT ?, id, ?, ?, ? FROM auth_users WHERE id = ? AND email_verified = 1 AND blocked_until <= ?
-  `).bind(await sha256(token), now + SESSION_SECONDS * 1000, new Date(now).toISOString(), providerEmail, userId, now).run();
+    SELECT ?, id, ?, ?, ? FROM auth_users WHERE id = ? AND email = ? AND email_verified = 1 AND blocked_until <= ?
+      AND (? IS NULL OR password_hash = ?)
+  `).bind(await sha256(token), now + SESSION_SECONDS * 1000, new Date(now).toISOString(),
+    providerEmail, user.id, user.email, now, passwordHash, passwordHash).run();
   return result.meta.changes ? sessionCookie(token) : null;
 }
 
 async function createSession(env, user) {
-  const cookie = await createSessionCookie(env, user.id);
+  const cookie = await createSessionCookie(env, user, { passwordHash: user.password_hash });
   return cookie
     ? json({ user: userPayload(user) }, 200, { "Set-Cookie": cookie })
     : json({ error: "Account access changed. Please try again later." }, 403);
 }
 
-async function login(request, env) {
-  let body;
-  try { body = await parseJson(request); } catch { return json({ error: "The account details could not be read." }, 400); }
+async function login(env, body) {
   const email = accountEmail(body.email);
   const password = typeof body.password === "string" ? body.password : "";
   if (!EMAIL_RE.test(email) || password.length < 1 || password.length > 128) {
@@ -329,7 +323,12 @@ async function oauthCallback(provider, request, env) {
   let params;
   if (request.method === "GET") params = new URL(request.url).searchParams;
   else {
-    const form = await request.formData();
+    let form;
+    try { form = await readRequestForm(request, 16_000); }
+    catch (error) {
+      if (error instanceof RequestBodyTooLarge) return oauthError("The provider response was too large.", 413);
+      return oauthError("The provider response could not be read.");
+    }
     params = new URLSearchParams([...form.entries()].map(([key, value]) => [key, String(value)]));
   }
   const state = params.get("state") || "";
@@ -372,7 +371,7 @@ async function oauthCallback(provider, request, env) {
       .bind(claims.sub, avatar || null, user.id, claims.sub).first();
     if (!user) return oauthError("That email is already linked to a different social account.", 409);
     stage = "session creation";
-    const cookie = await createSessionCookie(env, user.id, google ? email : null);
+    const cookie = await createSessionCookie(env, user, { providerEmail: google ? email : null });
     if (!cookie) return oauthError("Account access changed. Please try again later.", 403);
     const signedInAsAdmin = google && email === ADMIN_EMAIL && user.email === email;
     const destination = featureEnabled("ADMIN_PANEL") && (signedInAsAdmin || state.endsWith(".admin"))
@@ -390,14 +389,12 @@ async function oauthCallback(provider, request, env) {
   }
 }
 
-async function forgotPassword(request, env) {
+async function forgotPassword(request, env, body) {
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return json({ error: "Password reset email is not configured yet. Please contact the site administrator." }, 503);
-  let body;
-  try { body = await parseJson(request); } catch { return json({ error: "The email address could not be read." }, 400); }
-  const email = cleanText(body.email, 254).toLowerCase();
-  if (!EMAIL_RE.test(email)) return json({ error: "Enter a valid email address." }, 400);
+  const email = accountEmail(body.email);
+  if (!email) return json({ error: "Enter a valid email address." }, 400);
   const user = await env.DB.prepare("SELECT id FROM auth_users WHERE email = ?").bind(email).first();
-  if (user) {
+  if (user && !await rateLimitReached(env, `password-reset-email:${user.id}`, 60_000, 1)) {
     const token = randomToken();
     const tokenHash = await sha256(token);
     const expiresAt = Date.now() + 30 * 60_000;
@@ -408,36 +405,37 @@ async function forgotPassword(request, env) {
     const sent = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: env.EMAIL_FROM, to: [email], subject: "Reset your TREKKING password", text: `Choose a new password within 30 minutes: ${resetUrl}` })
-    });
-    if (!sent.ok) {
+      body: JSON.stringify({ from: env.EMAIL_FROM, to: [email], subject: "Reset your TREKKING password", text: `Choose a new password within 30 minutes: ${resetUrl}` }),
+      signal: AbortSignal.timeout(15_000)
+    }).catch(() => null);
+    if (!sent?.ok) {
       await env.DB.prepare("DELETE FROM auth_password_resets WHERE token_hash = ?").bind(tokenHash).run();
-      console.error("Password reset email delivery failed", sent.status);
+      console.error("Password reset email delivery failed", sent?.status || "Unavailable");
     }
   }
   return json({ message: "If an account exists for that email, a password reset link has been sent." });
 }
 
-async function resetPassword(request, env) {
-  let body;
-  try { body = await parseJson(request); } catch { return json({ error: "The reset details could not be read." }, 400); }
+async function resetPassword(env, body) {
   const token = typeof body.token === "string" ? body.token : "";
   const password = typeof body.password === "string" ? body.password : "";
-  if (!token || password.length < 12 || password.length > 128) return json({ error: "Use a reset link and a password between 12 and 128 characters." }, 400);
+  if (!/^[\w-]{43}$/.test(token) || password.length < 12 || password.length > 128) return json({ error: "Use a reset link and a password between 12 and 128 characters." }, 400);
   const tokenHash = await sha256(token);
   const reset = await env.DB.prepare("SELECT user_id FROM auth_password_resets WHERE token_hash = ? AND expires_at > ?")
     .bind(tokenHash, Date.now()).first();
   if (!reset) return json({ error: "This reset link is invalid or expired. Request a new one." }, 400);
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const hash = await derivePassword(password, salt);
+  const saltBytes = crypto.getRandomValues(new Uint8Array(16));
+  const salt = bytesToBase64Url(saltBytes);
+  const hash = bytesToBase64Url(await derivePassword(password, saltBytes));
   const now = Date.now();
-  await env.DB.batch([
+  const [updated] = await env.DB.batch([
     env.DB.prepare(`UPDATE auth_users SET password_salt = ?, password_hash = ? WHERE id = ? AND EXISTS
-      (SELECT 1 FROM auth_password_resets WHERE token_hash = ? AND expires_at > ?)`)
-      .bind(bytesToBase64Url(salt), bytesToBase64Url(hash), reset.user_id, tokenHash, now),
-    env.DB.prepare("DELETE FROM auth_password_resets WHERE user_id = ?").bind(reset.user_id),
-    env.DB.prepare("DELETE FROM auth_sessions WHERE user_id = ?").bind(reset.user_id)
+      (SELECT 1 FROM auth_password_resets WHERE user_id = auth_users.id AND token_hash = ? AND expires_at > ?)`)
+      .bind(salt, hash, reset.user_id, tokenHash, now),
+    env.DB.prepare("DELETE FROM auth_password_resets WHERE user_id IN (SELECT id FROM auth_users WHERE id = ? AND password_salt = ?)").bind(reset.user_id, salt),
+    env.DB.prepare("DELETE FROM auth_sessions WHERE user_id IN (SELECT id FROM auth_users WHERE id = ? AND password_salt = ?)").bind(reset.user_id, salt)
   ]);
+  if (!updated.meta.changes) return json({ error: "This reset link is invalid or expired. Request a new one." }, 400);
   return json({ message: "Your password has been updated. Sign in with your new password." });
 }
 
@@ -473,24 +471,22 @@ export async function handleAuthRequest(request, env) {
     if (!["change-email", "login", "forgot-password", "reset-password", "setup-password"].includes(action) || request.method !== "POST") {
       return json({ error: "Unsupported account action." }, 405);
     }
-    let captchaBody;
-    try { captchaBody = await parseJson(request.clone()); } catch { return json({ error: "The account request could not be read." }, 400); }
-    if (!captchaBody || typeof captchaBody !== "object" || Array.isArray(captchaBody)) {
+    let body;
+    try { body = await readRequestJson(request); } catch {
       return json({ error: "The account request could not be read." }, 400);
     }
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     if (action === "setup-password") {
-      if (request.headers.get("Origin") !== url.origin) return json({ error: "This request could not be verified." }, 403);
       if (await rateLimitReached(env, `${action}:${ip}`, 60_000, 8)) return json({ error: "Too many password setup attempts. Please wait one minute." }, 429);
-      return await setupPassword(request, env, captchaBody);
+      return await setupPassword(request, env, body);
     }
-    const captcha = await verifyRecaptcha(captchaBody.recaptchaToken, env.RECAPTCHA_API_KEY, request);
-    if (!captcha.ok) return json({ error: captcha.error }, 400);
     if (await rateLimitReached(env, `${action}:${ip}`, 60_000, 8)) return json({ error: "Too many sign-in attempts. Please wait one minute." }, 429);
-    if (action === "change-email") return await changeEmail(request, env, captchaBody);
-    if (action === "login") return await login(request, env);
-    if (action === "forgot-password") return await forgotPassword(request, env);
-    return await resetPassword(request, env);
+    const captcha = await verifyRecaptcha(body.recaptchaToken, env.RECAPTCHA_API_KEY, request);
+    if (!captcha.ok) return json({ error: captcha.error }, 400);
+    if (action === "change-email") return await changeEmail(request, env, body);
+    if (action === "login") return await login(env, body);
+    if (action === "forgot-password") return await forgotPassword(request, env, body);
+    return await resetPassword(env, body);
   } catch (error) {
     console.error("Cloudflare auth request failed", error);
     return json({ error: "Account access is temporarily unavailable. Please try again." }, 500);
