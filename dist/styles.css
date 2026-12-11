@@ -2014,7 +2014,8 @@ body:has(#cookieConsent:not([hidden]), #authPopup.is-open) .support-launcher { v
 .support-unread-notice[hidden] { display: none; }
 .support-muted { color: var(--muted); font-size: .85rem; }
 .support-muted:empty { display: none; }
-.support-messages { height: clamp(14rem, 43dvh, 30rem); overflow-y: auto; overscroll-behavior: contain; padding: .8rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--surface-soft); }
+/* Keep visually hidden message labels inside the scrolling chat log. */
+.support-messages { position: relative; height: clamp(14rem, 43dvh, 30rem); overflow-y: auto; overscroll-behavior: contain; padding: .8rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--surface-soft); }
 .support-message-list { display: flex; flex-direction: column; align-items: flex-start; gap: .65rem; margin-top: .5rem; }
 .support-message-row { display: flex; align-items: flex-end; gap: .45rem; max-inline-size: min(95%, 31rem); }
 .support-message-row.is-mine { align-self: flex-end; flex-direction: row-reverse; }
