@@ -26,7 +26,6 @@ const apiRules = [
   [/^\/api\/support-chat\/events$/, "LIVE_UPDATES"],
   [/^\/api\/support-chat\/avatar$/, "CHAT_AVATARS"],
   [/^\/api\/support-chat\/files\//, "CHAT_ATTACHMENTS"],
-  [/^\/api\/support-chat\/seen$/, "CHAT_READ_RECEIPTS"],
   [/^\/api\/(?:admin\/)?travel-photos(?:\/|$)/, "ACCOUNTS", "COMMUNITY_PHOTOS"],
   [/^\/api\/admin\/travel-photos(?:\/|$)/, "ADMIN_PHOTO_REVIEW"],
   [/^\/api\/gallery-reactions(?:\/|$)/, "GALLERY", "GALLERY_REACTIONS"],

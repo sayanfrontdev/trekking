@@ -15,6 +15,206 @@ async function request(path, { signal, ...options }) {
   return data;
 }
 
+export function setupSupportNotifications({ features, render, initialUser }) {
+  const Audio = features.NOTIFICATION_SOUND === false ? null : window.AudioContext || window.webkitAudioContext;
+  const beepInterval = 5_000;
+  let user;
+  let session;
+  let paused = false;
+  let adminInbox = false;
+  let unread = 0;
+  let conversations = new Map();
+  let socket;
+  let retryAt = 0;
+  let retryDelay = 1_000;
+  let lastRefresh = 0;
+  let loading = false;
+  let refreshQueued = false;
+  let audio;
+  let alarm;
+  let releaseSoundLock;
+  let requestingSoundLock = false;
+
+  function renderUnread() {
+    render({ adminInbox, unread, soundBlocked: Boolean(Audio && audio?.state !== "running") });
+  }
+
+  function playBeep() {
+    const tone = audio.createOscillator();
+    const volume = audio.createGain();
+    const now = audio.currentTime;
+    tone.frequency.setValueAtTime(740, now);
+    volume.gain.setValueAtTime(0.001, now);
+    volume.gain.exponentialRampToValueAtTime(0.12, now + 0.02);
+    volume.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    tone.connect(volume).connect(audio.destination);
+    tone.start(now);
+    tone.stop(now + 0.26);
+  }
+
+  function canBeep() {
+    return unread > 0 && !paused && audio?.state === "running";
+  }
+
+  function updateAlarm() {
+    if (!canBeep()) {
+      clearTimeout(alarm);
+      alarm = undefined;
+      releaseSoundLock?.();
+      releaseSoundLock = undefined;
+    } else if (alarm === undefined) {
+      // Give the visible conversation time to acknowledge messages before sounding.
+      alarm = setTimeout(beep, 1_000);
+    }
+  }
+
+  function beep() {
+    alarm = undefined;
+    if (!canBeep()) return;
+    alarm = setTimeout(beep, beepInterval);
+    if (!navigator.locks || releaseSoundLock) {
+      playBeep();
+      return;
+    }
+    if (requestingSoundLock) return;
+    const account = session;
+    requestingSoundLock = true;
+    navigator.locks.request(`trekking-chat-sound:${user.id}`, { ifAvailable: true }, lock => {
+      if (!lock || account !== session || !canBeep()) return;
+      playBeep();
+      // Keep one tab responsible for sound until the unread messages clear.
+      return new Promise(resolve => { releaseSoundLock = resolve; });
+    }).catch(() => {
+      if (account === session && canBeep()) playBeep();
+    }).finally(() => { requestingSoundLock = false; });
+  }
+
+  function enableSound() {
+    if (!user || !Audio || audio?.state === "running") return;
+    try {
+      if (!audio) {
+        audio = new Audio();
+        audio.addEventListener("statechange", () => {
+          renderUnread();
+          updateAlarm();
+        });
+      }
+      audio.resume().catch(() => {});
+    } catch { /* Unread notifications remain available if audio is blocked. */ }
+  }
+
+  function disconnect() {
+    const connection = socket;
+    socket = undefined;
+    connection?.close();
+  }
+
+  function setUser(nextUser) {
+    if (user?.id === nextUser?.id && user?.isAdmin === nextUser?.isAdmin) return;
+    session?.abort();
+    disconnect();
+    user = nextUser;
+    adminInbox = Boolean(user?.isAdmin && features.ADMIN_PANEL !== false);
+    session = user ? new AbortController() : undefined;
+    unread = 0;
+    conversations.clear();
+    loading = refreshQueued = false;
+    lastRefresh = retryAt = 0;
+    retryDelay = 1_000;
+    renderUnread();
+    updateAlarm();
+    maintainConnection();
+  }
+
+  async function refresh() {
+    if (!session || paused) return;
+    if (loading) {
+      refreshQueued = true;
+      return;
+    }
+    const account = session;
+    loading = true;
+    lastRefresh = Date.now();
+    try {
+      const result = await request("unread", { signal: account.signal });
+      if (account !== session || paused) return;
+      adminInbox = result.adminInbox === true;
+      unread = result.unread;
+      conversations = new Map((result.conversations || []).map(item => [item.member, item.unread]));
+      renderUnread();
+      updateAlarm();
+      window.dispatchEvent(new Event("trekking-support-unread"));
+    } catch (error) {
+      if (account === session && [401, 403].includes(error.status)) setUser(null);
+    } finally {
+      if (account === session) {
+        loading = false;
+        if (refreshQueued) {
+          refreshQueued = false;
+          refresh();
+        }
+      }
+    }
+  }
+
+  function sync() {
+    refresh();
+    window.dispatchEvent(new Event("trekking-support-sync"));
+  }
+
+  function maintainConnection() {
+    if (!session || paused) return;
+    const now = Date.now();
+    if (features.LIVE_UPDATES !== false && window.WebSocket && !socket && now >= retryAt) {
+      const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+      const connection = new WebSocket(`${protocol}//${location.host}${endpoint}/events`);
+      socket = connection;
+      connection.addEventListener("open", () => {
+        if (socket === connection) retryDelay = 1_000;
+      });
+      connection.addEventListener("message", () => {
+        if (socket === connection) sync();
+      });
+      connection.addEventListener("close", () => {
+        if (socket !== connection) return;
+        socket = undefined;
+        retryAt = Date.now() + retryDelay;
+        retryDelay = Math.min(60_000, retryDelay * 2);
+      });
+    }
+    const connected = socket && socket.readyState === WebSocket.OPEN;
+    if (now - lastRefresh >= (connected ? 30_000 : 5_000)) refresh();
+  }
+
+  window.addEventListener("trekking-auth-state", event => setUser(event.detail.user));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
+  window.addEventListener("focus", sync);
+  window.addEventListener("online", () => { retryAt = 0; maintainConnection(); sync(); });
+  window.addEventListener("pagehide", () => {
+    paused = true;
+    disconnect();
+    updateAlarm();
+  });
+  window.addEventListener("pageshow", event => {
+    if (!event.persisted) return;
+    paused = false;
+    retryAt = 0;
+    maintainConnection();
+    sync();
+  });
+  if (Audio) {
+    document.addEventListener("pointerup", enableSound, { capture: true });
+    document.addEventListener("keydown", enableSound, { capture: true });
+    document.addEventListener("click", event => {
+      if (event.target.closest("[data-support-enable-sound]")) enableSound();
+    });
+  }
+  setInterval(maintainConnection, 5_000);
+  setUser(initialUser);
+  renderUnread();
+  return { refresh, render: renderUnread, unreadFor: member => conversations.get(member) || 0 };
+}
+
 function renderMessageAvatar(avatar, fromAdmin, member) {
   const initials = (member?.name || "").trim().split(/\s+/).slice(0, 2)
     .map(part => part.match(/[\p{L}\p{N}]/u)?.[0] || "").join("").toUpperCase();
@@ -124,7 +324,7 @@ function messageElement(message, admin, member, enabled) {
   return row;
 }
 
-export function setupSupportChat(root, { admin, signal, features = {} }) {
+export function setupSupportChat(root, { admin, signal, notifications, features = {} }) {
   const enabled = name => features[name] !== false;
   root.innerHTML = `
     <div class="support-layout${admin ? " support-layout-admin" : ""}">
@@ -207,8 +407,6 @@ export function setupSupportChat(root, { admin, signal, features = {} }) {
   let inboxLoading = false;
   let nextInbox = 0;
   let loadedOlderInbox = false;
-  let socket;
-  let retry;
   let interval;
   let signedOut = false;
   let owner;
@@ -252,7 +450,15 @@ export function setupSupportChat(root, { admin, signal, features = {} }) {
       layout.classList.remove("is-thread-open");
       if (more) more.hidden = true;
       signedOut = true;
-      socket?.close();
+    }
+  }
+
+  function renderInboxUnread() {
+    for (const button of inbox.children) {
+      const count = notifications.unreadFor(button.dataset.supportMember);
+      const badge = button.querySelector(".support-unread-badge");
+      badge.hidden = !count;
+      badge.textContent = count ? `${count} unread` : "";
     }
   }
 
@@ -268,9 +474,12 @@ export function setupSupportChat(root, { admin, signal, features = {} }) {
       name.textContent = item.name || item.email;
       const caption = document.createElement("span");
       caption.textContent = item.body || item.file_name;
-      button.append(name, caption);
+      const badge = document.createElement("span");
+      badge.className = "support-unread-badge";
+      button.append(name, caption, badge);
       return button;
     }));
+    renderInboxUnread();
     if (focusedMember) [...inbox.children].find(button => button.dataset.supportMember === focusedMember)?.focus({ preventScroll: true });
     inboxStatus.textContent = entries.size ? "" : "No conversations yet.";
   }
@@ -320,7 +529,7 @@ export function setupSupportChat(root, { admin, signal, features = {} }) {
   function registerMessage(current, message) {
     const node = messageElement(message, admin, current.memberProfile, enabled);
     current.rows.set(message.id, { message, node });
-    if (enabled("CHAT_READ_RECEIPTS") && message.fromAdmin !== admin && !message.seenAt && !message.deletedAt) observer.observe(node);
+    if (message.fromAdmin !== admin && !message.seenAt && !message.deletedAt) observer.observe(node);
     return node;
   }
 
@@ -366,14 +575,14 @@ export function setupSupportChat(root, { admin, signal, features = {} }) {
   }
 
   function queueReceipts() {
-    if (!thread?.visible.size || thread.sendingReceipts || receiptTimer !== undefined || document.hidden || conversation.hidden) return;
+    if (!thread?.visible.size || thread.sendingReceipts || receiptTimer !== undefined || document.hidden || !document.hasFocus() || conversation.hidden) return;
     receiptTimer = setTimeout(sendReceipts, 250);
   }
 
   async function sendReceipts() {
     receiptTimer = undefined;
     const current = thread;
-    if (!current || document.hidden || conversation.hidden) return;
+    if (!current || document.hidden || !document.hasFocus() || conversation.hidden) return;
     const ids = [...current.visible].slice(0, 50);
     if (!ids.length) return;
     current.sendingReceipts = true;
@@ -382,6 +591,7 @@ export function setupSupportChat(root, { admin, signal, features = {} }) {
       await request(threadPath(current, {}, "seen"), {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }), signal
       });
+      notifications.refresh();
       if (thread !== current || signal.aborted) return;
       for (const id of ids) {
         const node = current.rows.get(id)?.node;
@@ -578,16 +788,6 @@ export function setupSupportChat(root, { admin, signal, features = {} }) {
     syncMessages();
   }
 
-  function connect() {
-    if (!enabled("LIVE_UPDATES") || signal.aborted || signedOut || document.hidden) return;
-    const connection = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${endpoint}/events`);
-    socket = connection;
-    connection.addEventListener("message", () => { if (socket === connection) sync(); });
-    connection.addEventListener("close", () => {
-      if (socket === connection && !signal.aborted && !signedOut) retry = setTimeout(connect, 5000);
-    });
-  }
-
   inbox?.addEventListener("click", event => {
     const item = entries.get(event.target.closest("button[data-support-member]")?.dataset.supportMember);
     if (item && thread?.member !== item.id) selectThread(item.id, item.name || item.email);
@@ -619,23 +819,19 @@ export function setupSupportChat(root, { admin, signal, features = {} }) {
     owner = member;
     signedOut = false;
     signIn.hidden = true;
-    socket?.close();
     if (admin) loadInbox();
     else selectThread();
-    connect();
   }, { signal });
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
+  if (admin) window.addEventListener("trekking-support-unread", renderInboxUnread, { signal });
+  window.addEventListener("trekking-support-sync", () => {
+    if (!document.hidden && document.hasFocus()) {
       sync();
       queueReceipts();
-      if (!socket || socket.readyState === WebSocket.CLOSED) { clearTimeout(retry); connect(); }
     }
   }, { signal });
   signal.addEventListener("abort", () => {
     clearMessageView();
     clearInterval(interval);
-    clearTimeout(retry);
-    socket?.close();
   }, { once: true });
   if (!admin && window.visualViewport) {
     const page = root.closest(".support-page");
@@ -651,5 +847,4 @@ export function setupSupportChat(root, { admin, signal, features = {} }) {
   interval = setInterval(() => { if (!document.hidden) sync(); }, 12_000);
   if (admin) loadInbox();
   else selectThread();
-  connect();
 }

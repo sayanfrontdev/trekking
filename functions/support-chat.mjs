@@ -59,7 +59,7 @@ function fileType(bytes, declaredType) {
   return "application/octet-stream";
 }
 
-function messagePayload(row) {
+function messagePayload(row, hideSeen = false) {
   return {
     id: row.id,
     fromAdmin: Boolean(row.from_admin),
@@ -67,7 +67,7 @@ function messagePayload(row) {
     createdAt: row.created_at,
     editedAt: row.edited_at,
     deletedAt: row.deleted_at,
-    seenAt: row.seen_at,
+    seenAt: hideSeen ? null : row.seen_at,
     file: row.file_name ? { name: row.file_name, type: row.file_type, size: row.file_size, url: `/api/support-chat/files/${row.id}` } : null
   };
 }
@@ -100,7 +100,7 @@ async function readChatAvatar(env, memberId) {
   return profileImageResponse(image, cacheHeaders["Cache-Control"]);
 }
 
-async function readMessages(env, url, user, memberId) {
+async function readMessages(env, url, user, memberId, admin) {
   const before = Number(url.searchParams.get("before") || 0);
   const after = Number(url.searchParams.get("after") || 0);
   const forward = url.searchParams.has("after");
@@ -122,11 +122,13 @@ async function readMessages(env, url, user, memberId) {
   const [[{ results }, { results: changeRows }], memberProfile] = await Promise.all([
     env.DB.batch([page, changes]), readChatMember(env, user, memberId)
   ]);
-  const messages = results.slice(0, pageSize).map(messagePayload);
+  const receiptsEnabled = featureEnabled("CHAT_READ_RECEIPTS");
+  const payload = row => messagePayload(row, !receiptsEnabled && Boolean(row.from_admin) === admin);
+  const messages = results.slice(0, pageSize).map(payload);
   const updates = changeCursor === null ? [] : changeRows.slice(0, pageSize);
   return json({
     messages: forward ? messages : messages.reverse(), hasMore: results.length > pageSize, memberProfile,
-    updates: updates.map(messagePayload),
+    updates: updates.map(payload),
     changeCursor: changeCursor === null ? changeRows[0].change_id : updates.at(-1)?.change_id ?? changeCursor,
     hasMoreChanges: changeCursor !== null && changeRows.length > pageSize
   });
@@ -223,7 +225,7 @@ async function sendMessage(request, env, ctx, user, memberId, fromAdmin) {
     WHERE member_id = ? AND from_admin = ? AND request_key = ?`).bind(memberId, Number(fromAdmin), requestKey).first();
   if (!row) return json({ error: "This conversation is unavailable." }, 404);
   if (inserted.meta.changes) broadcastUpdate(env, ctx, memberId);
-  return json({ message: messagePayload(row) }, inserted.meta.changes ? 201 : 200);
+  return json({ message: messagePayload(row, !featureEnabled("CHAT_READ_RECEIPTS")) }, inserted.meta.changes ? 201 : 200);
 }
 
 function byteRange(header, total) {
@@ -285,6 +287,22 @@ async function readInbox(env, url, adminId) {
   return json({ conversations: results.slice(0, pageSize), hasMore: results.length > pageSize });
 }
 
+async function readUnreadMessages(env, user, admin) {
+  if (admin) {
+    const { results: conversations } = await env.DB.prepare(`
+      SELECT member_id AS member, COUNT(*) AS unread FROM support_messages
+      WHERE from_admin = 0 AND seen_at IS NULL AND deleted_at IS NULL AND member_id <> ?
+      GROUP BY member_id
+    `).bind(user.id).all();
+    return json({ unread: conversations.reduce((total, item) => total + item.unread, 0), conversations, adminInbox: true });
+  }
+  const result = await env.DB.prepare(`
+    SELECT COUNT(*) AS unread FROM support_messages
+    WHERE from_admin = 1 AND seen_at IS NULL AND deleted_at IS NULL AND member_id = ?
+  `).bind(user.id).first();
+  return json(result);
+}
+
 export async function handleSupportChat(request, env, ctx) {
   const url = new URL(request.url);
   if (!url.pathname.startsWith("/api/support-chat/")) return null;
@@ -304,6 +322,7 @@ export async function handleSupportChat(request, env, ctx) {
     if (action === "inbox" && request.method === "GET") {
       return admin ? await readInbox(env, url, user.id) : json({ error: "Admin access is required." }, 403);
     }
+    if (action === "unread" && request.method === "GET") return await readUnreadMessages(env, user, admin);
     if (action === "avatar" && request.method === "GET") {
       if (!admin) return json({ error: "Admin access is required." }, 403);
       const member = url.searchParams.get("member");
@@ -331,7 +350,7 @@ export async function handleSupportChat(request, env, ctx) {
     if (reviewingMessage) return await updateMessage(request, env, ctx, member, admin, Number(message[1]));
     if (readingMessages) return await markMessagesSeen(request, env, ctx, member, admin);
     return request.method === "GET"
-      ? await readMessages(env, url, user, member)
+      ? await readMessages(env, url, user, member, admin)
       : await sendMessage(request, env, ctx, user, member, admin);
   } catch (error) {
     console.error("Support chat request failed", error.name || "Error");

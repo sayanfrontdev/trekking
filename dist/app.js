@@ -518,6 +518,9 @@ let blogPaginationCleanup;
 let cookieConsentController;
 let authPopupController;
 let supportChatController;
+let supportChatModule;
+let supportChatNotifications;
+let supportChatUser;
 let destinationWeatherController;
 let cookieConsentInitialized = false;
 let cookieFocusReturn = null;
@@ -1418,6 +1421,7 @@ function setupAuthPopup() {
     connectDecisionSocket();
     loadAccountRequests();
 
+    supportChatUser = signedInUser;
     window.dispatchEvent(new CustomEvent("trekking-auth-state", { detail: { user: signedInUser } }));
     if (signedInUser && authPopupOpenedAutomatically) close();
   }
@@ -3201,7 +3205,7 @@ function adminPage(section) {
   const page = new URLSearchParams(location.search).get("page");
   const reviewsSubmissions = section === "forms" || section === "photos";
   const screen = section === "forms" ? adminFormsMarkup()
-    : section === "chat" ? '<div data-support-chat></div>'
+    : section === "chat" ? `${supportChatAlertMarkup()}<div data-support-chat></div>`
     : section === "promotions" ? '<div data-admin-promotion><p class="admin-status" role="status">Loading banner…</p></div>'
     : section === "accounts" ? `<form class="admin-account-search d-flex flex-wrap align-items-end gap-2 mb-3" data-admin-account-search>
       <div><label for="admin-account-query" class="form-label">Search accounts</label><input class="form-control" id="admin-account-query" type="search" name="q" maxlength="120" placeholder="Name or email"></div>
@@ -3232,7 +3236,7 @@ function adminPage(section) {
   return `<section class="section section-soft"><div class="container py-4 py-lg-5"><div class="admin-dashboard">
     <nav class="admin-navigation" aria-label="Admin pages">
       ${Object.entries(adminSections).map(([key, item]) =>
-        `<a href="${adminHref(key, cmsPages.some(([pageKey]) => pageKey === page) ? page : null)}" data-admin-section="${key}"${key === section ? ' aria-current="page"' : ""}><i class="bi bi-${item.icon}" aria-hidden="true"></i>${item.title}</a>`).join("")}
+        `<a href="${adminHref(key, cmsPages.some(([pageKey]) => pageKey === page) ? page : null)}" data-admin-section="${key}"${key === section ? ' aria-current="page"' : ""}><i class="bi bi-${item.icon}" aria-hidden="true"></i>${item.title}${key === "chat" ? supportChatBadgeMarkup() : ""}</a>`).join("")}
     </nav>
     <div class="content-panel">
       <header class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
@@ -5097,6 +5101,7 @@ function route() {
         <a class="support-page-back" href="/contact" aria-label="Back to Contact"><i class="bi bi-arrow-left" aria-hidden="true"></i></a>
         <div><h1 class="h2">Chat with TREKKING</h1><p>Private support</p></div>
       </header>
+      ${supportChatAlertMarkup()}
       <div data-support-chat></div>
     </div></div></section>`;
   else if (path === "confirmation" || path === "payment-success" || path === "payment-failed" || path === "payment") html = honestStatusPage(path === "payment" ? "confirmation" : path);
@@ -5322,8 +5327,10 @@ function route() {
     supportChatController = new AbortController();
     const { signal } = supportChatController;
     const chat = main.querySelector("[data-support-chat]");
-    import("./support-chat.js").then(({ setupSupportChat }) => {
-      if (!signal.aborted) setupSupportChat(chat, { admin: admin === "chat", signal, features: siteFeatures });
+    getSupportChat().then(({ setupSupportChat }) => {
+      if (!signal.aborted) setupSupportChat(chat, {
+        admin: admin === "chat", signal, features: siteFeatures, notifications: supportChatNotifications
+      });
     }).catch(() => {
       if (!signal.aborted) chat.textContent = "Live chat could not be loaded. Refresh to try again.";
     });
@@ -5400,6 +5407,7 @@ function route() {
   prefillAccountFields(main);
   renderFooter();
   hideInactiveFeatures(document);
+  supportChatNotifications?.render();
   setupReviewSlider();
   document.querySelectorAll('[data-back-top]').forEach(link => link.addEventListener("click", event => { event.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
   window.scrollTo({ top: 0, behavior: "instant" });
@@ -6381,30 +6389,81 @@ function initializeAiChat() {
 }
 if (featureOn("AI_TRIP_GUIDE")) initializeAiChat();
 
+function getSupportChat() {
+  supportChatModule ||= import("./support-chat.js").then(chat => {
+    supportChatNotifications = chat.setupSupportNotifications({
+      features: siteFeatures, render: renderSupportNotifications, initialUser: supportChatUser
+    });
+    return chat;
+  }).catch(error => {
+    supportChatModule = undefined;
+    throw error;
+  });
+  return supportChatModule;
+}
+
+function supportChatBadgeMarkup() {
+  return '<span class="support-unread-badge" data-support-unread-badge aria-hidden="true" hidden></span>';
+}
+
+function supportChatAlertMarkup() {
+  return `<div class="support-unread-notice" data-support-unread-notice hidden>
+    <span data-support-unread-status role="status"></span>
+    <button type="button" class="btn btn-outline-navy btn-sm" data-support-enable-sound hidden>Enable chat sound</button>
+  </div>`;
+}
+
+function renderSupportNotifications({ adminInbox, unread, soundBlocked }) {
+  const page = currentRoute();
+  const inChat = page === "support-chat" || (page === "admin" && adminSection() === "chat");
+  const unreadLabel = `${unread} unread message${unread === 1 ? "" : "s"}`;
+  const launcher = document.querySelector(".support-launcher");
+  if (launcher) {
+    launcher.hidden = inChat || (!unread && (page === "admin" || !featureOn("SUPPORT_CHAT_LAUNCHER")));
+    const link = launcher.querySelector("a.support-launcher-link");
+    link.href = adminInbox ? adminHref("chat") : routeHref("support-chat");
+    link.querySelector("[data-support-launcher-label]").textContent = adminInbox ? "Live chat" : "Support chat";
+    launcher.classList.toggle("is-admin", Boolean(adminInbox));
+    launcher.querySelector("[data-support-enable-sound]").hidden = !unread || !soundBlocked;
+  }
+  for (const badge of document.querySelectorAll("[data-support-unread-badge]")) {
+    badge.hidden = !unread;
+    badge.textContent = unread > 99 ? "99+" : unread || "";
+    const link = badge.closest("a");
+    const label = link.querySelector("[data-support-launcher-label]")?.textContent || "Live chat";
+    if (unread) link.setAttribute("aria-label", `${label}, ${unreadLabel}`);
+    else link.removeAttribute("aria-label");
+  }
+  for (const notice of main.querySelectorAll("[data-support-unread-notice]")) {
+    notice.hidden = !unread;
+    const message = notice.querySelector("[data-support-unread-status]");
+    const text = unread ? unreadLabel : "";
+    if (message.textContent !== text) message.textContent = text;
+    notice.querySelector("[data-support-enable-sound]").hidden = !soundBlocked;
+  }
+}
+
 function initializeSupportLauncher() {
   const seenKey = "trekking-support-chat-intro-seen";
   const remember = () => {
     try { localStorage.setItem(seenKey, "true"); } catch { /* The link still works without local storage. */ }
   };
   const page = currentRoute();
-  if (page === "support-chat") {
-    remember();
-    return;
-  }
-  if (page === "admin") return;
+  if (page === "support-chat") remember();
 
   let seen = false;
   try { seen = localStorage.getItem(seenKey) === "true"; } catch { /* Show the hint for this visit. */ }
-  document.body.insertAdjacentHTML("beforeend", `<aside class="support-launcher" aria-label="Customer support">
-    <div class="support-launcher-hint"${seen ? " hidden" : ""}>
+  document.body.insertAdjacentHTML("beforeend", `<aside class="support-launcher" aria-label="Live chat" hidden>
+    <div class="support-launcher-hint"${seen || page === "admin" || !featureOn("SUPPORT_CHAT_LAUNCHER") ? " hidden" : ""}>
       <p>Need help? Chat with the TREKKING team.</p>
       <button type="button" aria-label="Dismiss support chat hint" data-dismiss-support-hint><i class="bi bi-x-lg" aria-hidden="true"></i></button>
     </div>
-    <a class="support-launcher-link" href="/support-chat"><i class="bi bi-chat-dots" aria-hidden="true"></i><span>Support chat</span></a>
+    <button type="button" class="support-launcher-link" data-support-enable-sound hidden>Enable chat sound</button>
+    <a class="support-launcher-link" href="/support-chat"><i class="bi bi-chat-dots" aria-hidden="true"></i><span data-support-launcher-label>Support chat</span>${supportChatBadgeMarkup()}</a>
   </aside>`);
   const launcher = document.querySelector(".support-launcher");
   const hint = launcher.querySelector(".support-launcher-hint");
-  const link = launcher.querySelector(".support-launcher-link");
+  const link = launcher.querySelector("a.support-launcher-link");
   const dismissHint = () => {
     hint.hidden = true;
     remember();
@@ -6414,6 +6473,10 @@ function initializeSupportLauncher() {
     link.focus({ preventScroll: true });
   });
   link.addEventListener("click", dismissHint);
+  renderSupportNotifications({ unread: 0 });
 }
 
-if (pageFeatureOn("support-chat") && featureOn("SUPPORT_CHAT_LAUNCHER")) initializeSupportLauncher();
+if (pageFeatureOn("support-chat")) {
+  initializeSupportLauncher();
+  getSupportChat().catch(() => {});
+}
