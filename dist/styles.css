@@ -1856,10 +1856,19 @@ html[data-theme="dark"] .site-header .navbar .navbar-nav > li > .nav-link.dropdo
   .content-panel.admin-access-card { grid-template-columns: minmax(0, 1fr); }
   .admin-access-photo { height: clamp(7rem, 32vw, 12rem); aspect-ratio: auto; }
 }
+html:where(:has(> body > #main-content[data-static-page="admin"])) {
+  overflow-y: auto;
+  overscroll-behavior-y: none;
+}
+html:has(> body.cookie-consent-open > #main-content[data-static-page="admin"]) {
+  overflow: hidden;
+}
 body:has(> #main-content[data-static-page="admin"]) {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
+  overflow: clip;
 }
 #main-content[data-static-page="admin"] { display: grid; flex: 1 0 auto; }
 .admin-dashboard { max-width: calc(980 * var(--design-px)); margin-inline: auto; }
