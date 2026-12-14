@@ -137,7 +137,7 @@ async function validSignature(secret, signature, bytes) {
 }
 
 async function recordCapture(env, row, payment) {
-  if (!matchesOrder(row, payment) || payment.status !== "captured") return false;
+  if (!matchesOrder(row, payment) || payment.status !== "captured" || payment.amount_refunded > 0) return false;
   await env.DB.prepare(`UPDATE shop_orders SET status = 'paid', payment_id = ?, paid_at = ?
     WHERE id = ? AND status = 'ready'`).bind(payment.id, Date.now(), row.id).run();
   return true;
@@ -148,19 +148,23 @@ function matchesOrder(row, payment) {
     payment.amount === row.total && payment.currency === "INR";
 }
 
-async function orderStatus(env, id) {
+async function orderStatus(env, id, includePaymentReference = false) {
   const row = await getOrder(env, id);
   if (!row) return json({ error: "Order not found." }, 404);
-  if (row.status !== "ready") return json({ order: publicOrder(row) });
+  const report = (current, paymentCheck) => json({
+    order: { ...publicOrder(current), ...(includePaymentReference ? { paymentId: current.payment_id } : {}) },
+    paymentCheck: current.status === "paid" ? undefined : paymentCheck
+  });
+  if (row.status !== "ready") return report(row);
   const config = settings(env);
   if (!config || config.mode !== row.mode || !providerOrderPattern.test(row.provider_order_id)) {
-    return json({ order: publicOrder(row), paymentCheck: "unavailable" });
+    return report(row, "unavailable");
   }
   const now = Date.now();
   const claimed = await env.DB.prepare(`UPDATE shop_orders SET payment_checked_at = ?
     WHERE id = ? AND status = 'ready' AND (payment_checked_at IS NULL OR payment_checked_at <= ?) RETURNING id`)
     .bind(now, id, now - 10_000).first();
-  if (!claimed) return json({ order: publicOrder(await getOrder(env, id)), paymentCheck: "checking" });
+  if (!claimed) return report(await getOrder(env, id), "checking");
   try {
     const { items } = await providerRequest(config, `orders/${row.provider_order_id}/payments`);
     if (!Array.isArray(items)) throw new Error("invalid_provider_payments");
@@ -169,12 +173,9 @@ async function orderStatus(env, id) {
     if (captured) await recordCapture(env, row, captured);
     const pending = payments.some(payment => ["created", "authorized"].includes(payment.status));
     const retryable = payments.length === items.length && payments.every(payment => payment.status === "failed");
-    return json({
-      order: publicOrder(await getOrder(env, id)),
-      paymentCheck: pending ? "processing" : retryable ? "unpaid" : "unavailable"
-    });
+    return report(await getOrder(env, id), pending ? "processing" : retryable ? "unpaid" : "unavailable");
   } catch {
-    return json({ order: publicOrder(await getOrder(env, id)), paymentCheck: "unavailable" });
+    return report(await getOrder(env, id), "unavailable");
   }
 }
 
@@ -268,8 +269,9 @@ async function updateDelivery(request, env, id) {
 
 export async function handleShopRequest(request, env, url) {
   const path = url.pathname;
+  const confirmOrderId = /^\/api\/admin\/shop-orders\/([0-9a-f-]{36})\/confirm-payment$/.exec(path)?.[1];
   const adminOrderId = /^\/api\/admin\/shop-orders\/([0-9a-f-]{36})$/.exec(path)?.[1];
-  if (!path.startsWith("/api/shop/") && path !== "/api/admin/shop-orders" && !adminOrderId) return null;
+  if (!path.startsWith("/api/shop/") && path !== "/api/admin/shop-orders" && !adminOrderId && !confirmOrderId) return null;
   try {
     if (path === "/api/shop/config" && request.method === "GET") {
       const config = settings(env);
@@ -284,6 +286,11 @@ export async function handleShopRequest(request, env, url) {
     if (path === "/api/shop/orders" && request.method === "POST") return await createOrder(request, env);
     if (path === "/api/shop/verify" && request.method === "POST") return await verifyPayment(request, env);
     if (path === "/api/admin/shop-orders" && request.method === "GET") return await adminOrders(request, env, url);
+    if (confirmOrderId && request.method === "POST") {
+      const user = await readCurrentUser(request, env);
+      if (!user?.isAdmin) return json({ error: "Admin access is required." }, user ? 403 : 401);
+      return await orderStatus(env, confirmOrderId, true);
+    }
     if (adminOrderId && request.method === "PATCH") return await updateDelivery(request, env, adminOrderId);
     const id = /^\/api\/shop\/orders\/([0-9a-f-]{36})$/.exec(path)?.[1];
     if (id && request.method === "GET") return await orderStatus(env, id);

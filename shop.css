@@ -104,6 +104,13 @@ body:has(.gear-shop) .ai-chat-widget:not(.is-open) .ai-chat-toggle { display: no
 .gear-product-image img, .gear-cart-image img { inline-size: 100%; block-size: 100%; object-fit: cover; }
 .gear-product-image img { transition: scale .25s; }
 .gear-product-card:hover .gear-product-image img { scale: 1.045; }
+.gear-payment-test-card .gear-product-image {
+  display: grid;
+  place-items: center;
+  color: var(--gear-accent);
+  background: color-mix(in srgb, var(--gear-panel), var(--gear-accent) 8%);
+  font-size: clamp(2rem, 6vw, 4rem);
+}
 .gear-product-copy { display: flex; flex: 1; flex-direction: column; padding: clamp(.65rem, 1.25vw, 1rem); }
 .gear-shop .gear-product-type { margin: 0 0 .35rem; color: var(--gear-accent); font-size: .72rem; line-height: 1.35; letter-spacing: .035em; font-weight: 800; }
 .gear-product-copy h3 { margin: 0 0 .25rem; font-size: clamp(.9rem, 1.4vw, 1.12rem); line-height: 1.2; letter-spacing: -.025em; }

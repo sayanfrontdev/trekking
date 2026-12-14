@@ -90,6 +90,21 @@ function productCard(product) {
   </article>`;
 }
 
+function paymentTestCard() {
+  const href = shopUrl({ view: "checkout", "payment-test": 1 });
+  return `<article class="gear-product-card gear-payment-test-card">
+    <a href="${href}" class="gear-product-image" tabindex="-1" aria-hidden="true">${icon("credit-card")}</a>
+    <div class="gear-product-copy">
+      <p class="gear-product-type">Test only</p>
+      <h3><a href="${href}">Payment test</a></h3>
+      <p class="gear-product-color">Admin checkout. No shipment.</p>
+      <div class="gear-product-actions"><strong>${price(gearPaymentTestCart.total)}</strong>
+        <a class="gear-icon-button" href="${href}" aria-label="Open ₹1 payment test">${icon("arrow-up-right")}</a>
+      </div>
+    </div>
+  </article>`;
+}
+
 function pagination(page, pageCount, filters) {
   if (pageCount <= 1) return "";
   const link = (target, label, attrs = "") => `<a href="${escape(shopUrl({ ...filters, page: target > 1 ? target : "" }))}" ${attrs}>${label}</a>`;
@@ -112,6 +127,8 @@ function catalogMarkup(params) {
   if (sort === "low") matched.sort((a, b) => a.price - b.price);
   if (sort === "high") matched.sort((a, b) => b.price - a.price);
   if (sort === "name") matched.sort((a, b) => a.name.localeCompare(b.name));
+  const testProduct = gearPaymentTestCart.lines[0];
+  if (!category && terms.every(term => `1 rs rupee ${testProduct.name}`.includes(term))) matched.unshift(testProduct);
   const pageCount = Math.max(1, Math.ceil(matched.length / pageSize));
   const requested = Number(params.get("page"));
   const page = Number.isSafeInteger(requested) ? Math.min(pageCount, Math.max(1, requested)) : 1;
@@ -141,7 +158,7 @@ function catalogMarkup(params) {
             </select></div>
           </form>
         </div>
-        ${matched.length ? `<div class="gear-product-grid">${matched.slice(start, start + pageSize).map(productCard).join("")}</div>${pagination(page, pageCount, filters)}`
+        ${matched.length ? `<div class="gear-product-grid">${matched.slice(start, start + pageSize).map(product => product === testProduct ? paymentTestCard() : productCard(product)).join("")}</div>${pagination(page, pageCount, filters)}`
           : `<div class="gear-empty"><h3>No matching gear</h3><p>Try a different search or browse the full collection.</p><a href="/shop" class="gear-button">Show all gear</a></div>`}
       </section>
     </div>`;
@@ -573,6 +590,13 @@ export async function mountGearOrders(root, signal) {
   const date = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
   const history = [];
   let before = "";
+  function paymentControls(order) {
+    if (order.status === "paid") return `<p class="mb-2"><strong>${icon("check-circle-fill")} Payment confirmed</strong>${order.paidAt ? ` · ${date.format(order.paidAt)}` : ""}</p>
+      ${order.paymentId ? `<p>Payment reference: ${escape(order.paymentId)}</p>` : ""}`;
+    if (order.status !== "ready") return "";
+    return `<button type="button" class="btn btn-primary-navy" data-gear-confirm-payment="${escape(order.id)}">Confirm payment</button>
+      <p class="admin-status my-2" role="status" data-gear-payment-message></p>`;
+  }
   function deliveryControls(order) {
     if (order.status !== "paid" || order.mode !== "live" || order.paymentTest) return "";
     if (order.deliveredAt) return `<p>Delivered on ${orderDateText(order.deliveredAt)}.</p>`;
@@ -594,12 +618,12 @@ export async function mountGearOrders(root, signal) {
       if (signal.aborted) return;
       root.innerHTML = `<p class="admin-status" role="status">${orders.length ? `${orders.length} orders on this page` : "No orders yet."}</p>
         <div class="admin-submissions">${orders.map(order => `<details class="admin-submission-card">
-          <summary><strong>${escape(order.id)}</strong> · ${price(order.amount)} · ${escape(order.status)}${order.paymentTest || order.mode === "test" ? " (payment test)" : ""}</summary>
+          <summary><strong>${escape(order.id)}</strong> · ${price(order.amount)} · <span data-gear-admin-payment-status>${order.status === "paid" ? "Payment confirmed" : order.status === "ready" ? "Awaiting payment" : escape(order.status)}</span>${order.paymentTest || order.mode === "test" ? " (payment test)" : ""}</summary>
           <p class="admin-status mt-2">${date.format(order.createdAt)}</p>
           <p><strong>${escape(order.delivery.name)}</strong><br>${escape(order.delivery.email)} · ${escape(order.delivery.phone)}<br>${escape(order.delivery.address)}<br>${escape(order.delivery.city)}, ${escape(order.delivery.state)} ${escape(order.delivery.pin)}</p>
           <ul>${order.lines.map(line => `<li>${escape(line.name)}${line.size ? ` (${escape(line.size)})` : ""} × ${line.quantity}</li>`).join("")}</ul>
-          ${order.paymentId ? `<p>Payment reference: ${escape(order.paymentId)}</p>` : ""}
-          ${deliveryControls(order)}
+          <div data-gear-admin-payment>${paymentControls(order)}</div>
+          <div data-gear-admin-delivery>${deliveryControls(order)}</div>
           </details>`).join("")}</div>
         <div class="d-flex gap-2 mt-3">${history.length ? '<button class="btn btn-outline-navy" type="button" data-gear-previous>Previous</button>' : ""}${next ? '<button class="btn btn-outline-navy" type="button" data-gear-next>Next</button>' : ""}</div>`;
       root.querySelector("[data-gear-previous]")?.addEventListener("click", () => { before = history.pop(); load(); }, { signal });
@@ -608,6 +632,35 @@ export async function mountGearOrders(root, signal) {
       if (!signal.aborted && status) status.textContent = error.message;
     }
   }
+  root.addEventListener("click", async event => {
+    const button = event.target.closest("[data-gear-confirm-payment]");
+    if (!button || button.disabled) return;
+    const card = button.closest(".admin-submission-card");
+    const message = card.querySelector("[data-gear-payment-message]");
+    button.disabled = true;
+    message.textContent = "Checking Razorpay…";
+    try {
+      const { order, paymentCheck } = await request(`/api/admin/shop-orders/${button.dataset.gearConfirmPayment}/confirm-payment`, {}, signal);
+      if (signal.aborted || !card.isConnected) return;
+      if (order.status === "paid") {
+        card.querySelector("[data-gear-admin-payment-status]").textContent = "Payment confirmed";
+        card.querySelector("[data-gear-admin-payment]").innerHTML = paymentControls(order);
+        card.querySelector("[data-gear-admin-delivery]").innerHTML = deliveryControls(order);
+        card.querySelector("summary").focus();
+      } else {
+        message.textContent = ({
+          unpaid: "Razorpay hasn’t captured a payment for this order.",
+          processing: "Razorpay is still processing this payment. Check again shortly.",
+          checking: "Another payment check just ran. Try again in a few seconds.",
+          unavailable: "Razorpay couldn’t verify this order. Check the payment in your Razorpay dashboard."
+        })[paymentCheck] || "This order has no payment to confirm yet.";
+      }
+    } catch (error) {
+      if (!signal.aborted) message.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }, { signal });
   root.addEventListener("submit", async event => {
     const form = event.target.closest("[data-gear-delivery]");
     if (!form) return;
