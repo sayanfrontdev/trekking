@@ -9,8 +9,8 @@ const paymentIdPattern = /^pay_[A-Za-z0-9]{8,40}$/;
 const json = (body, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 
 function settings(env) {
-  const key = env.SHOP_RAZORPAY_KEY_ID;
-  const secret = env.SHOP_RAZORPAY_KEY_SECRET;
+  const key = env.SHOP_RAZORPAY_KEY_ID?.trim();
+  const secret = env.SHOP_RAZORPAY_KEY_SECRET?.trim();
   if (!secret || !/^rzp_(test|live)_[A-Za-z0-9]+$/.test(key || "")) return null;
   const mode = key.startsWith("rzp_live_") ? "live" : "test";
   if (mode === "live" && (env.SHOP_LIVE_CHECKOUT !== "true" || !env.SHOP_RAZORPAY_WEBHOOK_SECRET)) return null;
@@ -42,7 +42,16 @@ async function providerRequest(config, path, body) {
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(10_000)
   });
-  if (!response.ok) throw new Error("payment_provider_unavailable");
+  if (!response.ok) {
+    const result = await response.json().catch(() => null);
+    const description = result?.error?.description;
+    const authenticationFailed = response.status === 401 ||
+      (response.status === 400 && typeof description === "string" &&
+        /authentication failed|(?:key|secret).{0,30}(?:invalid|expired)|invalid (?:api )?(?:key|secret)/i.test(description));
+    const reason = authenticationFailed ? "razorpay_authentication_failed" : "razorpay_request_failed";
+    console.error("Razorpay request failed", { mode: config.mode, status: response.status, reason });
+    throw new Error(reason);
+  }
   return response.json();
 }
 
@@ -91,8 +100,14 @@ async function createOrder(request, env) {
     await env.DB.prepare("UPDATE shop_orders SET provider_order_id = ?, status = 'ready' WHERE id = ? AND status = 'creating'")
       .bind(provider.id, id).run();
     return json({ order: publicOrder(await getOrder(env, id)), key: config.key }, 201);
-  } catch {
+  } catch (error) {
     await env.DB.prepare("UPDATE shop_orders SET status = 'creation_failed' WHERE id = ? AND status = 'creating'").bind(id).run();
+    if (error.message === "razorpay_authentication_failed") {
+      return json({ error: "Razorpay rejected the shop’s payment credentials. Your cart is saved. Contact TREKKING for help.", retry: true, code: "payment_setup_error" }, 503);
+    }
+    if (error.message !== "razorpay_request_failed") {
+      console.error("Shop order could not be created", { mode: config.mode, error: error.name, invalidProviderOrder: error.message === "invalid_provider_order" });
+    }
     return json({ error: "The payment provider could not start checkout. Please try again.", retry: true }, 502);
   }
 }
