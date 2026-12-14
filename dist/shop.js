@@ -97,7 +97,7 @@ function paymentTestCard() {
     <div class="gear-product-copy">
       <p class="gear-product-type">Test only</p>
       <h3><a href="${href}">Payment test</a></h3>
-      <p class="gear-product-color">Admin checkout. No shipment.</p>
+      <p class="gear-product-color">Live ₹1 charge. No shipment.</p>
       <div class="gear-product-actions"><strong>${price(gearPaymentTestCart.total)}</strong>
         <a class="gear-icon-button" href="${href}" aria-label="Open ₹1 payment test">${icon("arrow-up-right")}</a>
       </div>
@@ -422,7 +422,7 @@ export function mountGearShop(root, signal) {
     const config = await request(configUrl, null, signal).catch(error => ({ error: error.message }));
     if (signal.aborted) return;
     if (paymentTest && config.mode !== "live") {
-      panel.innerHTML = `<div class="gear-checkout-notice"><p role="status">${escape(config.error || "The ₹1 payment test requires live Razorpay checkout.")}</p><button type="button" class="gear-button gear-button-outline" data-open-auth>Open account</button></div>`;
+      panel.innerHTML = `<div class="gear-checkout-notice"><p role="status">${escape(config.error || "The ₹1 payment test requires live Razorpay checkout.")}</p></div>`;
       return;
     }
     if (!config.mode || config.mode === "unavailable") {

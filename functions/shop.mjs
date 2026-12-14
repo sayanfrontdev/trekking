@@ -64,12 +64,7 @@ const publicOrder = row => ({
   shippedAt: row.shipped_at ?? null, deliveredAt: row.delivered_at ?? null, estimatedDelivery: row.estimated_delivery ?? null
 });
 
-async function paymentTestAccess(request, env, config) {
-  const user = await readCurrentUser(request, env);
-  if (!user?.isAdmin) return json({ error: "Sign in with the TREKKING admin account to run the ₹1 payment test." }, user ? 403 : 401);
-  if (config?.mode !== "live") return json({ error: "The ₹1 payment test requires live Razorpay checkout." }, 503);
-  return null;
-}
+const paymentTestUnavailable = () => json({ error: "The ₹1 payment test requires live Razorpay checkout." }, 503);
 
 async function createOrder(request, env) {
   const config = settings(env);
@@ -88,10 +83,7 @@ async function createOrder(request, env) {
   } catch (error) {
     return json({ error: error.message || "Check your cart and delivery details." }, 400);
   }
-  if (input.paymentTest === true) {
-    const accessError = await paymentTestAccess(request, env, config);
-    if (accessError) return accessError;
-  }
+  if (input.paymentTest === true && config.mode !== "live") return paymentTestUnavailable();
 
   const lines = JSON.stringify([...cart.lines].sort((a, b) => a.productId.localeCompare(b.productId) || a.size.localeCompare(b.size)));
   const shipping = JSON.stringify(delivery);
@@ -275,10 +267,7 @@ export async function handleShopRequest(request, env, url) {
   try {
     if (path === "/api/shop/config" && request.method === "GET") {
       const config = settings(env);
-      if (url.searchParams.get("payment-test") === "1") {
-        const accessError = await paymentTestAccess(request, env, config);
-        if (accessError) return accessError;
-      }
+      if (url.searchParams.get("payment-test") === "1" && config?.mode !== "live") return paymentTestUnavailable();
       return json(config ? { mode: config.mode, key: config.key } : { mode: "unavailable" });
     }
     if (path === "/api/shop/webhook" && request.method === "POST") return await webhook(request, env);
