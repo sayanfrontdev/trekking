@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 
 export function readFeatureConfig(url) {
   const flags = {};
@@ -13,8 +14,21 @@ export function readFeatureConfig(url) {
   return flags;
 }
 
-export function browserFeatureConfig(source, flags) {
-  const marker = "/* SITE_FEATURE_VALUES */ {}";
-  if (!source.includes(marker)) throw new Error("Feature config placeholder is missing from app.js.");
-  return source.replace(marker, JSON.stringify(flags, null, 2));
+export function readBundledMedia(root) {
+  return readdirSync(path.join(root, "images"), { withFileTypes: true })
+    .filter(entry => entry.isFile() && /\.(?:jpe?g|png|svg|webp|ico|mp4)$/i.test(entry.name))
+    .map(entry => `images/${entry.name}`)
+    .sort();
+}
+
+export function configureBrowserApp(source, flags, bundledMedia) {
+  const values = [
+    ["/* SITE_FEATURE_VALUES */ {}", flags],
+    ["/* BUNDLED_MEDIA */ []", bundledMedia]
+  ];
+  for (const [marker, value] of values) {
+    if (!source.includes(marker)) throw new Error(`Missing app.js placeholder: ${marker}`);
+    source = source.replace(marker, () => JSON.stringify(value));
+  }
+  return source;
 }

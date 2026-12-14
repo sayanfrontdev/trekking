@@ -11,7 +11,7 @@ import { handleDestinationWeather } from "./functions/destination-weather.mjs";
 import { sitePromotionResponse } from "./functions/site-promotion.mjs";
 import siteFeatureDefaults from "./functions/site-feature-values.mjs";
 import { disabledApiFeature, featureEnabled } from "./functions/site-feature-policy.mjs";
-import { browserFeatureConfig, readFeatureConfig } from "./scripts/feature-config.mjs";
+import { configureBrowserApp, readBundledMedia, readFeatureConfig } from "./scripts/feature-config.mjs";
 import { verifyRecaptcha } from "./functions/recaptcha.mjs";
 import { accountRequest } from "./functions/account-decisions.mjs";
 import { formatSiteSearchContext, siteSearchInstruction } from "./functions/site-search-context.mjs";
@@ -27,6 +27,7 @@ const root = moduleUrl ? path.dirname(fileURLToPath(moduleUrl)) : process.cwd();
 try { process.loadEnvFile?.(path.join(root, ".env")); } catch { /* Optional local env file. */ }
 const featureFile = path.join(root, "features.env");
 const siteFeatures = existsSync(featureFile) ? readFeatureConfig(featureFile) : siteFeatureDefaults;
+let bundledMedia;
 
 const mimeTypes = {
   ".css": "text/css; charset=utf-8",
@@ -1251,7 +1252,11 @@ async function handleRequest(request, response) {
     if (!publicFile) throw new Error("not_found");
     const filePath = path.join(root, page);
     const file = await readFile(filePath);
-    const content = page === "/app.js" ? Buffer.from(browserFeatureConfig(file.toString("utf8"), siteFeatures)) : file;
+    let content = file;
+    if (page === "/app.js") {
+      bundledMedia ??= readBundledMedia(root);
+      content = Buffer.from(configureBrowserApp(file.toString("utf8"), siteFeatures, bundledMedia));
+    }
     const extension = path.extname(filePath).toLowerCase();
     const headers = {
       "Content-Type": mimeTypes[extension] || "application/octet-stream",

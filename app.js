@@ -1,5 +1,40 @@
 const siteFeatures = /* SITE_FEATURE_VALUES */ {};
+const bundledMedia = new Set(/* BUNDLED_MEDIA */ []);
 const featureOn = (...names) => names.every(name => siteFeatures[name] !== false);
+
+function createPageStorage(name) {
+  const fallback = new Map();
+  return {
+    getItem(key) {
+      if (fallback.has(key)) return fallback.get(key);
+      try { return window[name].getItem(key); } catch { return null; }
+    },
+    setItem(key, value) {
+      try {
+        window[name].setItem(key, value);
+        fallback.delete(key);
+      } catch {
+        fallback.set(key, value);
+      }
+    },
+    removeItem(key) {
+      try {
+        window[name].removeItem(key);
+        fallback.delete(key);
+      } catch {
+        fallback.set(key, null);
+      }
+    }
+  };
+}
+
+const sitePreferences = createPageStorage("localStorage");
+const siteSession = createPageStorage("sessionStorage");
+
+function parseUrl(value, base) {
+  try { return new URL(value, base); } catch { return null; }
+}
+
 const pageFeatures = {
   about: ["ABOUT_PAGE"],
   destinations: ["DESTINATIONS"],
@@ -64,9 +99,8 @@ function hideInactiveFeatures(root) {
   const disabledTours = !pageFeatureOn("trip");
   if (!disabledPathSet.size) return;
   for (const link of root.querySelectorAll("a[href]")) {
-    if (!URL.canParse(link.href, location.href)) continue;
-    const url = new URL(link.href, location.href);
-    if (url.origin !== location.origin) continue;
+    const url = parseUrl(link.href, location.href);
+    if (url?.origin !== location.origin) continue;
     const path = url.pathname.replace(/\/(?:index\.html)?$/, "").replace(/\.html$/i, "") || "/";
     if (disabledPathSet.has(path) || (disabledDestinations && path.startsWith("/destination-"))
         || (disabledHotels && path.startsWith("/hotels-")) || (disabledTours && path.startsWith("/tour-"))) {
@@ -767,14 +801,14 @@ function setupCookieConsent() {
     previousFocus?.focus();
   }
   function saveConsent(analyticsChoice, marketingChoice) {
-    localStorage.setItem("trekking-cookie-analytics", String(analyticsChoice));
-    localStorage.setItem("trekking-cookie-marketing", String(marketingChoice));
-    localStorage.setItem(consentKey, "saved");
+    sitePreferences.setItem("trekking-cookie-analytics", String(analyticsChoice));
+    sitePreferences.setItem("trekking-cookie-marketing", String(marketingChoice));
+    sitePreferences.setItem(consentKey, "saved");
     close();
   }
   function openSettings() {
-    analytics.checked = localStorage.getItem("trekking-cookie-analytics") === "true";
-    marketing.checked = localStorage.getItem("trekking-cookie-marketing") === "true";
+    analytics.checked = sitePreferences.getItem("trekking-cookie-analytics") === "true";
+    marketing.checked = sitePreferences.getItem("trekking-cookie-marketing") === "true";
     summaryActions.hidden = true;
     settings.hidden = false;
     if (overlay.hidden) show();
@@ -829,7 +863,7 @@ function setupCookieConsent() {
     openSettings();
   });
 
-  if (localStorage.getItem(consentKey) !== "saved") {
+  if (sitePreferences.getItem(consentKey) !== "saved") {
     summaryActions.hidden = false;
     settings.hidden = true;
     show();
@@ -1136,12 +1170,12 @@ function setupAuthPopup() {
   }
 
   function readSeenDecisions() {
-    try { Object.assign(seenDecisions, JSON.parse(localStorage.getItem(decisionStorageKey()) || "{}")); }
+    try { Object.assign(seenDecisions, JSON.parse(sitePreferences.getItem(decisionStorageKey()) || "{}")); }
     catch { /* Keep acknowledgements for this page if storage is unavailable. */ }
   }
 
   function saveSeenDecisions() {
-    try { localStorage.setItem(decisionStorageKey(), JSON.stringify(seenDecisions)); }
+    try { sitePreferences.setItem(decisionStorageKey(), JSON.stringify(seenDecisions)); }
     catch { /* The account history is still available. */ }
   }
 
@@ -1439,7 +1473,7 @@ function setupAuthPopup() {
     overlay.classList.remove("is-open");
     returnFocus?.focus({ preventScroll: true });
     overlay.setAttribute("aria-hidden", "true");
-    sessionStorage.setItem(sessionKey, "true");
+    siteSession.setItem(sessionKey, "true");
     authPopupOpenedAutomatically = false;
     closeTimer = window.setTimeout(() => {
       overlay.hidden = true;
@@ -1447,7 +1481,7 @@ function setupAuthPopup() {
     }, 220);
   }
   function open(force = false, trigger = document.activeElement) {
-    if (!force && (signedInUser || sessionStorage.getItem(sessionKey) === "true")) return;
+    if (!force && (signedInUser || siteSession.getItem(sessionKey) === "true")) return;
     const cookieDialog = document.querySelector("#cookieConsent");
     if ((cookieDialog && !cookieDialog.hidden) || overlay.classList.contains("is-open")) return;
     window.clearTimeout(closeTimer);
@@ -1464,12 +1498,12 @@ function setupAuthPopup() {
     if (signedInUser) loadAccountRequests();
   }
   function showAccountAfterSignup() {
-    if (!sessionStorage.getItem(signupKey) || !signedInUser?.emailVerified) return false;
+    if (!siteSession.getItem(signupKey) || !signedInUser?.emailVerified) return false;
     open(true);
     if (overlay.hidden) return false;
     let pending;
-    try { pending = JSON.parse(sessionStorage.getItem(signupKey)); } catch { /* Discard an incomplete signup. */ }
-    sessionStorage.removeItem(signupKey);
+    try { pending = JSON.parse(siteSession.getItem(signupKey)); } catch { /* Discard an incomplete signup. */ }
+    siteSession.removeItem(signupKey);
     if (pending?.email && pending.email !== signedInUser.email.toLowerCase()) {
       status.textContent = "Google confirmed a different email. Sign out and choose the address you entered to continue.";
     } else if (signedInUser.canSetPassword) {
@@ -1506,7 +1540,7 @@ function setupAuthPopup() {
     event.preventDefault();
     if (signupButton.disabled) return;
     if (!signedInUser) {
-      sessionStorage.setItem(signupKey, JSON.stringify({
+      siteSession.setItem(signupKey, JSON.stringify({
         email: signupEmail.value.trim().toLowerCase(),
         name: signupName.value.trim()
       }));
@@ -1549,7 +1583,7 @@ function setupAuthPopup() {
     else if (event.target.closest("[data-auth-provider]")) {
       const provider = event.target.closest("[data-auth-provider]").dataset.authProvider.toLowerCase();
       if (enabledProviders[provider]) {
-        sessionStorage.removeItem(signupKey);
+        siteSession.removeItem(signupKey);
         continueWithProvider(provider);
       }
     }
@@ -1695,7 +1729,7 @@ function setupAuthPopup() {
     open(true, trigger);
   });
 
-  if (featureOn("AUTO_SIGN_IN_PROMPT") && localStorage.getItem("trekking-cookie-consent") === "saved") window.setTimeout(open, 300);
+  if (featureOn("AUTO_SIGN_IN_PROMPT") && sitePreferences.getItem("trekking-cookie-consent") === "saved") window.setTimeout(open, 300);
   else document.addEventListener("trekking-cookie-consent-closed", () => {
     window.setTimeout(() => { if (!showAccountAfterSignup()) open(); }, 260);
   }, { once: true });
@@ -1856,14 +1890,14 @@ function setupCookieConsentLegacy() {
     focusReturn?.focus();
   }
   function saveConsent(allowOptional) {
-    localStorage.setItem("trekking-cookie-analytics", String(allowOptional && analytics.checked));
-    localStorage.setItem("trekking-cookie-marketing", String(allowOptional && marketing.checked));
-    localStorage.setItem(consentKey, "saved");
+    sitePreferences.setItem("trekking-cookie-analytics", String(allowOptional && analytics.checked));
+    sitePreferences.setItem("trekking-cookie-marketing", String(allowOptional && marketing.checked));
+    sitePreferences.setItem(consentKey, "saved");
     close();
   }
   function openSettings() {
-    analytics.checked = localStorage.getItem("trekking-cookie-analytics") === "true";
-    marketing.checked = localStorage.getItem("trekking-cookie-marketing") === "true";
+    analytics.checked = sitePreferences.getItem("trekking-cookie-analytics") === "true";
+    marketing.checked = sitePreferences.getItem("trekking-cookie-marketing") === "true";
     summaryActions.hidden = true;
     settings.hidden = false;
     analytics.focus();
@@ -1912,7 +1946,7 @@ function setupCookieConsentLegacy() {
   overlay.addEventListener("click", handleClick);
   overlay.addEventListener("submit", handleSubmit);
   overlay.addEventListener("keydown", handleKeydown);
-  if (localStorage.getItem(consentKey) !== "saved") {
+  if (sitePreferences.getItem(consentKey) !== "saved") {
     focusReturn = document.activeElement;
     overlay.hidden = false;
     overlay.setAttribute("aria-hidden", "false");
@@ -1937,9 +1971,8 @@ function updateJourneyEnquiryLinks(root, destination) {
   const legacyLinks = root.querySelectorAll('.journey-card-bottom a[href="/contact"]');
   if (legacyLinks.length) {
     const detailKey = href => {
-      if (!URL.canParse(href, location.href)) return "";
-      const url = new URL(href, location.href);
-      return url.origin === location.origin ? url.pathname.replace(/\.html$/, "") + url.search : "";
+      const url = parseUrl(href, location.href);
+      return url?.origin === location.origin ? url.pathname.replace(/\.html$/, "") + url.search : "";
     };
     const tripByLink = new Map(trips.map(trip => [detailKey(tripDetailHref(trip.slug)), trip]));
     for (const link of legacyLinks) {
@@ -2549,9 +2582,9 @@ async function loadDestinationHotels(slug, root) {
     list.innerHTML = hotels.map(hotel => {
       const phone = hotel.phone.replaceAll(" ", "");
       const canCall = /^\+\d{7,15}$/.test(phone);
-      const source = URL.canParse(hotel.sourceUrl) && new URL(hotel.sourceUrl);
-      const photo = URL.canParse(hotel.imageUrl) && new URL(hotel.imageUrl);
-      const photoSource = URL.canParse(hotel.imageSourceUrl) && new URL(hotel.imageSourceUrl);
+      const source = parseUrl(hotel.sourceUrl);
+      const photo = parseUrl(hotel.imageUrl);
+      const photoSource = parseUrl(hotel.imageSourceUrl);
       const mapUrl = `https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: `${hotel.name}, ${hotel.address}` })}`;
       const name = escapeHtml(hotel.name);
       const phoneDetails = `<i class="bi bi-telephone" aria-hidden="true"></i><span><small>${escapeHtml(hotel.phoneLabel === "Phone" ? "Call property" : hotel.phoneLabel)}</small><strong>${escapeHtml(hotel.phone)}</strong></span>`;
@@ -4033,7 +4066,9 @@ async function loadSiteContent() {
     if (content.legalData && typeof content.legalData === "object") legalData = content.legalData;
     if (content.profilePortraits && typeof content.profilePortraits === "object") profilePortraits = content.profilePortraits;
     if (content.localPhotos && typeof content.localPhotos === "object") localPhotos = content.localPhotos;
-    siteAssetUrls = content.assets && typeof content.assets === "object" ? content.assets : {};
+    // The deployment already serves these files. Keep remote URLs for media it does not bundle.
+    const assets = content.assets && typeof content.assets === "object" ? content.assets : {};
+    siteAssetUrls = Object.fromEntries(Object.entries(assets).filter(([source]) => !bundledMedia.has(source)));
     if (currentRoute() === "booking") {
       const select = main.querySelector("#bookingTrip");
       if (select) syncBookingTripOptions(select);
@@ -5452,8 +5487,8 @@ function route() {
   if (path !== "admin") siteSearchHeadings(main);
   const cookieForm = document.querySelector("#cookiePreferences");
   if (cookieForm) {
-    cookieForm.querySelector("#cookieAnalytics").checked = localStorage.getItem("trekking-cookie-analytics") === "true";
-    cookieForm.querySelector("#cookieMarketing").checked = localStorage.getItem("trekking-cookie-marketing") === "true";
+    cookieForm.querySelector("#cookieAnalytics").checked = sitePreferences.getItem("trekking-cookie-analytics") === "true";
+    cookieForm.querySelector("#cookieMarketing").checked = sitePreferences.getItem("trekking-cookie-marketing") === "true";
   }
   document.title = title;
   document.querySelector('meta[name="description"]').setAttribute("content", description);
@@ -5743,7 +5778,7 @@ function applyAccentPalette(id, save = true) {
   const faviconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${activeAccentPalette.brand}"/><path d="M8 46 25 24l9 12 6-8 16 18H8Z" fill="#fff"/><path d="m25 24 5 7-5-2-4 5 4-10Zm15 4 3 4-4-1-3 4 4-7Z" fill="#fff"/><path d="M17 49h30v4H17z" fill="#fff"/></svg>`;
   const faviconUrl = `data:image/svg+xml,${encodeURIComponent(faviconSvg)}`;
   document.querySelectorAll('link[rel="icon"][type="image/svg+xml"], link[rel="apple-touch-icon"]').forEach(icon => icon.setAttribute("href", faviconUrl));
-  if (save) localStorage.setItem("trekking-color-theme", activeAccentPalette.id);
+  if (save) sitePreferences.setItem("trekking-color-theme", activeAccentPalette.id);
   if (colorThemeButton) {
     colorThemeButton.style.setProperty("--theme-swatch", activeAccentPalette.brand);
     colorThemeButton.setAttribute("aria-label", `Choose a site color. Current color: ${activeAccentPalette.name}`);
@@ -5780,7 +5815,7 @@ function setupThemeMode() {
     { id: "light", label: "Light", icon: "bi-sun" },
     { id: "dark", label: "Dark", icon: "bi-moon-stars" }
   ];
-  const savedMode = localStorage.getItem(storageKey);
+  const savedMode = sitePreferences.getItem(storageKey);
   let selectedMode = modes.find(mode => mode.id === savedMode) || modes[0];
   const control = document.createElement("div");
   control.className = "theme-mode-control";
@@ -5827,7 +5862,7 @@ function setupThemeMode() {
     const option = event.target.closest("[data-theme-mode]");
     if (!option) return;
     selectedMode = modes.find(mode => mode.id === option.dataset.themeMode);
-    localStorage.setItem(storageKey, selectedMode.id);
+    sitePreferences.setItem(storageKey, selectedMode.id);
     applyTheme();
     setOpen(false);
     themeButton.focus();
@@ -5850,7 +5885,7 @@ function setupThemeMode() {
   setOpen(false);
   applyTheme();
 }
-if (featureOn("ACCENT_COLORS")) applyAccentPalette(localStorage.getItem("trekking-color-theme"), false);
+if (featureOn("ACCENT_COLORS")) applyAccentPalette(sitePreferences.getItem("trekking-color-theme"), false);
 if (featureOn("COLOR_MODE")) setupThemeMode();
 if (!main.dataset.staticPage) {
   window.addEventListener("hashchange", event => {
@@ -6122,9 +6157,9 @@ document.addEventListener("submit", async event => {
   }
   if (form.id === "cookiePreferences") {
     event.preventDefault();
-    localStorage.setItem("trekking-cookie-analytics", String(form.querySelector("#cookieAnalytics").checked));
-    localStorage.setItem("trekking-cookie-marketing", String(form.querySelector("#cookieMarketing").checked));
-    localStorage.setItem("trekking-cookie-consent", "saved");
+    sitePreferences.setItem("trekking-cookie-analytics", String(form.querySelector("#cookieAnalytics").checked));
+    sitePreferences.setItem("trekking-cookie-marketing", String(form.querySelector("#cookieMarketing").checked));
+    sitePreferences.setItem("trekking-cookie-consent", "saved");
     showToast("Your cookie preferences have been saved on this device.");
     return;
   }
@@ -6550,13 +6585,12 @@ function renderSupportNotifications({ adminInbox, unread, soundBlocked }) {
 function initializeSupportLauncher() {
   const seenKey = "trekking-support-chat-intro-seen";
   const remember = () => {
-    try { localStorage.setItem(seenKey, "true"); } catch { /* The link still works without local storage. */ }
+    sitePreferences.setItem(seenKey, "true");
   };
   const page = currentRoute();
   if (page === "support-chat") remember();
 
-  let seen = false;
-  try { seen = localStorage.getItem(seenKey) === "true"; } catch { /* Show the hint for this visit. */ }
+  const seen = sitePreferences.getItem(seenKey) === "true";
   document.body.insertAdjacentHTML("beforeend", `<aside class="support-launcher" aria-label="Live chat" hidden>
     <div class="support-launcher-hint"${seen || page === "admin" || !featureOn("SUPPORT_CHAT_LAUNCHER") ? " hidden" : ""}>
       <p>Need help? Chat with the TREKKING team.</p>
