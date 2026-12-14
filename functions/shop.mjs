@@ -1,4 +1,4 @@
-import { calculateGearCart } from "../shop-catalog.js";
+import { calculateGearCart, gearPaymentTestCart, gearPaymentTestProduct } from "../shop-catalog.js";
 import { rateLimitReached, readCurrentUser } from "./auth.mjs";
 import { contactEmail, readBody, readRequestJson, sameOrigin } from "./request-input.mjs";
 
@@ -57,8 +57,16 @@ async function providerRequest(config, path, body) {
 
 const getOrder = (env, id) => env.DB.prepare("SELECT * FROM shop_orders WHERE id = ?").bind(id).first();
 const publicOrder = row => ({
-  id: row.id, status: row.status, mode: row.mode, amount: row.total, currency: "INR", providerOrderId: row.provider_order_id
+  id: row.id, status: row.status, mode: row.mode, amount: row.total, currency: "INR", providerOrderId: row.provider_order_id,
+  paymentTest: JSON.parse(row.lines_json).some(line => line.productId === gearPaymentTestProduct)
 });
+
+async function paymentTestAccess(request, env, config) {
+  const user = await readCurrentUser(request, env);
+  if (!user?.isAdmin) return json({ error: "Sign in with the TREKKING admin account to run the ₹1 payment test." }, user ? 403 : 401);
+  if (config?.mode !== "live") return json({ error: "The ₹1 payment test requires live Razorpay checkout." }, 503);
+  return null;
+}
 
 async function createOrder(request, env) {
   const config = settings(env);
@@ -66,19 +74,23 @@ async function createOrder(request, env) {
   const ip = request.headers.get("CF-Connecting-IP") || "local";
   if (await rateLimitReached(env, `shop-order:${ip}`, 60_000, 12)) return json({ error: "Please wait before starting another checkout." }, 429);
 
-  let id, cart, delivery;
+  let input, id, cart, delivery;
   try {
-    const input = await readRequestJson(request);
+    input = await readRequestJson(request);
     id = input.id;
     if (!orderIdPattern.test(id)) throw new Error("Start checkout again from your cart.");
-    cart = calculateGearCart(input.items);
+    cart = input.paymentTest === true ? gearPaymentTestCart : calculateGearCart(input.items);
     if (!cart.lines.length) throw new Error("Add at least one item to your cart.");
     delivery = deliveryDetails(input.delivery);
   } catch (error) {
     return json({ error: error.message || "Check your cart and delivery details." }, 400);
   }
+  if (input.paymentTest === true) {
+    const accessError = await paymentTestAccess(request, env, config);
+    if (accessError) return accessError;
+  }
 
-  const lines = JSON.stringify(cart.lines.sort((a, b) => a.productId.localeCompare(b.productId) || a.size.localeCompare(b.size)));
+  const lines = JSON.stringify([...cart.lines].sort((a, b) => a.productId.localeCompare(b.productId) || a.size.localeCompare(b.size)));
   const shipping = JSON.stringify(delivery);
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(JSON.stringify([lines, shipping, cart.total, config.mode])));
   const hash = Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
@@ -95,7 +107,9 @@ async function createOrder(request, env) {
   }
 
   try {
-    const provider = await providerRequest(config, "orders", { amount: cart.total, currency: "INR", receipt: id });
+    const providerOrder = { amount: cart.total, currency: "INR", receipt: id };
+    if (input.paymentTest === true) providerOrder.notes = { purpose: "TREKKING payment test - no shipment" };
+    const provider = await providerRequest(config, "orders", providerOrder);
     if (!providerOrderPattern.test(provider.id) || provider.amount !== cart.total || provider.currency !== "INR") throw new Error("invalid_provider_order");
     await env.DB.prepare("UPDATE shop_orders SET provider_order_id = ?, status = 'ready' WHERE id = ? AND status = 'creating'")
       .bind(provider.id, id).run();
@@ -188,6 +202,10 @@ export async function handleShopRequest(request, env, url) {
   try {
     if (path === "/api/shop/config" && request.method === "GET") {
       const config = settings(env);
+      if (url.searchParams.get("payment-test") === "1") {
+        const accessError = await paymentTestAccess(request, env, config);
+        if (accessError) return accessError;
+      }
       return json(config ? { mode: config.mode, key: config.key } : { mode: "unavailable" });
     }
     if (path === "/api/shop/webhook" && request.method === "POST") return await webhook(request, env);

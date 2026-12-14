@@ -45,6 +45,15 @@ export const gearLineKey = line => [line.productId, line.size].join(":");
 export const gearFreeShipping = 300_000;
 const gearShipping = 14_900;
 
+export const gearPaymentTestProduct = "payment-test";
+export const gearPaymentTestCart = {
+  lines: [{ productId: gearPaymentTestProduct, size: "", quantity: 1, price: 100, name: "₹1 payment test" }],
+  quantity: 1,
+  subtotal: 100,
+  shipping: 0,
+  total: 100
+};
+
 export function calculateGearCart(items) {
   if (!Array.isArray(items) || items.length > 24) throw new Error("A cart can have up to 24 different items.");
   const lines = new Map();

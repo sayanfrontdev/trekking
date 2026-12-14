@@ -1,4 +1,4 @@
-import { calculateGearCart, gearCategories, gearFreeShipping, gearLineKey, gearProduct, gearProducts } from "./shop-catalog.js";
+import { calculateGearCart, gearCategories, gearFreeShipping, gearLineKey, gearPaymentTestCart, gearProduct, gearProducts } from "./shop-catalog.js";
 
 const pageSize = 8;
 const cartKey = "trekking-gear-cart";
@@ -224,6 +224,7 @@ export function mountGearShop(root, signal) {
   const productId = params.get("product");
   const product = gearProduct(productId);
   const view = orderId ? "order" : productId ? "product" : ["cart", "checkout"].includes(params.get("view")) ? params.get("view") : "catalog";
+  const paymentTest = view === "checkout" && params.get("payment-test") === "1";
   let items = readCart();
   const savedOrder = readStored(orderKey);
   let lastOrder = orderIdPattern.test(savedOrder?.id) ? savedOrder : null;
@@ -315,20 +316,25 @@ export function mountGearShop(root, signal) {
   signal.addEventListener("abort", () => activePayment?.close(), { once: true });
 
   async function renderCheckout() {
-    const cart = calculateGearCart(items);
-    const heading = pageHeading("Checkout", shopUrl({ view: "cart" }), "Back to cart");
+    const cart = paymentTest ? gearPaymentTestCart : calculateGearCart(items);
+    const heading = pageHeading(paymentTest ? "₹1 payment test" : "Checkout", shopUrl({ view: "cart" }), "Back to cart");
     content.innerHTML = `<section class="gear-container gear-order-view">${heading}${cart.lines.length
       ? `<div class="gear-order-layout"><div data-gear-checkout><p role="status">Checking payment availability…</p></div><aside class="gear-summary"><h2>Order summary</h2>${totalsMarkup(cart)}</aside></div>`
       : cartMarkup(cart, false)}</section>`;
     if (!cart.lines.length) return;
     const panel = content.querySelector("[data-gear-checkout]");
-    const config = await request("/api/shop/config", null, signal).catch(() => null);
+    const configUrl = paymentTest ? "/api/shop/config?payment-test=1" : "/api/shop/config";
+    const config = await request(configUrl, null, signal).catch(error => ({ error: error.message }));
     if (signal.aborted) return;
-    if (!config || config.mode === "unavailable") {
+    if (paymentTest && config.mode !== "live") {
+      panel.innerHTML = `<div class="gear-checkout-notice"><p role="status">${escape(config.error || "The ₹1 payment test requires live Razorpay checkout.")}</p><button type="button" class="gear-button gear-button-outline" data-open-auth>Open account</button></div>`;
+      return;
+    }
+    if (!config.mode || config.mode === "unavailable") {
       panel.innerHTML = '<div class="gear-checkout-notice"><h2>Online checkout is unavailable</h2><p>Your cart is saved. Contact TREKKING about gear availability.</p><a href="/contact" class="gear-button gear-button-outline">Contact the team</a></div>';
       return;
     }
-    if (lastOrder?.items && params.get("new") !== "1") {
+    if (!paymentTest && lastOrder?.items && params.get("new") !== "1") {
       const latest = await request(`/api/shop/orders/${lastOrder.id}`, null, signal).catch(() => null);
       if (signal.aborted) return;
       if (latest?.order.status === "ready") {
@@ -341,7 +347,9 @@ export function mountGearShop(root, signal) {
         return;
       }
     }
-    panel.innerHTML = `${config.mode === "test" ? '<p class="gear-test-note" role="note">Test checkout. Use Razorpay test payment details.</p>' : ""}${checkoutForm()}`;
+    const notice = paymentTest ? "Razorpay will charge ₹1 for this payment test. No gear will ship."
+      : config.mode === "test" ? "Test checkout. Use Razorpay test payment details." : "";
+    panel.innerHTML = `${notice ? `<p class="gear-test-note" role="note">${notice}</p>` : ""}${checkoutForm()}`;
     const form = panel.querySelector("form");
     let attemptId;
     form.addEventListener("input", () => { attemptId = undefined; }, { signal });
@@ -357,8 +365,8 @@ export function mountGearShop(root, signal) {
       button.disabled = true;
       message.textContent = "Creating your order…";
       try {
-        const { order, key } = await request("/api/shop/orders", { id: attemptId, items: payloadItems, delivery }, signal);
-        rememberOrder(order);
+        const { order, key } = await request("/api/shop/orders", { id: attemptId, items: payloadItems, delivery, paymentTest }, signal);
+        if (!paymentTest) rememberOrder(order);
         if (order.status === "paid") return location.assign(receipt(order.id));
         await openPayment(order, key, { name: delivery.name, email: delivery.email, contact: delivery.phone }, button, message,
           () => location.assign(receipt(order.id)));
@@ -386,10 +394,11 @@ export function mountGearShop(root, signal) {
       clearPaidItems(order);
       const paid = order.status === "paid";
       const ready = order.status === "ready";
-      panel.innerHTML = `${order.mode === "test" ? '<p class="gear-test-note">Test order. This does not create a shipment.</p>' : ""}
+      const testCheckoutLink = shopUrl({ view: "checkout", "payment-test": order.paymentTest ? 1 : null, new: 1 });
+      panel.innerHTML = `${order.paymentTest || order.mode === "test" ? '<p class="gear-test-note">Payment test. No gear will ship.</p>' : ""}
         <h2>${paid ? "Payment confirmed" : ready ? "Payment pending" : order.status === "creating" ? "Checkout starting" : "Checkout did not start"}</h2>
         <dl class="gear-specs"><div><dt>Order reference</dt><dd>${escape(order.id)}</dd></div><div><dt>Order total</dt><dd>${price(order.amount)}</dd></div></dl>
-        ${ready ? `<p>If you already paid, refresh the status before reopening payment. If you need to change the delivery details and haven’t paid, <a class="gear-back" href="${shopUrl({ view: "checkout", new: 1 })}">start a new checkout</a>.</p>` : ""}
+        ${ready ? `<p>If you already paid, refresh the status before reopening payment. If you need to change the delivery details and haven’t paid, <a class="gear-back" href="${testCheckoutLink}">start a new checkout</a>.</p>` : ""}
         <div class="gear-buy-actions"><a class="gear-button gear-button-outline" href="/shop">Continue shopping</a>
         ${paid ? "" : '<button type="button" class="gear-button gear-button-outline" data-gear-refresh>Refresh status</button>'}
         ${ready ? '<button type="button" class="gear-button" data-gear-resume hidden>Open Razorpay</button>' : ""}</div>
@@ -472,7 +481,7 @@ export async function mountGearOrders(root, signal) {
       if (signal.aborted) return;
       root.innerHTML = `<p class="admin-status" role="status">${orders.length ? `${orders.length} orders on this page` : "No orders yet."}</p>
         <div class="admin-submissions">${orders.map(order => `<details class="admin-submission-card">
-          <summary><strong>${escape(order.id)}</strong> · ${price(order.amount)} · ${escape(order.status)}${order.mode === "test" ? " (test)" : ""}</summary>
+          <summary><strong>${escape(order.id)}</strong> · ${price(order.amount)} · ${escape(order.status)}${order.paymentTest || order.mode === "test" ? " (payment test)" : ""}</summary>
           <p class="admin-status mt-2">${date.format(order.createdAt)}</p>
           <p><strong>${escape(order.delivery.name)}</strong><br>${escape(order.delivery.email)} · ${escape(order.delivery.phone)}<br>${escape(order.delivery.address)}<br>${escape(order.delivery.city)}, ${escape(order.delivery.state)} ${escape(order.delivery.pin)}</p>
           <ul>${order.lines.map(line => `<li>${escape(line.name)}${line.size ? ` (${escape(line.size)})` : ""} × ${line.quantity}</li>`).join("")}</ul>
