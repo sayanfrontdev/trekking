@@ -1702,7 +1702,7 @@ html[data-theme="dark"] .site-header .navbar .navbar-nav > li > .nav-link.dropdo
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: url("images/cinematic-video-poster.jpg") center 48% / cover no-repeat;
+  background: url("images/cinematic-video-poster.webp") center 48% / cover no-repeat;
   mask-image: linear-gradient(to bottom, #000 62%, rgb(0 0 0 / .85) 73%, rgb(0 0 0 / .15) 92%, transparent 98%);
 }
 .home-hero-backdrop::after {

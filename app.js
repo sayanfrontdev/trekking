@@ -378,12 +378,15 @@ let legalData = {
 };
 
 const main = document.querySelector("#main-content");
-const messageDraftsReady = import("./message-drafts.js").catch(() => null);
+let messageDraftsReady;
+function getMessageDrafts() {
+  return messageDraftsReady ||= import("./message-drafts.js").catch(() => null);
+}
 const footer = document.querySelector("#site-footer");
 function destinationMenuTemplate() {
   const feature = { title: "India, beyond the ordinary", image: photo("photo-1464822759023-fed622ff2c3b", 700) };
   const destinationLink = destination => `<a href="${pageFile(`destination/${destination.slug}`)}" data-feature-image="${destination.image}" data-feature-title="${destination.title}">${destination.title}</a>`;
-  return `<li class="nav-item dropdown mega-dropdown"><a class="nav-link dropdown-toggle" href="destinations.html" role="button" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">Destinations</a><div class="dropdown-menu mega-menu"><div class="row g-4"><div class="col-md-4"><span class="mega-label">Find your landscape</span><a class="mega-feature" data-destination-feature-link data-default-href="destinations.html" href="destinations.html"><img data-destination-feature data-default-image="${feature.image}" src="${feature.image}" alt="${feature.title} landscape"><span data-destination-feature-title data-default-title="${feature.title}">${feature.title}<i class="bi bi-arrow-up-right"></i></span></a></div><div class="col-md-4"><span class="mega-label">The Himalayas</span>${destinations.slice(0, 3).map(destinationLink).join("")}</div><div class="col-md-4"><span class="mega-label">Slow travel favorites</span>${destinations.slice(3).map(destinationLink).join("")}<a href="destinations.html" class="mega-all">Explore all destinations <i class="bi bi-arrow-right"></i></a></div></div></div></li>`;
+  return `<li class="nav-item dropdown mega-dropdown"><a class="nav-link dropdown-toggle" href="destinations.html" role="button" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">Destinations</a><div class="dropdown-menu mega-menu"><div class="row g-4"><div class="col-md-4"><span class="mega-label">Find your landscape</span><a class="mega-feature" data-destination-feature-link data-default-href="destinations.html" href="destinations.html"><img data-destination-feature data-default-image="${feature.image}" src="${feature.image}" alt="${feature.title} landscape" loading="lazy" decoding="async"><span data-destination-feature-title data-default-title="${feature.title}">${feature.title}<i class="bi bi-arrow-up-right"></i></span></a></div><div class="col-md-4"><span class="mega-label">The Himalayas</span>${destinations.slice(0, 3).map(destinationLink).join("")}</div><div class="col-md-4"><span class="mega-label">Slow travel favorites</span>${destinations.slice(3).map(destinationLink).join("")}<a href="destinations.html" class="mega-all">Explore all destinations <i class="bi bi-arrow-right"></i></a></div></div></div></li>`;
 }
 function siteHeaderTemplate() {
   return `<div class="announcement-bar"><div class="container"><p class="mb-0"><i class="bi bi-stars me-2"></i>New season, new stories — <a href="upcoming-departures.html">discover upcoming departures</a></p></div></div><header class="site-header sticky-top"><nav class="navbar"><div class="container flex-wrap"><a class="navbar-brand" href="index.html"><img src="images/logo.svg" alt="TREKKING" width="154" height="41"><span class="brand-tagline">Explore More. Experience Life.</span></a><div class="header-actions d-flex align-items-center gap-2 ms-auto"><button class="btn theme-toggle" type="button" aria-label="Switch color theme"><i class="bi bi-moon-stars"></i></button><div class="theme-color-control"><button class="btn theme-color-button" type="button" aria-label="Choose a site color" aria-expanded="false" aria-controls="siteColorPalette" title="Choose a site color"><i class="bi bi-palette-fill" aria-hidden="true"></i><span class="theme-color-current" aria-hidden="true"></span></button><div class="theme-palette-popover" id="siteColorPalette" role="dialog" aria-label="Choose a site color" hidden></div></div><a class="btn btn-outline-navy" href="booking-details.html">Book now</a><a class="btn btn-primary-navy" href="trip-planner.html">Plan your trip</a></div><div class="navbar-collapse"><ul class="navbar-nav flex-row flex-wrap justify-content-center"><li class="nav-item"><a class="nav-link" href="index.html">Home</a></li><li class="nav-item"><a class="nav-link" href="destinations.html">Destinations</a></li><li class="nav-item"><a class="nav-link" href="destination-sandakphu.html">Sandakphu</a></li><li class="nav-item"><a class="nav-link" href="destination-sikkim.html">Sikkim</a></li><li class="nav-item"><a class="nav-link" href="destination-darjeeling.html">Darjeeling</a></li><li class="nav-item"><a class="nav-link" href="destination-kashmir.html">Kashmir</a></li><li class="nav-item"><a class="nav-link" href="destination-himachal.html">Himachal</a></li><li class="nav-item"><a class="nav-link" href="tour-packages.html">Tour packages</a></li><li class="nav-item"><a class="nav-link" href="trekking.html">Trekking</a></li><li class="nav-item"><a class="nav-link" href="weekend-trips.html">Weekend trips</a></li><li class="nav-item"><a class="nav-link" href="about.html">About</a></li><li class="nav-item"><a class="nav-link" href="blog.html">Journal</a></li><li class="nav-item"><a class="nav-link" href="contact.html">Contact</a></li></ul></div></div></nav></header>`;
@@ -2011,7 +2014,7 @@ function homeDestinationSlider() {
   return `<section class="home-hero-slider" aria-label="Featured destinations">
     <div class="home-hero-track" id="home-destination-track">
       ${destinations.map(destination => `<a class="home-hero-feature" href="#/destination/${destination.slug}">
-        <img src="${destination.image}" alt="" width="72" height="60">
+        <img src="${destination.image}" alt="" width="72" height="60" loading="lazy" decoding="async">
         <span><small>${destination.sub}</small><strong>${destination.title}</strong></span>
       </a>`).join("")}
     </div>
@@ -2278,6 +2281,8 @@ function setupTripGuideSearch(form) {
 }
 
 let tripGuideSearch;
+const homeRidgePhoto = "/images/sandakphu-ridge-hero.webp";
+
 function enhanceHomeHero() {
   const intro = main.querySelector(".home-hero-intro");
   const slider = main.querySelector(".home-hero-slider");
@@ -2296,7 +2301,11 @@ function enhanceHomeHero() {
   function showFeaturedLandscape() {
     const index = Math.round(track.scrollLeft / (track.clientWidth || 1));
     const source = track.children[index]?.querySelector("img")?.getAttribute("src");
-    if (source && landscape.getAttribute("src") !== source) landscape.src = source;
+    const previewSrc = source === "images/sandakphu-ridge.jpg" || source === "/images/sandakphu-ridge.jpg" ? homeRidgePhoto : source;
+    if (previewSrc && landscape.getAttribute("src") !== previewSrc) {
+      if (landscape.hasAttribute("src")) landscape.fetchPriority = "auto";
+      landscape.src = previewSrc;
+    }
   }
   if (track) {
     showFeaturedLandscape();
@@ -2373,7 +2382,7 @@ function homePage() {
   <section class="section"><div class="container"><div class="section-heading-row">${sectionHeading("Notes from the hills", "Stories for the journey", "A little inspiration, local knowledge and practical notes for wherever the trail takes you next.")}<a class="text-link" href="#/blog">Visit the journal <i class="bi bi-arrow-right"></i></a></div><div class="row g-4">${articles.slice(0, 3).map(a => `<div class="col-md-4">${articleCard(a)}</div>`).join("")}</div><div class="newsletter-box mt-5"><div><h3>A good note, now and then.</h3><p>Fresh trail stories and thoughtful trip ideas. No noise, just the good stuff.</p></div><form class="newsletter-form" data-message="You're on the list. See you out there!"><input type="email" placeholder="Your email address" aria-label="Your email address" required><button class="btn btn-primary-navy" type="submit">Sign me up</button></form></div></div></section>`;
 }
 const heroFilmSource = "images/cinematic-video.mp4";
-const heroFilmPoster = "images/cinematic-video-poster.jpg";
+const heroFilmPoster = "images/cinematic-video-poster.webp";
 
 function storyFilmTemplate() {
   return `<dialog class="story-film-dialog" id="storyFilmModal" aria-label="TREKKING film">
@@ -2425,11 +2434,11 @@ function setupStoryFilm() {
     window.clearTimeout(autoplayTimer);
     const connection = navigator.connection;
     if (document.readyState !== "complete" || document.hidden || motionPreference.matches || mobileAppMedia.matches
-        || connection?.saveData || /^(slow-)?2g$/.test(connection?.effectiveType || "")) return;
+        || connection?.saveData || (connection?.effectiveType && connection.effectiveType !== "4g")) return;
     autoplayTimer = window.setTimeout(() => {
       if (hero.isConnected && !document.hidden && !dialog.open && !background.hasAttribute("src")
           && hero.getBoundingClientRect().bottom > 0) playBackground();
-    }, 500);
+    }, 2500);
   }
 
   function onMotionChange() {
@@ -3495,7 +3504,7 @@ function setupGalleryReactions(root, cards, tiles, modal, closeViewer) {
   const form = dialog.querySelector(".gallery-comment-form");
   const field = form.querySelector("textarea");
   let commentDraft;
-  messageDraftsReady.then(module => {
+  getMessageDrafts().then(module => {
     if (!module || !field.isConnected) return;
     commentDraft = module.mountMessageDraft(field, "gallery", { fill: false });
     paintPanel();
@@ -4059,6 +4068,7 @@ async function loadSiteContent() {
     if (!response.ok) return;
     const { content } = await response.json();
     if (!content || typeof content !== "object") return;
+    const previous = [trips, articles, destinations, customerReviews, legalData, profilePortraits, localPhotos, siteAssetUrls];
     if (Array.isArray(content.trips) && content.trips.length) trips = content.trips;
     if (Array.isArray(content.articles) && content.articles.length) articles = content.articles;
     if (Array.isArray(content.destinations) && content.destinations.length) destinations = content.destinations;
@@ -4069,11 +4079,13 @@ async function loadSiteContent() {
     // The deployment already serves these files. Keep remote URLs for media it does not bundle.
     const assets = content.assets && typeof content.assets === "object" ? content.assets : {};
     siteAssetUrls = Object.fromEntries(Object.entries(assets).filter(([source]) => !bundledMedia.has(source)));
-    if (currentRoute() === "booking") {
+    const updated = [trips, articles, destinations, customerReviews, legalData, profilePortraits, localPhotos, siteAssetUrls];
+    const changed = updated.some((value, index) => value !== previous[index] && JSON.stringify(value) !== JSON.stringify(previous[index]));
+    if (changed && currentRoute() === "booking") {
       const select = main.querySelector("#bookingTrip");
       if (select) syncBookingTripOptions(select);
       bookingMap?.update(trips, destinations);
-    } else if (!["admin", "shop"].includes(currentRoute())) {
+    } else if (changed && !["admin", "shop"].includes(currentRoute())) {
       const hasFormInput = [...main.querySelectorAll("input, textarea, select")].some(field => {
         if (accountFieldValues.get(field) === null) return true;
         if (isAccountAutofilled(field)) return false;
@@ -5533,7 +5545,7 @@ function route() {
   hideInactiveFeatures(document);
   supportChatNotifications?.render();
   if (["contact", "journey-enquiry", "planner", "booking"].includes(path) && !new URLSearchParams(location.search).has("cms-import")) {
-    messageDraftsReady.then(module => {
+    getMessageDrafts().then(module => {
       if (currentRoute() === path) module?.mountPageMessageDrafts(main);
     });
   }
@@ -6349,7 +6361,7 @@ function initializeAiChat() {
   const form = widget.querySelector("[data-ai-chat-form]");
   const input = widget.querySelector("#aiChatInput");
   let questionDraft;
-  messageDraftsReady.then(module => {
+  getMessageDrafts().then(module => {
     if (!module || !input.isConnected) return;
     questionDraft = module.mountMessageDraft(input, "question", { anchor: form, fill: false });
     if (!panel.hidden && form.dataset.sending !== "true") questionDraft.fill();
@@ -6616,5 +6628,8 @@ function initializeSupportLauncher() {
 
 if (pageFeatureOn("support-chat")) {
   initializeSupportLauncher();
-  getSupportChat().catch(() => {});
+  if (supportChatUser) getSupportChat().catch(() => {});
+  window.addEventListener("trekking-auth-state", event => {
+    if (event.detail?.user) getSupportChat().catch(() => {});
+  });
 }
