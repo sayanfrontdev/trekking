@@ -285,10 +285,15 @@ export function mountGearShop(root, signal) {
     try {
       await loadPayment();
       if (signal.aborted) return;
+      const siteTheme = getComputedStyle(root);
       const payment = new window.Razorpay({
         key, order_id: order.providerOrderId, amount: order.amount, currency: order.currency, name: "TREKKING Gear",
-        image: new URL("/images/logo.svg", location.origin).href,
-        prefill, theme: { color: "#a83c00" },
+        image: new URL("/images/favicon.svg", location.origin).href,
+        prefill,
+        theme: {
+          color: siteTheme.getPropertyValue("--brand").trim() || "#c84a00",
+          backdrop_color: siteTheme.getPropertyValue("--gear-bg").trim() || "#faf8f4"
+        },
         modal: { ondismiss: () => {
           activePayment = null;
           button.disabled = false;
