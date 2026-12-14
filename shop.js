@@ -27,10 +27,11 @@ function readCart() {
   catch { return []; }
 }
 
-async function request(path, body, signal) {
+async function request(path, body, signal, method = body ? "POST" : "GET") {
   const response = await fetch(path, {
     cache: "no-store",
-    ...(body && { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
+    method,
+    ...(body && { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
     signal
   });
   const data = await response.json().catch(() => ({}));
@@ -217,6 +218,78 @@ function pageHeading(title, href = "/shop", label = "Continue shopping") {
   return `<header class="gear-page-title"><a href="${href}" class="gear-back">${icon("arrow-left")} ${label}</a><h1>${title}</h1></header>`;
 }
 
+const orderDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "long", timeZone: "Asia/Kolkata" });
+const orderDateText = value => orderDate.format(new Date(value));
+const estimatedArrivalText = value => orderDateText(`${value}T00:00:00+05:30`);
+
+function orderReceipt(order, paymentCheck) {
+  const paid = order.status === "paid";
+  const pending = order.status === "ready";
+  const test = order.paymentTest || order.mode === "test";
+  const canPay = pending && paymentCheck === "unpaid";
+  const estimate = order.estimatedDelivery ? estimatedArrivalText(order.estimatedDelivery) : "";
+  const title = test && paid ? "Payment test successful" : order.deliveredAt ? "Order delivered"
+    : order.shippedAt ? "Your order has shipped" : paid ? "Order confirmed"
+      : canPay ? "Awaiting payment" : pending ? "Checking your payment"
+        : order.status === "creating" ? "Checkout is starting" : "Checkout did not start";
+  const paymentDetail = {
+    unpaid: "Razorpay hasn’t recorded a successful payment for this order. If you just paid, check the status again before retrying.",
+    processing: "Razorpay is processing a payment for this order. Check back shortly.",
+    checking: "A payment check is in progress. We’ll check again shortly.",
+    unavailable: "We couldn’t confirm payment with Razorpay right now. If you already paid, check again before retrying."
+  }[paymentCheck];
+  const detail = test && paid ? "This payment test is complete. No gear will ship."
+    : order.deliveredAt ? `Delivered on ${orderDateText(order.deliveredAt)}.`
+      : paid ? "Your payment is confirmed. Delivery updates will appear here."
+        : pending ? paymentDetail || "We’re checking the payment for this order."
+          : "Check the status again or return to your cart.";
+  const steps = [
+    ["bag-check", "Order placed", order.createdAt, "Order received"],
+    ["shield-check", "Payment confirmed", order.paidAt || (paid ? true : null), "Awaiting payment confirmation"],
+    ...(!test ? [
+      ["truck", "Shipped", order.shippedAt, "Awaiting dispatch"],
+      ["box-seam", "Delivered", order.deliveredAt, estimate ? `Expected ${estimate}` : "Arrival date pending"]
+    ] : [])
+  ];
+  const current = steps.findIndex(([, , completed]) => !completed);
+  const retryLink = shopUrl({ view: "checkout", "payment-test": order.paymentTest ? 1 : null, new: 1 });
+  return `<div class="gear-order-layout">
+    <div class="gear-receipt-main">
+      <section class="gear-checkout-notice gear-receipt-status" aria-labelledby="gear-receipt-title">
+        <span class="gear-receipt-icon">${icon(paid ? "check-circle-fill" : "clock-history")}</span>
+        <div><h2 id="gear-receipt-title" tabindex="-1">${title}</h2><p>${detail}</p>
+        ${paid && !test && !order.deliveredAt ? `<p class="gear-receipt-arrival"><strong>Estimated arrival</strong> ${estimate || "We’ll share a date once it’s confirmed."}</p>` : ""}
+        ${!paid || (!test && !order.deliveredAt) ? `<div class="gear-buy-actions">
+          <button type="button" class="gear-button gear-button-outline" data-gear-refresh>Refresh status</button>
+          ${canPay ? '<button type="button" class="gear-button" data-gear-resume hidden>Continue to Razorpay</button>' : ""}
+        </div>` : ""}
+        ${canPay || order.status === "creation_failed" ? `<p class="gear-receipt-retry"><a class="gear-back" href="${retryLink}">Start a new checkout</a></p>` : ""}
+        <p class="gear-checkout-status" role="status" data-gear-order-message></p></div>
+      </section>
+      <section class="gear-checkout-notice" aria-labelledby="gear-timeline-title">
+        <h2 id="gear-timeline-title">${test ? "Test progress" : "Order progress"}</h2>
+        <ol class="gear-order-timeline">${steps.map(([symbol, label, completed, queued], index) =>
+          `<li class="${completed ? "is-complete" : index === current ? "is-current" : ""}"${current === index ? ' aria-current="step"' : ""}>
+            <span class="gear-order-step-icon">${icon(completed ? "check-lg" : symbol)}</span>
+            <div><strong>${label}</strong><p>${typeof completed === "number" ? orderDateText(completed) : completed ? "Complete" : queued}</p></div>
+          </li>`).join("")}</ol>
+      </section>
+    </div>
+    <aside class="gear-summary gear-receipt-summary">
+      <h2>Order summary</h2>
+      <dl class="gear-receipt-reference"><dt>Order reference</dt><dd>${escape(order.id)}</dd></dl>
+      ${order.items?.length ? `<ul class="gear-receipt-items">${order.items.map(line => {
+        const product = gearProduct(line.productId);
+        return `<li>${product ? `<span class="gear-receipt-thumb">${imageMarkup(product)}</span>` : ""}
+          <div><strong>${escape(line.name)}</strong><span>${line.size ? `${escape(line.size)} · ` : ""}Qty ${escape(line.quantity)}</span></div>
+          <strong>${price(line.price * line.quantity)}</strong></li>`;
+      }).join("")}</ul>` : ""}
+      ${totalsMarkup({ subtotal: order.subtotal ?? order.amount, shipping: order.shipping ?? 0, total: order.amount })}
+      <a class="gear-button gear-button-outline" href="/contact">Get order help</a>
+    </aside>
+  </div>`;
+}
+
 export function mountGearShop(root, signal) {
   const params = new URLSearchParams(location.search);
   const requestedOrder = params.get("order");
@@ -391,34 +464,57 @@ export function mountGearShop(root, signal) {
     }, { signal });
   }
 
-  async function renderOrder() {
-    content.innerHTML = `<section class="gear-container gear-order-view">${pageHeading("Order status")}<div class="gear-checkout-notice" aria-live="polite" data-gear-receipt>Checking your order…</div></section>`;
+  let receiptTimer;
+  let receiptPolls = 0;
+  let receiptPending = false;
+  let receiptSnapshot = "";
+  signal.addEventListener("abort", () => clearTimeout(receiptTimer), { once: true });
+  async function renderOrder(manual = false) {
+    if (receiptPending || signal.aborted) return;
+    receiptPending = true;
+    clearTimeout(receiptTimer);
+    if (manual) receiptPolls = 0;
+    if (!content.querySelector("[data-gear-receipt]")) {
+      content.innerHTML = `<section class="gear-container gear-order-view">${pageHeading("Order status")}<div aria-live="polite" data-gear-receipt><p class="gear-checkout-notice">Checking your order…</p></div></section>`;
+    }
     const panel = content.querySelector("[data-gear-receipt]");
+    const refresh = panel.querySelector("[data-gear-refresh]");
+    if (refresh) refresh.disabled = true;
     try {
-      const { order } = await request(`/api/shop/orders/${orderId}`, null, signal);
+      const { order, paymentCheck } = await request(`/api/shop/orders/${orderId}`, null, signal);
+      if (signal.aborted) return;
       clearPaidItems(order);
-      const paid = order.status === "paid";
-      const ready = order.status === "ready";
-      const testCheckoutLink = shopUrl({ view: "checkout", "payment-test": order.paymentTest ? 1 : null, new: 1 });
-      panel.innerHTML = `${order.paymentTest || order.mode === "test" ? '<p class="gear-test-note">Payment test. No gear will ship.</p>' : ""}
-        <h2>${paid ? "Payment confirmed" : ready ? "Payment pending" : order.status === "creating" ? "Checkout starting" : "Checkout did not start"}</h2>
-        <dl class="gear-specs"><div><dt>Order reference</dt><dd>${escape(order.id)}</dd></div><div><dt>Order total</dt><dd>${price(order.amount)}</dd></div></dl>
-        ${ready ? `<p>If you already paid, refresh the status before reopening payment. If you need to change the delivery details and haven’t paid, <a class="gear-back" href="${testCheckoutLink}">start a new checkout</a>.</p>` : ""}
-        <div class="gear-buy-actions"><a class="gear-button gear-button-outline" href="/shop">Continue shopping</a>
-        ${paid ? "" : '<button type="button" class="gear-button gear-button-outline" data-gear-refresh>Refresh status</button>'}
-        ${ready ? '<button type="button" class="gear-button" data-gear-resume hidden>Open Razorpay</button>' : ""}</div>
-        <p class="gear-checkout-status" role="status" data-gear-order-message></p>`;
-      panel.querySelector("[data-gear-refresh]")?.addEventListener("click", renderOrder, { signal });
-      if (ready) {
-        const config = await request("/api/shop/config", null, signal).catch(() => null);
-        if (config?.mode !== order.mode || !config?.key || signal.aborted) return;
-        const button = panel.querySelector("[data-gear-resume]");
-        if (!button) return;
-        button.hidden = false;
-        button.addEventListener("click", () => openPayment(order, config.key, {}, button, panel.querySelector("[data-gear-order-message]"), renderOrder), { signal });
+      const snapshot = JSON.stringify([order, paymentCheck]);
+      if (snapshot !== receiptSnapshot) {
+        const focused = manual && document.activeElement === refresh;
+        panel.innerHTML = orderReceipt(order, paymentCheck);
+        receiptSnapshot = snapshot;
+        const nextRefresh = panel.querySelector("[data-gear-refresh]");
+        nextRefresh?.addEventListener("click", () => renderOrder(true), { signal });
+        if (focused) (nextRefresh || panel.querySelector("h2"))?.focus();
+        const resume = panel.querySelector("[data-gear-resume]");
+        if (resume) {
+          const config = await request("/api/shop/config", null, signal).catch(() => null);
+          if (config?.mode === order.mode && config.key && !signal.aborted) {
+            resume.hidden = false;
+            resume.addEventListener("click", () => openPayment(order, config.key, {}, resume, panel.querySelector("[data-gear-order-message]"), renderOrder), { signal });
+          }
+        }
+      }
+      if (order.status === "ready" && paymentCheck !== "unpaid" && receiptPolls++ < 7 && !signal.aborted) {
+        receiptTimer = setTimeout(() => { if (!activePayment) renderOrder(); }, 15_000);
       }
     } catch (error) {
-      panel.textContent = error.message;
+      if (signal.aborted) return;
+      const status = panel.querySelector("[data-gear-order-message]");
+      if (status) status.textContent = error.message;
+      else {
+        panel.innerHTML = `<div class="gear-checkout-notice"><p role="status">${escape(error.message)}</p><button type="button" class="gear-button gear-button-outline" data-gear-refresh>Retry</button></div>`;
+        panel.querySelector("[data-gear-refresh]").addEventListener("click", () => renderOrder(true), { signal });
+      }
+    } finally {
+      receiptPending = false;
+      if (refresh) refresh.disabled = false;
     }
   }
 
@@ -477,6 +573,18 @@ export async function mountGearOrders(root, signal) {
   const date = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
   const history = [];
   let before = "";
+  function deliveryControls(order) {
+    if (order.status !== "paid" || order.mode !== "live" || order.paymentTest) return "";
+    if (order.deliveredAt) return `<p>Delivered on ${orderDateText(order.deliveredAt)}.</p>`;
+    return `<form class="d-grid gap-2 mb-3" data-gear-delivery="${escape(order.id)}">
+      <label>Estimated arrival<input class="form-control" type="date" name="estimatedDelivery" value="${escape(order.estimatedDelivery || "")}"></label>
+      <div class="d-flex flex-wrap gap-2">
+        <button class="btn btn-outline-navy" type="submit" name="action" value="estimate">Save estimate</button>
+        <button class="btn btn-primary-navy" type="submit" name="action" value="${order.shippedAt ? "deliver" : "ship"}">${order.shippedAt ? "Mark delivered" : "Mark shipped"}</button>
+      </div>
+      <p class="admin-status mb-0" role="status"></p>
+    </form>`;
+  }
   async function load() {
     const status = root.querySelector("[role=status]");
     if (status) status.textContent = "Loading shop orders…";
@@ -491,6 +599,7 @@ export async function mountGearOrders(root, signal) {
           <p><strong>${escape(order.delivery.name)}</strong><br>${escape(order.delivery.email)} · ${escape(order.delivery.phone)}<br>${escape(order.delivery.address)}<br>${escape(order.delivery.city)}, ${escape(order.delivery.state)} ${escape(order.delivery.pin)}</p>
           <ul>${order.lines.map(line => `<li>${escape(line.name)}${line.size ? ` (${escape(line.size)})` : ""} × ${line.quantity}</li>`).join("")}</ul>
           ${order.paymentId ? `<p>Payment reference: ${escape(order.paymentId)}</p>` : ""}
+          ${deliveryControls(order)}
           </details>`).join("")}</div>
         <div class="d-flex gap-2 mt-3">${history.length ? '<button class="btn btn-outline-navy" type="button" data-gear-previous>Previous</button>' : ""}${next ? '<button class="btn btn-outline-navy" type="button" data-gear-next>Next</button>' : ""}</div>`;
       root.querySelector("[data-gear-previous]")?.addEventListener("click", () => { before = history.pop(); load(); }, { signal });
@@ -499,5 +608,27 @@ export async function mountGearOrders(root, signal) {
       if (!signal.aborted && status) status.textContent = error.message;
     }
   }
+  root.addEventListener("submit", async event => {
+    const form = event.target.closest("[data-gear-delivery]");
+    if (!form) return;
+    event.preventDefault();
+    const buttons = [...form.querySelectorAll("button")];
+    if (buttons.some(button => button.disabled)) return;
+    const status = form.querySelector("[role=status]");
+    const action = event.submitter?.value || "estimate";
+    const estimatedDelivery = form.elements.namedItem("estimatedDelivery").value;
+    buttons.forEach(button => { button.disabled = true; });
+    status.textContent = "Saving delivery update…";
+    try {
+      const { order } = await request(`/api/admin/shop-orders/${form.dataset.gearDelivery}`, { action, estimatedDelivery }, signal, "PATCH");
+      if (signal.aborted) return;
+      if (action === "estimate") status.textContent = "Estimated arrival updated.";
+      else form.outerHTML = deliveryControls(order);
+    } catch (error) {
+      if (!signal.aborted) status.textContent = error.message;
+    } finally {
+      buttons.forEach(button => { button.disabled = false; });
+    }
+  }, { signal });
   await load();
 }

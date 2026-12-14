@@ -56,9 +56,12 @@ async function providerRequest(config, path, body) {
 }
 
 const getOrder = (env, id) => env.DB.prepare("SELECT * FROM shop_orders WHERE id = ?").bind(id).first();
+const isPaymentTest = row => JSON.parse(row.lines_json).some(line => line.productId === gearPaymentTestProduct);
 const publicOrder = row => ({
   id: row.id, status: row.status, mode: row.mode, amount: row.total, currency: "INR", providerOrderId: row.provider_order_id,
-  paymentTest: JSON.parse(row.lines_json).some(line => line.productId === gearPaymentTestProduct)
+  paymentTest: isPaymentTest(row), createdAt: row.created_at, paidAt: row.paid_at, subtotal: row.subtotal, shipping: row.shipping,
+  items: JSON.parse(row.lines_json).map(({ productId, name, size, quantity, price }) => ({ productId, name, size, quantity, price })),
+  shippedAt: row.shipped_at ?? null, deliveredAt: row.delivered_at ?? null, estimatedDelivery: row.estimated_delivery ?? null
 });
 
 async function paymentTestAccess(request, env, config) {
@@ -134,11 +137,45 @@ async function validSignature(secret, signature, bytes) {
 }
 
 async function recordCapture(env, row, payment) {
-  if (payment?.order_id !== row.provider_order_id || !paymentIdPattern.test(payment.id) ||
-      payment.amount !== row.total || payment.currency !== "INR" || payment.status !== "captured") return false;
+  if (!matchesOrder(row, payment) || payment.status !== "captured") return false;
   await env.DB.prepare(`UPDATE shop_orders SET status = 'paid', payment_id = ?, paid_at = ?
     WHERE id = ? AND status = 'ready'`).bind(payment.id, Date.now(), row.id).run();
   return true;
+}
+
+function matchesOrder(row, payment) {
+  return payment?.order_id === row.provider_order_id && paymentIdPattern.test(payment.id) &&
+    payment.amount === row.total && payment.currency === "INR";
+}
+
+async function orderStatus(env, id) {
+  const row = await getOrder(env, id);
+  if (!row) return json({ error: "Order not found." }, 404);
+  if (row.status !== "ready") return json({ order: publicOrder(row) });
+  const config = settings(env);
+  if (!config || config.mode !== row.mode || !providerOrderPattern.test(row.provider_order_id)) {
+    return json({ order: publicOrder(row), paymentCheck: "unavailable" });
+  }
+  const now = Date.now();
+  const claimed = await env.DB.prepare(`UPDATE shop_orders SET payment_checked_at = ?
+    WHERE id = ? AND status = 'ready' AND (payment_checked_at IS NULL OR payment_checked_at <= ?) RETURNING id`)
+    .bind(now, id, now - 10_000).first();
+  if (!claimed) return json({ order: publicOrder(await getOrder(env, id)), paymentCheck: "checking" });
+  try {
+    const { items } = await providerRequest(config, `orders/${row.provider_order_id}/payments`);
+    if (!Array.isArray(items)) throw new Error("invalid_provider_payments");
+    const payments = items.filter(payment => matchesOrder(row, payment));
+    const captured = payments.find(payment => payment.status === "captured");
+    if (captured) await recordCapture(env, row, captured);
+    const pending = payments.some(payment => ["created", "authorized"].includes(payment.status));
+    const retryable = payments.length === items.length && payments.every(payment => payment.status === "failed");
+    return json({
+      order: publicOrder(await getOrder(env, id)),
+      paymentCheck: pending ? "processing" : retryable ? "unpaid" : "unavailable"
+    });
+  } catch {
+    return json({ order: publicOrder(await getOrder(env, id)), paymentCheck: "unavailable" });
+  }
 }
 
 async function verifyPayment(request, env) {
@@ -191,14 +228,48 @@ async function adminOrders(request, env, url) {
   const rows = results.slice(0, 30);
   const last = rows.at(-1);
   return json({ orders: rows.map(row => ({
-    ...publicOrder(row), createdAt: row.created_at, paidAt: row.paid_at, paymentId: row.payment_id,
+    ...publicOrder(row), paymentId: row.payment_id,
     lines: JSON.parse(row.lines_json), delivery: JSON.parse(row.delivery_json)
   })), next: results.length > 30 ? `${last.created_at}:${last.id}` : null });
 }
 
+async function updateDelivery(request, env, id) {
+  const user = await readCurrentUser(request, env);
+  if (!user?.isAdmin) return json({ error: "Admin access is required." }, user ? 403 : 401);
+  const row = await getOrder(env, id);
+  if (!row) return json({ error: "Order not found." }, 404);
+  if (row.status !== "paid" || row.mode !== "live" || isPaymentTest(row)) {
+    return json({ error: "Delivery updates are available for paid gear orders." }, 409);
+  }
+  let input;
+  try { input = await readRequestJson(request, 1024); }
+  catch { return json({ error: "The delivery update could not be read." }, 400); }
+  const { action, estimatedDelivery } = input;
+  if (!["estimate", "ship", "deliver"].includes(action) || typeof estimatedDelivery !== "string") {
+    return json({ error: "Choose a delivery update and enter a valid arrival date." }, 400);
+  }
+  if (estimatedDelivery) {
+    const date = new Date(estimatedDelivery);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(estimatedDelivery) ||
+        !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== estimatedDelivery) {
+      return json({ error: "Enter a valid estimated arrival date." }, 400);
+    }
+  }
+  const now = Date.now();
+  const updated = await env.DB.prepare(`UPDATE shop_orders SET
+      estimated_delivery = CASE WHEN ? = 'deliver' THEN estimated_delivery ELSE ? END,
+      shipped_at = CASE WHEN ? = 'ship' THEN COALESCE(shipped_at, ?) ELSE shipped_at END,
+      delivered_at = CASE WHEN ? = 'deliver' THEN COALESCE(delivered_at, ?) ELSE delivered_at END
+    WHERE id = ? AND status = 'paid' AND (delivered_at IS NULL OR ? = 'deliver')
+      AND (? <> 'deliver' OR shipped_at IS NOT NULL)
+    RETURNING *`).bind(action, estimatedDelivery || null, action, now, action, now, id, action, action).first();
+  return updated ? json({ order: publicOrder(updated) }) : json({ error: "Mark the order as shipped before marking it delivered. Refresh to see the latest status." }, 409);
+}
+
 export async function handleShopRequest(request, env, url) {
   const path = url.pathname;
-  if (!path.startsWith("/api/shop/") && path !== "/api/admin/shop-orders") return null;
+  const adminOrderId = /^\/api\/admin\/shop-orders\/([0-9a-f-]{36})$/.exec(path)?.[1];
+  if (!path.startsWith("/api/shop/") && path !== "/api/admin/shop-orders" && !adminOrderId) return null;
   try {
     if (path === "/api/shop/config" && request.method === "GET") {
       const config = settings(env);
@@ -213,11 +284,9 @@ export async function handleShopRequest(request, env, url) {
     if (path === "/api/shop/orders" && request.method === "POST") return await createOrder(request, env);
     if (path === "/api/shop/verify" && request.method === "POST") return await verifyPayment(request, env);
     if (path === "/api/admin/shop-orders" && request.method === "GET") return await adminOrders(request, env, url);
+    if (adminOrderId && request.method === "PATCH") return await updateDelivery(request, env, adminOrderId);
     const id = /^\/api\/shop\/orders\/([0-9a-f-]{36})$/.exec(path)?.[1];
-    if (id && request.method === "GET") {
-      const row = await getOrder(env, id);
-      return row ? json({ order: publicOrder(row) }) : json({ error: "Order not found." }, 404);
-    }
+    if (id && request.method === "GET") return await orderStatus(env, id);
     return json({ error: "Shop route not found." }, 404);
   } catch (error) {
     console.error("Shop request failed", error.name);
