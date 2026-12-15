@@ -1036,31 +1036,39 @@ function initialsAvatar(user) {
 
 if (featureOn("INSPECT_SHORTCUT_RESTRICTIONS") && main.dataset.staticPage !== "admin" && !/^\/admin(?:\.html)?\/?$/i.test(location.pathname)) {
   let isAdmin = false;
+  const lastReported = new Map();
   const editableField = target => target instanceof Element && (
     target.isContentEditable || target.closest("input, textarea, select")
   );
-  const blockWithCopyrightNotice = event => {
+  const block = (event, action) => {
     event.preventDefault();
-    showToast("Copyright notice. Please ask TREKKING before copying or reusing site content.", "error");
+    if (!event.isTrusted || event.repeat || !featureOn("ADMIN_PANEL", "ACCOUNTS")) return;
+    const now = performance.now();
+    if (now - (lastReported.get(action) ?? -Infinity) < 2000) return;
+    lastReported.set(action, now);
+    fetch("/api/site-activity", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      referrerPolicy: "no-referrer", keepalive: true,
+      body: JSON.stringify({ action, path: location.pathname })
+    }).catch(() => {});
   };
 
   window.addEventListener("trekking-auth-state", event => { isAdmin = event.detail?.user?.isAdmin === true; });
   document.addEventListener("contextmenu", event => {
-    if (!isAdmin && !editableField(event.target)) blockWithCopyrightNotice(event);
+    if (!isAdmin && !editableField(event.target)) block(event, "context_menu");
   }, true);
 
   document.addEventListener("copy", event => {
     if (isAdmin || editableField(event.target) || editableField(document.activeElement)) return;
     const selection = document.getSelection();
-    if (selection && !selection.isCollapsed) blockWithCopyrightNotice(event);
+    if (selection && !selection.isCollapsed) block(event, "copy");
   }, true);
 
   document.addEventListener("dragstart", event => {
     if (isAdmin || editableField(event.target) || !(event.target instanceof Element)) return;
     const selection = document.getSelection();
-    if (event.target.closest("img") || (selection && !selection.isCollapsed && selection.containsNode(event.target, true))) {
-      blockWithCopyrightNotice(event);
-    }
+    if (event.target.closest("img")) block(event, "image_drag");
+    else if (selection && !selection.isCollapsed && selection.containsNode(event.target, true)) block(event, "text_drag");
   }, true);
 
   document.addEventListener("keydown", event => {
@@ -1070,7 +1078,7 @@ if (featureOn("INSPECT_SHORTCUT_RESTRICTIONS") && main.dataset.staticPage !== "a
     const windowsShortcut = event.ctrlKey && !event.metaKey && !event.altKey
       && ((event.shiftKey && devTools) || (!event.shiftKey && key === "u"));
     const macShortcut = event.metaKey && event.altKey && !event.ctrlKey && (devTools || key === "u");
-    if (key === "f12" || windowsShortcut || macShortcut) blockWithCopyrightNotice(event);
+    if (key === "f12" || windowsShortcut || macShortcut) block(event, key === "u" ? "view_source" : "devtools");
   }, true);
 }
 
@@ -3420,6 +3428,7 @@ async function resolveBookingStatus(kind, signal) {
 }
 const adminSections = {
   forms: { title: "Submitted forms", icon: "inbox", description: "Review booking requests, enquiries, and newsletter signups." },
+  activity: { title: "Site activity", icon: "shield", description: "Review recent reports of blocked actions on public pages." },
   orders: { title: "Shop orders", icon: "bag-check", description: "Review gear purchases, payment status, and delivery details." },
   accounts: { title: "Accounts", icon: "people", description: "View members, check active sign-ins, and manage account access." },
   promotions: { title: "Offers & announcements", icon: "megaphone", description: "Publish an offer, coupon code, or announcement in the banner visitors see below the site header." },
@@ -3431,6 +3440,7 @@ const adminSections = {
 };
 const adminFeatureFlags = {
   forms: ["ADMIN_SUBMISSIONS"],
+  activity: ["INSPECT_SHORTCUT_RESTRICTIONS"],
   orders: [],
   accounts: ["ADMIN_ACCOUNTS"],
   promotions: ["OFFER_BANNER"],
@@ -3461,6 +3471,7 @@ function adminPage(section) {
   const page = new URLSearchParams(location.search).get("page");
   const reviewsSubmissions = section === "forms" || section === "photos";
   const screen = section === "forms" ? adminFormsMarkup()
+    : section === "activity" ? '<p class="admin-status" role="status" data-site-activity-status>Loading site activity…</p><div class="admin-submissions" data-site-activity-list></div>'
     : section === "orders" ? '<div data-gear-orders><p class="admin-status" role="status">Loading shop orders…</p></div>'
     : section === "chat" ? `${supportChatAlertMarkup()}<div data-support-chat></div>`
     : section === "promotions" ? '<div data-admin-promotion><p class="admin-status" role="status">Loading banner…</p></div>'
@@ -3498,7 +3509,7 @@ function adminPage(section) {
     <div class="content-panel">
       <header class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
         <div><span class="eyebrow">Site administration</span><h1 class="h2 mt-2 mb-2">${title}</h1><p class="mb-0">${description}</p></div>
-        ${reviewsSubmissions || section === "accounts" ? `<div class="admin-refresh-controls">${reviewsSubmissions ? '<span class="admin-refresh-countdown" data-admin-countdown aria-label="Live update connection status"></span>' : ""}<button class="btn btn-outline-navy" type="button" data-admin-refresh><i class="bi bi-arrow-clockwise me-2" aria-hidden="true"></i>Refresh</button></div>` : ""}
+        ${reviewsSubmissions || ["accounts", "activity"].includes(section) ? `<div class="admin-refresh-controls">${reviewsSubmissions ? '<span class="admin-refresh-countdown" data-admin-countdown aria-label="Live update connection status"></span>' : ""}<button class="btn btn-outline-navy" type="button" data-admin-refresh><i class="bi bi-arrow-clockwise me-2" aria-hidden="true"></i>Refresh</button></div>` : ""}
       </header>
       ${screen}
     </div>
@@ -4427,6 +4438,65 @@ function setupBookingAccess() {
     sessionUpdated = true;
     setUser(event.detail?.user || null);
   }, { signal: controller.signal });
+}
+
+const activityLabels = {
+  copy: "Copy selected text",
+  context_menu: "Open the right-click menu",
+  image_drag: "Drag an image",
+  text_drag: "Drag selected text",
+  view_source: "Use a View Source shortcut",
+  devtools: "Use a developer tools shortcut"
+};
+let adminActivityController;
+
+function setupAdminSiteActivity() {
+  const list = main.querySelector("[data-site-activity-list]");
+  const status = main.querySelector("[data-site-activity-status]");
+  const refresh = status && main.querySelector("[data-admin-refresh]");
+  adminActivityController = new AbortController();
+  const { signal } = adminActivityController;
+  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+  let loading = false;
+  const actor = event => event.email ? `${event.name || "Signed-in visitor"} (${event.email})` : "Anonymous visitor";
+
+  async function load() {
+    if (loading || signal.aborted) return;
+    loading = true;
+    try {
+      const response = await fetch(`/api/admin/site-activity${list ? "" : "?latest=1"}`, { cache: "no-store", signal });
+      if (!response.ok) throw new Error("Site activity could not be loaded.");
+      const { events } = await response.json();
+      if (signal.aborted) return;
+      const newest = events[0];
+      if (newest && newest.id > Number(siteSession.getItem("trekking-site-activity-seen"))) {
+        siteSession.setItem("trekking-site-activity-seen", String(newest.id));
+        showToast(`${actor(newest)} tried to ${activityLabels[newest.action].toLowerCase()} on ${newest.path}.`, "error");
+      }
+      if (list) {
+        list.innerHTML = events.map(event => {
+          const time = new Date(event.createdAt);
+          return `<article class="admin-submission-card">
+            <h2 class="h5 mb-1">${activityLabels[event.action]}</h2>
+            <p class="mb-1 text-break">${escapeHtml(actor(event))}</p>
+            <p class="small text-muted mb-0"><time datetime="${time.toISOString()}">${dateFormat.format(time)}</time> · ${escapeHtml(event.path)}</p>
+          </article>`;
+        }).join("");
+        status.textContent = events.length ? "" : "No recent activity has been reported.";
+      }
+    } catch {
+      if (status && !signal.aborted) status.textContent = "Site activity could not be loaded. Try refreshing.";
+    } finally {
+      loading = false;
+    }
+  }
+
+  refresh?.addEventListener("click", load, { signal });
+  const refreshIfVisible = () => { if (!document.hidden) load(); };
+  document.addEventListener("visibilitychange", refreshIfVisible, { signal });
+  const timer = window.setInterval(refreshIfVisible, 10_000);
+  signal.addEventListener("abort", () => window.clearInterval(timer), { once: true });
+  load();
 }
 
 function setupAdminAccounts() {
@@ -5419,6 +5489,7 @@ function revealSiteSection(root) {
 }
 
 function route() {
+  adminActivityController?.abort();
   pageMotionObserver?.disconnect();
   supportChatController?.abort();
   destinationWeatherController?.abort();
@@ -5687,6 +5758,7 @@ function route() {
     setupBookingAccess();
     if (featureOn("BOOKING_MAP")) setupBookingMap();
   }
+  if (admin && Object.hasOwn(adminSections, "activity")) setupAdminSiteActivity();
   if (admin === "forms") setupAdminDashboard();
   else if (admin === "photos") setupAdminPhotoReview();
   else if (admin === "accounts") setupAdminAccounts();
@@ -5728,7 +5800,7 @@ function route() {
       if (!signal.aborted) chat.textContent = "Live chat could not be loaded. Refresh to try again.";
     });
   }
-  else if (admin && admin !== "orders") setupSitePageEditor(admin);
+  else if (admin && !["orders", "activity"].includes(admin)) setupSitePageEditor(admin);
   if (path === "planner") {
     const previewNote = main.querySelector("#plannerForm .alert");
     if (previewNote) previewNote.textContent = "Your trip preferences will be saved securely as an enquiry. Submitting does not confirm a booking.";

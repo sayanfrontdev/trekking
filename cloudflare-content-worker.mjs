@@ -15,6 +15,7 @@ import { readRequestJson, RequestBodyTooLarge, sameOrigin } from "./functions/re
 import { messageDraftResponse } from "./functions/message-drafts.mjs";
 import { handleShopRequest } from "./functions/shop.mjs";
 import { serveSiteAsset, siteAssetName } from "./functions/site-assets.mjs";
+import { siteActivityResponse } from "./functions/site-activity.mjs";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -169,6 +170,9 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
     const url = new URL(request.url);
     if (disabledApiFeature(url, request.method)) return json({ error: "This feature is currently turned off." }, 404);
+    if (["/api/site-activity", "/api/admin/site-activity"].includes(url.pathname)) {
+      return siteActivityResponse(request, env, url.pathname.startsWith("/api/admin/"));
+    }
     const siteAsset = siteAssetName(url.pathname);
     if (siteAsset) return serveSiteAsset(request, siteAsset, {
       db: featureEnabled("REMOTE_SITE_CONTENT") ? env.DB : null, assets: env.ASSETS
