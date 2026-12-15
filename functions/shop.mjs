@@ -1,6 +1,7 @@
 import { calculateGearCart, gearPaymentTestCart, gearPaymentTestProduct } from "../shop-catalog.js";
 import { rateLimitReached, readCurrentUser } from "./auth.mjs";
 import { contactEmail, readBody, readRequestJson, sameOrigin } from "./request-input.mjs";
+import { shopReviews } from "./shop-reviews.mjs";
 
 const encoder = new TextEncoder();
 const orderIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -60,7 +61,7 @@ const isPaymentTest = row => JSON.parse(row.lines_json).some(line => line.produc
 const publicOrder = row => ({
   id: row.id, status: row.status, mode: row.mode, amount: row.total, currency: "INR", providerOrderId: row.provider_order_id,
   paymentTest: isPaymentTest(row), createdAt: row.created_at, paidAt: row.paid_at, subtotal: row.subtotal, shipping: row.shipping,
-  items: JSON.parse(row.lines_json).map(({ productId, name, size, quantity, price }) => ({ productId, name, size, quantity, price })),
+  items: JSON.parse(row.lines_json).map(({ productId, name, size, quantity, price, colour, colourName }) => ({ productId, name, size, quantity, price, colour, colourName })),
   shippedAt: row.shipped_at ?? null, deliveredAt: row.delivered_at ?? null, estimatedDelivery: row.estimated_delivery ?? null
 });
 
@@ -85,7 +86,8 @@ async function createOrder(request, env) {
   }
   if (input.paymentTest === true && config.mode !== "live") return paymentTestUnavailable();
 
-  const lines = JSON.stringify([...cart.lines].sort((a, b) => a.productId.localeCompare(b.productId) || a.size.localeCompare(b.size)));
+  const lines = JSON.stringify([...cart.lines].sort((a, b) => a.productId.localeCompare(b.productId) ||
+    a.size.localeCompare(b.size) || (a.colour || "").localeCompare(b.colour || "")));
   const shipping = JSON.stringify(delivery);
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(JSON.stringify([lines, shipping, cart.total, config.mode])));
   const hash = Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
@@ -330,6 +332,8 @@ export async function handleShopRequest(request, env, url) {
     }
     if (path === "/api/shop/webhook" && request.method === "POST") return await webhook(request, env);
     if (!sameOrigin(request)) return json({ error: "This request could not be verified." }, 403);
+    const reviewProductId = /^\/api\/shop\/products\/([a-z0-9-]+)\/reviews$/.exec(path)?.[1];
+    if (reviewProductId) return await shopReviews(request, env, url, reviewProductId);
     if (path === "/api/shop/orders" && request.method === "POST") return await createOrder(request, env);
     if (path === "/api/shop/verify" && request.method === "POST") return await verifyPayment(request, env);
     if (path === "/api/admin/shop-orders" && request.method === "GET") return await adminOrders(request, env, url);

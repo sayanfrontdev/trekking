@@ -2038,11 +2038,13 @@ function tripGuidePromptButtons() {
 const siteSearchPageAliases = {
   home: "homepage start journey finder",
   about: "about us company team local guides",
+  "blog/article": "first trek beginner preparation trail advice",
   booking: "book now reserve reservation booking form",
   contact: "contact us support help enquiry email",
   departures: "upcoming departures dates next trips",
   faq: "frequently asked questions help trip planning",
-  gallery: "images pictures photos",
+  gallery: "images pictures photos photographs landscapes",
+  "community-photos": "traveller travel community photos member gallery upload",
   packages: "tour packages all journeys tours",
   planner: "plan your trip trip planner itinerary enquiry",
   "legal/cancellation": "cancel a trip refund cancellation refund policy",
@@ -2050,19 +2052,34 @@ const siteSearchPageAliases = {
   "legal/privacy": "personal data privacy policy",
   "weekend-trips": "weekend escapes getaways short trips"
 };
-const siteSearchStopWords = new Set("a an about and are at can could do for from how i if in is it me my no of on or please show some such tell that the there this to was what when where which who will with would you your".split(" "));
-const siteSearchIcons = { Page: "file-earmark-text", Section: "list-ul", Destination: "geo-alt", Trip: "signpost-split", Article: "journal-text" };
+const siteSearchSectionAliases = {
+  "pack with purpose": "packing tips checklist what to bring what to pack essentials layers equipment"
+};
+const siteSearchStopWords = new Set("a an about and are at can could do find for from go how i if in is it me my of on or open please show some such take tell that the there this to was what when where which who will with would you your".split(" "));
+const siteSearchIcons = {
+  Page: "file-earmark-text", Section: "list-ul", Destination: "geo-alt", Trip: "signpost-split",
+  Article: "journal-text", Product: "bag", Image: "image", Hotel: "building", Video: "play-circle"
+};
+const siteSearchShortcuts = ["/destinations", "/tour-packages", "/shop", "/gallery", "/trip-planner", "/contact"];
+const siteSearchExtraPages = [
+  ["shop", "Gear Shop", "Shop outdoor equipment, hiking gear, trekking clothing, boots, packs and camping essentials."],
+  ["support-chat", "Live support chat", "Sign in to contact the trip team through private live support."],
+  ["trip-results", "Find a journey", "Browse and search trips by destination, season and travel style."],
+  ["journey-enquiry", "Journey enquiry", "Ask about a route, travel dates, current prices and trip inclusions."],
+  ["confirmation", "Booking status", "Open a booking from your account to check its status or payment."]
+];
 
 const cleanSearchText = text => (text || "").replace(/\s+/g, " ").trim();
 const normalizeSiteSearch = text => cleanSearchText(text).normalize("NFKD").replace(/\p{M}|['’]/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const siteSearchSlug = title => normalizeSiteSearch(title).replaceAll(" ", "-").slice(0, 100);
 
 function siteSearchHeadings(root) {
   const ids = new Set([...root.querySelectorAll("[id]")].map(element => element.id));
   return [...root.querySelectorAll("h2, h3, h4")].filter(heading => !heading.closest(
-    "[hidden], [aria-hidden='true'], .journey-card, .blog-card, .region-card, .swiper-slide"
+    "[hidden], [data-feature-off], [aria-hidden='true'], .journey-card, .blog-card, .region-card, .swiper-slide"
   )).flatMap(heading => {
     const title = cleanSearchText(heading.textContent);
-    const slug = normalizeSiteSearch(title).replaceAll(" ", "-").slice(0, 100);
+    const slug = siteSearchSlug(title);
     if (!slug) return [];
     if (!heading.id) {
       heading.id = `section-${slug}`;
@@ -2076,14 +2093,45 @@ function siteSearchHeadings(root) {
   });
 }
 
-function buildSiteSearchIndex() {
+function siteSearchAsset(source, kind = "image") {
+  if (!source) return null;
+  const url = parseUrl(resolveSiteAsset(source), `${location.origin}/`);
+  const asset = url?.origin === location.origin && /^\/(?:images|api\/site-assets)\/([a-z0-9_.-]+)$/i.exec(url.pathname);
+  const extension = kind === "video" ? /\.mp4$/i : /\.(?:jpe?g|png|webp|svg|avif|gif|ico)$/i;
+  return asset && extension.test(asset[1]) ? { key: asset[1], href: url.pathname + url.search } : null;
+}
+
+function buildSiteSearchIndex(gear = {}, hotelListings = []) {
   const entries = [];
+  const images = new Map();
   const template = document.createElement("template");
-  function addPage({ path, title, type = "Page", href = routeHref(path), html, aliases = "" }) {
+  const mediaWords = "image images photo photos photograph picture pictures";
+
+  function addImage(source, { title, parent, excerpt = "", aliases = "" } = {}) {
+    const asset = siteSearchAsset(source);
+    if (!asset) return;
+    const filename = asset.key.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+    const previous = images.get(asset.key);
+    if (previous) {
+      previous.aliases += ` ${title || ""} ${parent || ""} ${aliases}`;
+      return;
+    }
+    images.set(asset.key, {
+      title: title || filename.replace(/^\p{L}/u, letter => letter.toUpperCase()),
+      type: "Image", href: asset.href, thumbnail: asset.href, parent: parent || "Site images", excerpt,
+      aliases: `${mediaWords} ${filename} ${parent || ""} ${aliases}`
+    });
+  }
+
+  function addPage({ path, title, type = "Page", href = routeHref(path), html, aliases = "", prepare }) {
     const root = path === "" ? main : template.content;
-    if (root !== main) template.innerHTML = html;
+    if (root !== main) {
+      template.innerHTML = html;
+      prepare?.(root);
+      hideInactiveFeatures(root);
+    }
     const heading = cleanSearchText(root.querySelector("h1")?.textContent);
-    const excerpt = cleanSearchText(root.querySelector(".page-hero p, .hero-copy")?.textContent);
+    const excerpt = cleanSearchText(root.querySelector(".page-hero p, .gallery-hero-copy p, .hero-copy")?.textContent);
     entries.push({ title, type, href, excerpt, aliases: `${aliases} ${heading} ${href.replace(/[^a-zA-Z0-9]+/g, " ")}` });
     const seenTitles = new Set([normalizeSiteSearch(title), normalizeSiteSearch(heading)]);
     siteSearchHeadings(root).forEach(section => {
@@ -2096,56 +2144,131 @@ function buildSiteSearchIndex() {
         parent: title,
         href: `${href}#${encodeURIComponent(section.id)}`,
         excerpt: section.excerpt,
-        aliases: title
+        aliases: `${title} ${aliases} ${siteSearchSectionAliases[sectionTitle] || ""}`
       });
     });
+    root.querySelectorAll("img[src][alt]").forEach(img => {
+      if (!img.alt || img.closest("[hidden], [data-feature-off], [aria-hidden='true']")) return;
+      addImage(img.getAttribute("src"), { title: img.alt, parent: title });
+    });
+    const hero = root.querySelector(".page-hero")?.style.getPropertyValue("--page-image");
+    const heroSource = hero?.match(/^url\((["']?)(.+?)\1\)$/)?.[2];
+    addImage(heroSource, { title: `${title} cover image`, parent: title });
+  }
+
+  if (pageFeatureOn("gallery")) {
+    const gallery = document.createElement("template");
+    gallery.innerHTML = sitePageOverrides.get("gallery") || galleryPage();
+    for (const card of gallery.content.querySelectorAll("[data-gallery-index]")) {
+      const image = card.querySelector("img");
+      const title = cleanSearchText(card.querySelector(".gallery-card-title")?.textContent);
+      if (title) addImage(image?.getAttribute("src"), { title, parent: card.dataset.galleryRegion || "Gallery", excerpt: image?.alt, aliases: "gallery" });
+    }
+  }
+
+  for (const product of gear.gearProducts ?? []) {
+    const href = `/shop?${new URLSearchParams({ product: product.id })}`;
+    const category = gear.gearCategories.find(item => item.id === product.category)?.name ?? "";
+    const aliases = `gear shop equipment ${category} ${product.color} ${product.spec} ${product.sizes.join(" ")} ${product.colours?.map(colour => colour.name).join(" ") || ""}`;
+    const thumbnail = siteSearchAsset(product.image)?.href;
+    const [bestFor = "", featureDetails = ""] = product.details ?? [];
+    entries.push({ title: product.name, href, type: "Product", parent: category, thumbnail, excerpt: `${product.description} ${bestFor}`, aliases });
+    entries.push({ title: "Product details", href: `${href}#gear-detail-title`, type: "Section", parent: product.name, excerpt: featureDetails, aliases: product.name });
+    entries.push({ title: "Customer reviews", href: `${href}#gear-reviews-title`, type: "Section", parent: product.name, aliases: `${product.name} product rating stars` });
+    addImage(product.image, { title: `${product.name} photo`, parent: "Gear Shop", aliases });
+  }
+  entries.push({ title: "Shopping cart", href: "/shop?view=cart", type: "Page", parent: "Gear Shop", aliases: "basket bag checkout" });
+  for (const category of gear.gearCategories ?? []) {
+    entries.push({ title: category.name, href: `/shop?${new URLSearchParams({ category: category.id })}#gear-products`,
+      type: "Section", parent: "Gear Shop", aliases: `shop gear equipment ${category.id}` });
   }
 
   const excludedPages = new Set(["site-footer", "reset-password", "payment-success", "payment-failed"]);
   for (const [key, label] of cmsPages) {
-    if (excludedPages.has(key) || /^(?:destination|trip)\//.test(key)) continue;
+    if (excludedPages.has(key) || !pageFeatureOn(key) || /^(?:destination|trip)\//.test(key)) continue;
     const path = key === "home" ? "" : key;
     let html = path ? sitePageOverrides.get(key) || publicPageMarkup(path) : "";
     if (path === "about") html += aboutFieldNotesSection();
     if (path && !html) continue;
-    addPage({ path, title: key === "blog/article" ? articles[0].title : label, type: key === "blog/article" ? "Article" : "Page", html, aliases: siteSearchPageAliases[key] });
+    const title = { "community-photos": "Traveller photos" }[key] || (key === "blog/article" ? articles[0].title : label);
+    addPage({ path, title, type: key === "blog/article" ? "Article" : "Page", html, aliases: siteSearchPageAliases[key] });
   }
-  for (const destination of destinations) {
+  for (const [path, title, excerpt] of siteSearchExtraPages) {
+    if (pageFeatureOn(path)) entries.push({ title, href: routeHref(path), type: "Page", excerpt, aliases: excerpt });
+  }
+  if (pageFeatureOn("journey-enquiry")) {
+    for (const destination of destinations) {
+      entries.push({ title: `Enquire about ${destination.title}`, href: journeyEnquiryHref("destination", destination.slug),
+        type: "Page", parent: "Journey enquiry", aliases: "ask trip contact dates price" });
+    }
+  }
+  for (const destination of pageFeatureOn("destination") ? destinations : []) {
     const path = `destination/${destination.slug}`;
     addPage({ path, type: "Destination", title: destination.title, aliases: destination.sub, html: sitePageOverrides.get(path) || destinationDetail(destination.slug) });
+    if (featureOn("DESTINATION_WEATHER")) {
+      entries.push({ title: `${destination.title} weather`, href: `${routeHref(path)}#destination-weather`, type: "Section",
+        parent: destination.title, aliases: "current live weather forecast temperature wind conditions" });
+    }
+    if (pageFeatureOn("hotels")) {
+      addPage({ path: `hotels/${destination.slug}`, title: `Hotels and stays in ${destination.title}`, html: destinationHotelsPage(destination),
+        aliases: `hotel lodging accommodation lodge resort homestay ${destination.title}` });
+    }
   }
-  for (const trip of trips) {
+  for (const { destination, hotels } of hotelListings) {
+    for (const hotel of hotels) {
+      const href = `${routeHref(`hotels/${destination.slug}`)}#${hotelSectionId(hotel)}`;
+      entries.push({ title: hotel.name, type: "Hotel", parent: destination.title, href,
+        aliases: `hotel stay lodging accommodation ${destination.title}`, excerpt: hotel.address });
+      const photo = parseUrl(hotel.imageUrl);
+      if (photo?.protocol === "https:") {
+        entries.push({ title: `${hotel.name} photo`, type: "Image", parent: destination.title, href, thumbnail: photo.href,
+          aliases: `${mediaWords} hotel ${destination.title}`, excerpt: hotel.address });
+      }
+    }
+  }
+  for (const trip of pageFeatureOn("trip") ? trips : []) {
     const path = `trip/${trip.slug}`;
-    addPage({ path, type: "Trip", title: trip.title, href: tripDetailHref(trip.slug), aliases: `${trip.region} ${trip.category} ${trip.level} ${trip.styles?.join(" ") ?? ""}`, html: sitePageOverrides.get(path) || tripDetail(trip.slug) });
+    addPage({ path, type: "Trip", title: trip.title, href: tripDetailHref(trip.slug), aliases: `${trip.region} ${trip.category} ${trip.level} ${trip.styles?.join(" ") ?? ""}`,
+      html: sitePageOverrides.get(path) || tripDetail(trip.slug), prepare: root => finalizeTripDetail(root, trip) });
   }
-  for (const article of articles.slice(1)) {
+  for (const article of pageFeatureOn("blog") ? articles.slice(1) : []) {
     entries.push({ title: article.title, type: "Article", href: articleNoteHref(article), excerpt: article.excerpt, aliases: article.category });
+    addImage(article.image, { title: `${article.title} photo`, parent: "Journal" });
   }
+  if (featureOn("HOME_STORY_FILM")) {
+    const film = siteSearchAsset(heroFilmSource, "video");
+    if (film) entries.push({ title: "TREKKING film", type: "Video", parent: "Home page", href: film.href, aliases: "watch film cinematic video mountains story" });
+  }
+  for (const source of [...bundledMedia, ...Object.keys(siteAssetUrls)]) addImage(source);
+  entries.push(...images.values());
 
   return entries.map(entry => ({
     ...entry,
     searchableTitle: normalizeSiteSearch(entry.title),
     titleWords: new Set(normalizeSiteSearch(entry.title).split(" ")),
-    aliasWords: new Set(normalizeSiteSearch(entry.aliases).split(" ")),
+    aliasWords: new Set(normalizeSiteSearch(`${entry.aliases || ""} ${entry.type}`).split(" ")),
     contextWords: new Set(normalizeSiteSearch(entry.excerpt).split(" "))
   }));
 }
 
-function rankSiteSearch(index, question, limit = 6) {
+function rankSiteSearch(index, question, limit = 10) {
   const query = normalizeSiteSearch(question);
   if (!query) return [];
   const words = [...new Set(query.split(" "))];
   const keywords = words.filter(word => !siteSearchStopWords.has(word));
   const terms = keywords.length ? keywords : words;
+  const imageQuery = terms.some(term => /^(?:images?|photos?|pictures?|photographs?)$/.test(term));
   return index.map(entry => {
     let score = 0;
     let matches = 0;
     for (const term of terms) {
+      const singular = term.length > 3 && term.endsWith("s") ? term.slice(0, -1) : term;
+      const matchesTerm = set => set.has(term) || set.has(singular);
       let weight = 0;
-      if (entry.titleWords.has(term)) weight = 12;
-      else if ([...entry.titleWords].some(word => word.startsWith(term))) weight = 8;
-      else if (entry.aliasWords.has(term)) weight = entry.type === "Section" ? 3 : 6;
-      else if (term.length >= 3 && entry.contextWords.has(term)) weight = 2;
+      if (matchesTerm(entry.titleWords)) weight = 12;
+      else if (term.length >= 2 && [...entry.titleWords].some(word => word.startsWith(term))) weight = 8;
+      else if (matchesTerm(entry.aliasWords)) weight = entry.type === "Section" ? 3 : 6;
+      else if (term.length >= 3 && matchesTerm(entry.contextWords)) weight = 2;
       if (weight > 0) matches++;
       score += weight;
     }
@@ -2153,6 +2276,7 @@ function rankSiteSearch(index, question, limit = 6) {
     else if (entry.searchableTitle.startsWith(query)) score += 32;
     else if (entry.searchableTitle.includes(query)) score += 16;
     if (matches === terms.length && terms.length > 1) score += 18;
+    if (imageQuery && entry.type === "Image" && matches) score += 10;
     return { entry, score, matches };
   }).filter(result => result.matches >= Math.ceil(terms.length / 2) || result.score >= 32)
     .sort((a, b) => b.matches - a.matches || b.score - a.score || Number(a.entry.type === "Section") - Number(b.entry.type === "Section"))
@@ -2170,7 +2294,11 @@ function setupTripGuideSearch(form) {
   const header = document.querySelector(".site-header");
   const mobileTabs = document.querySelector(".app-tabbar");
   const viewport = window.visualViewport;
+  const events = new AbortController();
+  const hotelListings = new Map();
   let index;
+  let gear;
+  let refreshFrame;
   let matches = [];
   let active = -1;
 
@@ -2195,40 +2323,80 @@ function setupTripGuideSearch(form) {
     popup.style.setProperty("--trip-guide-results-height", `${Math.max(64, (opensUp ? roomAbove : roomBelow) - 66)}px`);
   }
 
-  function update() {
-    const query = input.value.trim();
-    if (!query) {
-      matches = [];
-      status.textContent = "";
-      close();
-      return;
+  function refreshIndex() {
+    if (events.signal.aborted) return;
+    index = null;
+    if (popup.hidden || refreshFrame !== undefined) return;
+    refreshFrame = requestAnimationFrame(() => {
+      refreshFrame = undefined;
+      if (!popup.hidden) update(true);
+    });
+  }
+
+  function loadHotels() {
+    if (!pageFeatureOn("hotels")) return;
+    for (const destination of destinations) {
+      if (hotelListings.has(destination.slug)) continue;
+      hotelListings.set(destination.slug, { destination, hotels: [] });
+      getDestinationHotels(destination.slug).then(hotels => {
+        hotelListings.set(destination.slug, { destination, hotels });
+        if (hotels.length) refreshIndex();
+      }).catch(() => hotelListings.delete(destination.slug));
     }
-    index ||= buildSiteSearchIndex();
-    matches = rankSiteSearch(index, query);
-    active = -1;
-    input.removeAttribute("aria-activedescendant");
-    const links = matches.map(({ title, type, parent, href }, position) => {
+  }
+
+  function searchIndex() {
+    return index ||= buildSiteSearchIndex(gear, destinations.flatMap(({ slug }) => hotelListings.get(slug) ?? []));
+  }
+
+  import("./shop-catalog.js").then(catalog => {
+    gear = catalog;
+    refreshIndex();
+  }).catch(() => {});
+
+  function update(keepSelection = false) {
+    const query = input.value.trim();
+    const previous = keepSelection === true ? matches[active] : undefined;
+    const entries = searchIndex();
+    matches = query ? rankSiteSearch(entries, query) : siteSearchShortcuts.flatMap(href => entries.find(entry => entry.href === href) ?? []);
+    active = previous ? matches.findIndex(({ href, type }) => href === previous.href && type === previous.type) : -1;
+    const links = matches.map(({ title, type, parent, href, thumbnail }, position) => {
       const link = document.createElement("a");
       link.href = href;
       link.tabIndex = -1;
       link.id = `tripGuideResult-${position}`;
       link.setAttribute("role", "option");
-      link.setAttribute("aria-selected", "false");
+      link.setAttribute("aria-selected", String(position === active));
       link.className = "trip-guide-result";
       link.innerHTML = `<i class="bi bi-${siteSearchIcons[type]}" aria-hidden="true"></i><span><strong></strong><small></small></span>`;
+      if (thumbnail) {
+        const image = document.createElement("img");
+        image.className = "trip-guide-thumbnail";
+        image.alt = "";
+        image.width = image.height = 36;
+        image.loading = "lazy";
+        image.referrerPolicy = "no-referrer";
+        image.addEventListener("error", () => image.remove(), { once: true });
+        image.src = thumbnail;
+        link.prepend(image);
+      }
       link.querySelector("strong").textContent = title;
       link.querySelector("small").textContent = parent ? `${type} · ${parent}` : type;
       return link;
     });
     options.replaceChildren(...links);
+    if (active >= 0) input.setAttribute("aria-activedescendant", links[active].id);
+    else input.removeAttribute("aria-activedescendant");
     empty.hidden = matches.length > 0;
+    popup.querySelector(".trip-guide-ask-option").hidden = !query;
     popup.hidden = false;
     fitPopup();
     input.setAttribute("aria-expanded", "true");
-    status.textContent = matches.length ? `${matches.length} site results available. Use the arrow keys to browse.` : "No site results. Ask AI to search by meaning.";
+    status.textContent = matches.length ? `${matches.length} site suggestions available. Use the arrow keys to browse.` : "No site results. Ask AI to search by meaning.";
   }
 
-  input.addEventListener("focus", update);
+  input.addEventListener("focus", () => { update(); loadHotels(); });
+  input.addEventListener("pointerdown", () => { if (popup.hidden) update(); });
   input.addEventListener("input", event => { if (!event.isComposing) update(); });
   input.addEventListener("compositionend", update);
   input.addEventListener("keydown", event => {
@@ -2247,9 +2415,9 @@ function setupTripGuideSearch(form) {
       const option = options.children[active];
       input.setAttribute("aria-activedescendant", option.id);
       option.scrollIntoView({ block: "nearest" });
-    } else if (event.key === "Enter" && !popup.hidden && active >= 0) {
+    } else if (event.key === "Enter" && !popup.hidden && (active >= 0 || (input.value.trim() && matches.length))) {
       event.preventDefault();
-      options.children[active].click();
+      options.children[Math.max(0, active)].click();
     }
   });
   form.addEventListener("focusout", event => {
@@ -2258,7 +2426,10 @@ function setupTripGuideSearch(form) {
   options.addEventListener("click", event => {
     if (event.target.closest(".trip-guide-result")) close();
   });
-  const events = new AbortController();
+  window.addEventListener("trekking-site-content", () => {
+    refreshIndex();
+    if (!popup.hidden) loadHotels();
+  }, { signal: events.signal });
   window.addEventListener("resize", fitPopup, { signal: events.signal });
   window.addEventListener("scroll", fitPopup, { signal: events.signal, passive: true });
   viewport?.addEventListener("resize", fitPopup, { signal: events.signal });
@@ -2270,13 +2441,16 @@ function setupTripGuideSearch(form) {
   form.addEventListener("submit", close);
   return {
     context(query) {
-      index ||= buildSiteSearchIndex();
+      const entries = searchIndex();
       return {
-        matches: rankSiteSearch(index, query),
-        catalog: index.filter(entry => entry.type !== "Section").map(({ title, type }) => `${type}: ${title}`)
+        matches: rankSiteSearch(entries, query, 6),
+        catalog: entries.filter(entry => !["Section", "Image", "Product", "Hotel"].includes(entry.type)).map(({ title, type }) => `${type}: ${title}`)
       };
     },
-    cleanup: () => events.abort()
+    cleanup() {
+      events.abort();
+      cancelAnimationFrame(refreshFrame);
+    }
   };
 }
 
@@ -2317,7 +2491,7 @@ function enhanceHomeHero() {
       <label for="tripGuideInput"><span class="trip-guide-symbol"><i class="bi bi-stars" aria-hidden="true"></i></span> Search the site with AI</label>
       <div class="trip-guide-search">
         <div class="trip-guide-input-row">
-          <input type="text" name="message" id="tripGuideInput" maxlength="2000" placeholder="Search destinations, trips, pages…" autocomplete="off" required role="combobox" aria-autocomplete="list" aria-controls="tripGuideResults" aria-expanded="false">
+          <input type="text" name="message" id="tripGuideInput" maxlength="2000" placeholder="Search pages, trips, gear, photos…" autocomplete="off" required role="combobox" aria-autocomplete="list" aria-controls="tripGuideResults" aria-expanded="false">
           <button class="btn btn-primary-navy trip-guide-submit" type="submit" aria-controls="aiChatPanel">Ask AI</button>
         </div>
         <div class="trip-guide-dropdown" hidden>
@@ -2571,11 +2745,8 @@ function destinationHotelsPage(destination) {
 }
 
 const destinationHotelRequests = new Map();
-async function loadDestinationHotels(slug, root) {
-  const status = root.querySelector("[data-hotel-status]");
-  const list = root.querySelector("[data-hotel-list]");
-  if (!status || !list) return;
-  status.textContent = "Loading hotel listings…";
+const hotelSectionId = hotel => `hotel-${siteSearchSlug(`${hotel.name} ${hotel.address}`)}`;
+function getDestinationHotels(slug) {
   if (!destinationHotelRequests.has(slug)) {
     const url = `${siteContentApiBase}/api/destination-hotels?${new URLSearchParams({ destination: slug })}`;
     destinationHotelRequests.set(slug, fetch(url, { signal: AbortSignal.timeout(10000) }).then(async response => {
@@ -2583,10 +2754,21 @@ async function loadDestinationHotels(slug, root) {
       const { hotels } = await response.json();
       if (!Array.isArray(hotels)) throw new Error("Invalid hotel listings");
       return hotels;
+    }).catch(error => {
+      destinationHotelRequests.delete(slug);
+      throw error;
     }));
   }
+  return destinationHotelRequests.get(slug);
+}
+
+async function loadDestinationHotels(slug, root) {
+  const status = root.querySelector("[data-hotel-status]");
+  const list = root.querySelector("[data-hotel-list]");
+  if (!status || !list) return;
+  status.textContent = "Loading hotel listings…";
   try {
-    const hotels = await destinationHotelRequests.get(slug);
+    const hotels = await getDestinationHotels(slug);
     if (!list.isConnected) return;
     list.innerHTML = hotels.map(hotel => {
       const phone = hotel.phone.replaceAll(" ", "");
@@ -2597,7 +2779,7 @@ async function loadDestinationHotels(slug, root) {
       const mapUrl = `https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: `${hotel.name}, ${hotel.address}` })}`;
       const name = escapeHtml(hotel.name);
       const phoneDetails = `<i class="bi bi-telephone" aria-hidden="true"></i><span><small>${escapeHtml(hotel.phoneLabel === "Phone" ? "Call property" : hotel.phoneLabel)}</small><strong>${escapeHtml(hotel.phone)}</strong></span>`;
-      return `<article class="hotel-card">
+      return `<article class="hotel-card" id="${escapeHtml(hotelSectionId(hotel))}">
         <div class="hotel-card-media">
           <i class="bi bi-building" aria-hidden="true"></i>
           ${photo?.protocol === "https:" ? `<img class="hotel-card-photo" src="${escapeHtml(photo.href)}" alt="Photo of ${name}" width="640" height="400" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}
@@ -2626,8 +2808,8 @@ async function loadDestinationHotels(slug, root) {
     });
     status.textContent = hotels.length ? "" : "There are no published hotel listings for this destination yet.";
     if (hotels.length) status.classList.add("visually-hidden");
+    revealSiteSection(list);
   } catch {
-    destinationHotelRequests.delete(slug);
     if (!status.isConnected) return;
     status.innerHTML = 'Hotel listings are temporarily unavailable. <button class="btn btn-outline-navy btn-sm ms-2" type="button">Try again</button>';
     status.querySelector("button").addEventListener("click", () => loadDestinationHotels(slug, root), { once: true });
@@ -5168,6 +5350,19 @@ function setupReviewSlider() {
   if (document.readyState === "complete") load();
   else window.addEventListener("load", load, { once: true });
 }
+function revealSiteSection(root) {
+  if (!location.hash || location.hash.startsWith("#/")) return;
+  let id;
+  try { id = decodeURIComponent(location.hash.slice(1)); } catch { return; }
+  const target = document.getElementById(id);
+  if (!target || !root.contains(target) || target.closest("[hidden], [data-feature-off]")) return;
+  const answer = target.closest(".accordion-item")?.querySelector(".accordion-collapse");
+  if (answer && !answer.classList.contains("show")) window.bootstrap?.Collapse?.getOrCreateInstance(answer, { toggle: false }).show();
+  requestAnimationFrame(() => {
+    if (target.isConnected) target.scrollIntoView({ block: "start", behavior: "instant" });
+  });
+}
+
 function route() {
   pageMotionObserver?.disconnect();
   supportChatController?.abort();
@@ -5247,8 +5442,10 @@ function route() {
     }
     import("./shop.js").then(({ mountGearShop, mountGearOrders }) => {
       if (signal.aborted) return;
-      if (path === "shop") mountGearShop(root, signal);
-      else mountGearOrders(root, signal);
+      if (path === "shop") {
+        mountGearShop(root, signal);
+        revealSiteSection(root);
+      } else mountGearOrders(root, signal);
     }).catch(() => {
       if (!signal.aborted) root.querySelector("[role=status]").textContent = "The shop could not be loaded. Refresh to try again.";
     });
@@ -5260,7 +5457,14 @@ function route() {
       if (signal.aborted) return;
       const options = { animations: featureOn("WEATHER_ANIMATIONS") };
       if (path === "destinations") mountDestinationsWeather(main, signal, options);
-      else mountDestinationWeather(main, parts[1], signal, options);
+      else {
+        mountDestinationWeather(main, parts[1], signal, options);
+        const weather = main.querySelector(".destination-weather");
+        if (weather) {
+          weather.id = "destination-weather";
+          revealSiteSection(weather);
+        }
+      }
     }).catch(() => {});
   }
   if (path === "contact" && pageFeatureOn("support-chat") && !main.querySelector('a[href="/support-chat"]')) {
@@ -5561,15 +5765,7 @@ function route() {
       if (field && searchParams.has(name)) field.value = searchParams.get(name);
     });
     requestAnimationFrame(() => searchForm?.scrollIntoView({ behavior: "smooth", block: "center" }));
-  } else if (location.hash && !location.hash.startsWith("#/")) {
-    const id = location.hash.slice(1);
-    const target = [...main.querySelectorAll("h2[id], h3[id], h4[id]")].find(element => encodeURIComponent(element.id) === id);
-    if (target) {
-      const answer = target.closest(".accordion-item")?.querySelector(".accordion-collapse");
-      if (answer && !answer.classList.contains("show")) window.bootstrap?.Collapse?.getOrCreateInstance(answer, { toggle: false }).show();
-      requestAnimationFrame(() => target.scrollIntoView({ block: "start", behavior: "instant" }));
-    }
-  }
+  } else revealSiteSection(main);
   if (path !== "admin") {
     loadSitePageOverride(path);
     loadSitePageOverride("site-footer");
@@ -6435,12 +6631,13 @@ function initializeAiChat() {
     const label = document.createElement("strong");
     label.textContent = "Related site results";
     const list = document.createElement("ul");
-    matches.slice(0, 3).forEach(({ title, href }) => {
+    matches.forEach(({ title, href, parent, type }) => {
       const link = document.createElement("a");
       link.textContent = title;
       link.href = href;
       const item = document.createElement("li");
       item.append(link);
+      if (type === "Section" && parent) item.append(` · ${parent}`);
       list.append(item);
     });
     bubble.append(label, list);
@@ -6523,7 +6720,7 @@ function initializeAiChat() {
     const question = trigger.dataset.aiPrompt;
     if (question) {
       if (panel.hidden) setOpen(true, trigger);
-      submitQuestion(question);
+      submitQuestion(question, trigger.closest(".trip-guide-prompts") ? tripGuideSearch?.context(question) : null);
     } else setOpen(panel.hidden, trigger);
   });
   document.addEventListener("submit", event => {

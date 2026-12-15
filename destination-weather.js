@@ -3,6 +3,8 @@ import { bookingDestinations } from "./booking-destinations.js";
 const indianTime = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const numbers = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 });
 const refreshDelay = 5 * 60_000;
+const retryDelay = 60_000;
+const lastEstimateAge = 3 * 60 * 60_000;
 const effectKey = "trekking-weather-effects";
 const conditionBase = code => typeof code === "string" ? code.split("_")[0] : "";
 
@@ -186,33 +188,48 @@ function bindWeatherEffects(toggle, effects, signal) {
 }
 
 function watchForecasts(slugs, signal, render) {
-  let updated = 0;
+  const lastForecasts = new Map();
+  let nextRefresh = 0;
   let loading = false;
+  let timer;
 
   async function refresh() {
-    if (loading || signal.aborted || document.hidden || Date.now() - updated < refreshDelay) return;
+    if (loading || signal.aborted || document.hidden) return;
+    clearTimeout(timer);
+    const wait = nextRefresh - Date.now();
+    if (wait > 0) {
+      timer = setTimeout(refresh, wait);
+      return;
+    }
     loading = true;
     try {
-      await Promise.all(slugs.map(async slug => {
+      const fresh = await Promise.all(slugs.map(async slug => {
         let weather = null;
         try {
-          const response = await fetch(`/api/destination-weather?${new URLSearchParams({ destination: slug })}`, { signal });
+          const response = await fetch(`/api/destination-weather?${new URLSearchParams({ destination: slug })}`, {
+            signal: AbortSignal.any?.([signal, AbortSignal.timeout(15_000)]) ?? signal
+          });
           if (response.ok) {
             const result = await response.json();
             if (Number.isFinite(result?.temperature) && Number.isFinite(Date.parse(result.time))) weather = result;
           }
         } catch { /* Each destination can fail independently. */ }
-        if (!signal.aborted) render(slug, weather);
+        if (signal.aborted) return false;
+        if (weather) lastForecasts.set(slug, weather);
+        const previous = lastForecasts.get(slug);
+        const usable = Math.abs(Date.now() - Date.parse(previous?.time)) < lastEstimateAge;
+        render(slug, weather ?? (usable ? { ...previous, stale: true } : null));
+        return Boolean(weather && !weather.stale);
       }));
+      nextRefresh = Date.now() + (fresh.every(Boolean) ? refreshDelay : retryDelay);
     } finally {
-      updated = Date.now();
       loading = false;
+      if (!signal.aborted && !document.hidden) timer = setTimeout(refresh, Math.max(retryDelay, nextRefresh - Date.now()));
     }
   }
 
-  const timer = setInterval(refresh, refreshDelay);
   document.addEventListener("visibilitychange", refresh, { signal });
-  signal.addEventListener("abort", () => clearInterval(timer), { once: true });
+  signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
   refresh();
 }
 
@@ -224,7 +241,7 @@ function renderReading(reading, weather) {
   const temperature = document.createElement("strong");
   temperature.textContent = `${numbers.format(weather.temperature)} °C`;
   const condition = document.createElement("span");
-  condition.textContent = [labelCondition(weather.condition), weather.temperature < 0 && "Below freezing"].filter(Boolean).join(" · ");
+  condition.textContent = [labelCondition(weather.condition), weather.temperature < 0 && "Below freezing", weather.stale && "Cached estimate"].filter(Boolean).join(" · ");
   if (reading.textContent !== temperature.textContent + condition.textContent) reading.replaceChildren(temperature, condition);
 }
 

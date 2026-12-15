@@ -1866,11 +1866,15 @@ html[data-theme="dark"] .site-header .navbar .navbar-nav > li > .nav-link.dropdo
 }
 .trip-guide-result:is(:hover, [aria-selected="true"]), .trip-guide-ask-option:is(:hover, :focus-visible) { color: var(--ink); background: var(--surface-soft); }
 .trip-guide-result i, .trip-guide-ask-option i { flex-shrink: 0; color: var(--navy); }
+.trip-guide-thumbnail { flex: none; inline-size: 2.25rem; block-size: 2.25rem; object-fit: cover; border-radius: .3rem; }
+.trip-guide-thumbnail + i { display: none; }
 .trip-guide-result span { min-width: 0; }
 .trip-guide-result strong { display: block; overflow-wrap: anywhere; font-size: .875rem; }
 .trip-guide-result small, .trip-guide-no-results { color: var(--muted); font-size: .8125rem; }
+#main-content :is(h2[id], h3[id], h4[id], [id^="hotel-"], #destination-weather, #gear-products) { scroll-margin-block-start: 6rem; }
 .trip-guide-no-results { margin: 0; padding: calc(8 * var(--design-px)) calc(10 * var(--design-px)); }
 .trip-guide-ask-option { color: var(--navy); font-size: .875rem; font-weight: 700; }
+.trip-guide-ask-option[hidden] { display: none; }
 .trip-guide-ask-option i:last-child { margin-inline-start: auto; }
 .ai-chat-search-results ul { display: grid; gap: calc(4 * var(--design-px)); margin: calc(4 * var(--design-px)) 0 0; padding-inline-start: calc(18 * var(--design-px)); }
 .ai-chat-search-results a { color: var(--navy); text-decoration: underline; }

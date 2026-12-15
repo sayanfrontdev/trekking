@@ -33,15 +33,53 @@ const catalog = [
   ["rapid-dry-towel", "Rapid Dry Trek Towel", "camp", 649, "Tan", "Medium", "A lightweight microfiber towel with a hanging loop for drying at camp."]
 ];
 
-export const gearProducts = catalog.map(([id, name, category, rupees, color, spec, description]) => ({
+const colourChoices = [
+  { id: "navy", name: "Navy", swatch: "#344669" },
+  { id: "burgundy", name: "Burgundy", swatch: "#713b4d" },
+  { id: "pine", name: "Pine green", swatch: "#375843" }
+];
+
+const productDetails = [
+  ["Multi-day load carrying", "Adjust the harness and use the padded hip belt to keep the load close. Lash bulky items to the external attachment points."],
+  ["Uneven hiking trails", "The padded mid-cut collar adds coverage around the ankle. A reinforced toe and lugged outsole are designed for rough ground."],
+  ["Wet-weather layering", "Adjust the hood and cuffs as conditions change. The drop-tail hem adds coverage at the back and the zip pockets are covered."],
+  ["Steep climbs and descents", "The pair collapses for packing. Cork grips and adjustable wrist straps help you set up a comfortable hold, and the tips are replaceable."],
+  ["Day hikes and short outings", "A ventilated back panel sits against your back. Keep bottles in the stretch pockets and small essentials in the front compartment."],
+  ["Everyday walks and light trails", "Breathable panels and cushioning suit longer walks. The low collar leaves more room around the ankle than a mid-cut boot."],
+  ["Cool mornings and layered trail wear", "Use the half-zip to let heat out and the high collar for extra coverage when you stop."],
+  ["Layering in cool conditions", "The sleeveless cut leaves your arms free and fits over a fleece. Zipped hand pockets keep small items close."],
+  ["Longer treks with bulky kit", "Use the floating lid and compression straps to adjust the load. The lower compartment gives separate access to packed gear."],
+  ["Trekking on rough ground", "The supportive mid-height collar, high-traction sole and weather-resistant upper suit mixed trail conditions."],
+  ["Cold starts and evenings at camp", "Quilted insulation and a high collar add warmth during stops. The full-length zip makes the jacket easy to layer."],
+  ["Adjusting pole length on the trail", "The aluminium poles come as a pair. Quick-lock levers make adjustments easy to reach."],
+  ["Two-person camping", "The dome is freestanding. Use the separate rainfly for coverage and the mesh panels for ventilation."],
+  ["Overnight camping", "A drawcord hood and draft collar reduce openings around the head and shoulders. The compression sack is included."],
+  ["An extra layer between you and the ground", "The closed-cell foam mat has a textured surface and rolls up for packing."],
+  ["Carrying water on the trail", "The stainless-steel bottle holds 750 mL. The screw-top lid has a loop for carrying it by hand."],
+  ["Hands-free lighting around camp", "Adjust the headband and choose a brightness setting for the task. The lamp is rechargeable via USB."],
+  ["Sunny walks and exposed trails", "The wide bill and neck flap add coverage. Adjust the fit before setting out."],
+  ["Cushioning inside hiking footwear", "The merino-blend socks have a reinforced heel and toe and a band around the arch. Sold as a pair."],
+  ["Cold mornings and campsite tasks", "Adjust the wrist cuffs for coverage. The soft-lined gloves have textured palms for grip."],
+  ["Organising a trekking pack", "Three graduated sizes let you pack spare clothes and small items separately. Each bag closes with a roll top."],
+  ["Hot drinks at camp", "The 350 mL mug has a wide opening and a full-size handle for holding it."],
+  ["Keeping small essentials together", "Use the zippered pouch to organise your own supplies. The pouch is sold empty."],
+  ["Travel and campsite wash-ups", "The lightweight microfiber towel has a loop so it can hang while drying."],
+];
+
+export const gearProducts = catalog.map(([id, name, category, rupees, color, spec, description], index) => ({
   id, name, category, price: rupees * 100, color, spec, description, image: `/images/gear-${id}.webp`,
+  details: productDetails[index],
+  colours: [{ id: "", name: color }, ...colourChoices.filter(choice =>
+    !((choice.id === "navy" && /blue/i.test(color)) || (choice.id === "pine" && /green|olive/i.test(color)))
+  ).slice(0, 2)],
   sizes: category === "footwear" && spec === "UK sizing" ? ["UK 5", "UK 6", "UK 7", "UK 8", "UK 9", "UK 10", "UK 11"] :
     spec === "Unisex" ? ["XS", "S", "M", "L", "XL"] : []
 }));
 
 const byId = new Map(gearProducts.map(product => [product.id, product]));
 export const gearProduct = id => byId.get(id);
-export const gearLineKey = line => [line.productId, line.size].join(":");
+export const gearColour = (product, id = "") => product?.colours.find(option => option.id === id);
+export const gearLineKey = line => [line.productId, line.size, ...(line.colour ? [line.colour] : [])].join(":");
 export const gearFreeShipping = 300_000;
 const gearShipping = 14_900;
 
@@ -60,12 +98,14 @@ export function calculateGearCart(items) {
   for (const item of items) {
     const product = gearProduct(item?.productId);
     const size = item?.size ?? "";
+    const colour = gearColour(product, item?.colour ?? "");
     const quantity = item?.quantity;
-    if (!product || (product.sizes.length ? !product.sizes.includes(size) : size !== "") ||
+    if (!product || !colour || (product.sizes.length ? !product.sizes.includes(size) : size !== "") ||
         !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10) {
-      throw new Error("Check the size and quantity of each item in your cart.");
+      throw new Error("Check the colour, size, and quantity of each item in your cart.");
     }
-    const line = { productId: product.id, size, quantity, price: product.price, name: product.name };
+    const line = { productId: product.id, size, quantity, price: product.price, name: product.name,
+      ...(colour.id ? { colour: colour.id, colourName: colour.name } : {}) };
     const key = gearLineKey(line);
     if (lines.has(key)) throw new Error("Combine matching items into one cart line.");
     lines.set(key, line);

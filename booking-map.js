@@ -71,7 +71,7 @@ function renderWeather(container, weather) {
     item.append(element("dt", label), element("dd", `${numbers.format(value)}${unit}`));
     details.append(item);
   }
-  const time = element("time", `Estimate for ${localTime.format(new Date(weather.time))} IST`);
+  const time = element("time", `${weather.stale ? "Cached estimate" : "Estimate"} for ${localTime.format(new Date(weather.time))} IST`);
   time.dateTime = weather.time;
   container.replaceChildren(summary, details, time);
 }

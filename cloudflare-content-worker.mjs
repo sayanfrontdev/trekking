@@ -171,7 +171,7 @@ export default {
     const shop = await handleShopRequest(request, env, url);
     if (shop) return shop;
     if (url.pathname === "/api/booking-map-config" && request.method === "GET") return getBookingMapConfig({ env });
-    if (url.pathname === "/api/destination-weather") return handleDestinationWeather(request.method, url);
+    if (url.pathname === "/api/destination-weather") return handleDestinationWeather(request.method, url, caches.default);
     if (["/api/site-promotion", "/api/admin/site-promotion"].includes(url.pathname)) {
       const admin = url.pathname.startsWith("/api/admin/");
       if (admin) {
@@ -367,7 +367,7 @@ export default {
           headers: {
             ...corsHeaders,
             "Content-Type": rows[0].mime_type,
-            "Cache-Control": "public, max-age=31536000, immutable",
+            "Cache-Control": /^gear-[a-z0-9-]+\.webp$/.test(assetKey) ? "public, max-age=300" : "public, max-age=31536000, immutable",
             "X-Content-Type-Options": "nosniff"
           }
         });

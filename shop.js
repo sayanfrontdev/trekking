@@ -1,4 +1,4 @@
-import { calculateGearCart, gearCategories, gearFreeShipping, gearLineKey, gearPaymentTestCart, gearProduct, gearProducts } from "./shop-catalog.js";
+import { calculateGearCart, gearCategories, gearColour, gearFreeShipping, gearLineKey, gearPaymentTestCart, gearProduct, gearProducts } from "./shop-catalog.js";
 
 const pageSize = 8;
 const cartKey = "trekking-gear-cart";
@@ -70,7 +70,8 @@ function navMarkup(view, savedOrder) {
 }
 
 function imageMarkup(product, loading = "lazy") {
-  return `<img src="${product.image}" alt="${escape(`${product.name} in ${product.color.toLowerCase()}`)}" loading="${loading}" width="362" height="362">`;
+  const source = `/api/site-assets/${product.image.split("/").pop()}`;
+  return `<img src="${source}" data-gear-original="${product.image}" alt="${escape(`${product.name} in ${product.color.toLowerCase()}`)}" loading="${loading}" width="362" height="362">`;
 }
 
 function productCard(product) {
@@ -170,19 +171,215 @@ function productMarkup(product) {
   return `<div class="gear-container">
     <nav class="gear-breadcrumb" aria-label="Product breadcrumb"><a href="/shop">Gear Shop</a>${icon("chevron-right")}<a href="${shopUrl({ category: product.category })}">${categoryName(product.category)}</a></nav>
     <article class="gear-detail">
-      <div class="gear-detail-image">${imageMarkup(product, "eager")}<img class="gear-photo-mark" src="/images/logo.svg" width="94" height="27" alt=""></div>
+      <div class="gear-detail-gallery"><div class="gear-detail-image" data-gear-photo>
+        ${imageMarkup(product, "eager")}<canvas class="gear-colour-preview" aria-hidden="true" hidden></canvas>
+        <img class="gear-photo-mark" src="/images/logo.svg" width="94" height="27" alt="">
+      </div></div>
       <div class="gear-detail-copy"><p class="gear-product-type">TREKKING <span aria-hidden="true">·</span> ${product.spec}</p><h1>${product.name}</h1>
-      <p class="gear-detail-price">${price(product.price)}</p><p>${product.description}</p>
-      <dl class="gear-specs"><div><dt>Colour</dt><dd>${product.color}</dd></div><div><dt>Specification</dt><dd>${product.spec}</dd></div></dl>
+      <p class="gear-detail-price">${price(product.price)}</p><p>${escape(product.description)}</p>
       <form class="gear-add-form" data-gear-product="${product.id}">
+        <fieldset class="gear-colour-picker">
+          <legend>Colour <span aria-live="polite" data-gear-colour-name>${escape(product.color)}</span></legend>
+          <div class="gear-colour-options">${product.colours.map(colour => `<label>
+            <input type="radio" name="colour" value="${colour.id}"${!colour.id ? " checked" : ""}>
+            <span>${colour.swatch ? `<i style="--gear-swatch:${colour.swatch}" aria-hidden="true"></i>` : ""}${escape(colour.name)}</span>
+          </label>`).join("")}</div>
+          <p class="gear-colour-note" data-gear-colour-note hidden>Digital colour preview. The actual shade may vary.</p>
+        </fieldset>
         ${product.sizes.length ? `<label for="gear-size">Size</label><select id="gear-size" name="size" required><option value="">Choose a size</option>${product.sizes.map(size => `<option>${size}</option>`).join("")}</select>` : ""}
         <label for="gear-quantity">Quantity</label><input id="gear-quantity" name="quantity" type="number" min="1" max="10" value="1" required>
         <div class="gear-buy-actions"><button type="submit" class="gear-button" value="add">${icon("bag-plus")} Add to cart</button><button type="submit" class="gear-button gear-button-outline" value="buy">Buy now</button></div>
       </form>
       <p class="gear-delivery-note">${icon("truck")} Delivery within India. Free shipping on orders of ${price(gearFreeShipping)} or more.</p></div>
     </article>
+    <section class="gear-product-details" aria-labelledby="gear-detail-title">
+      <h2 id="gear-detail-title">Product details</h2>
+      <dl class="gear-specs">
+        <div><dt>Best for</dt><dd>${escape(product.details[0])}</dd></div>
+        <div><dt>Specification</dt><dd>${escape(product.spec)}</dd></div>
+      </dl>
+      <p>${escape(product.details[1])}</p>
+    </section>
+    ${reviewMarkup()}
     <section class="gear-related" aria-labelledby="gear-related-title"><h2 id="gear-related-title">More ${categoryName(product.category).toLowerCase()}</h2><div class="gear-product-grid">${similar.map(productCard).join("")}</div></section>
   </div>`;
+}
+
+function mountProductPhoto(root, product, signal) {
+  const frame = root.querySelector("[data-gear-photo]");
+  const gallery = frame.parentElement;
+  const image = frame.querySelector("[data-gear-original]");
+  const canvas = frame.querySelector("canvas");
+  const form = root.querySelector("[data-gear-product]");
+  const name = form.querySelector("[data-gear-colour-name]");
+  const note = form.querySelector("[data-gear-colour-note]");
+  let original;
+
+  function previewColour() {
+    const option = gearColour(product, form.elements.colour.value);
+    const isPreview = Boolean(option.swatch);
+    name.textContent = option.name;
+    image.alt = `${product.name} in ${option.name.toLowerCase()}${isPreview ? " (digital preview)" : ""}`;
+    note.hidden = !isPreview;
+    canvas.hidden = true;
+    if (!isPreview || !image.naturalWidth) return;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return;
+    if (!original) {
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      context.drawImage(image, 0, 0);
+      original = context.getImageData(0, 0, canvas.width, canvas.height);
+    }
+    const preview = context.createImageData(original);
+    const pixels = original.data;
+    const tint = option.swatch.slice(1).match(/../g).map(pair => parseInt(pair, 16));
+    const corner = (canvas.width - 1) * 4;
+    const backdrop = [0, 1, 2].map(channel => (pixels[channel] + pixels[corner + channel]) / 2);
+    for (let pixel = 0; pixel < pixels.length; pixel += 4) {
+      const r = pixels[pixel], g = pixels[pixel + 1], b = pixels[pixel + 2];
+      const lightness = r * .2126 + g * .7152 + b * .0722;
+      const distance = Math.hypot(r - backdrop[0], g - backdrop[1], b - backdrop[2]);
+      const blend = Math.min(1, Math.max(0, (distance - 35) / 85)) * Math.min(1, Math.max(0, (240 - lightness) / 68));
+      for (let channel = 0; channel < 3; channel++) {
+        const shaded = Math.min(255, Math.max(0, tint[channel] + (lightness - 95) * .65));
+        preview.data[pixel + channel] = pixels[pixel + channel] * (1 - blend) + shaded * blend;
+      }
+      preview.data[pixel + 3] = pixels[pixel + 3];
+    }
+    context.putImageData(preview, 0, 0);
+    canvas.hidden = false;
+  }
+
+  form.addEventListener("change", event => {
+    if (event.target.name === "colour") previewColour();
+  }, { signal });
+  image.addEventListener("load", () => { original = null; previewColour(); }, { signal });
+  previewColour();
+
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const resetTilt = () => frame.style.removeProperty("transform");
+  gallery.addEventListener("pointermove", event => {
+    if (motion.matches || event.pointerType !== "mouse") return;
+    const bounds = gallery.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) / bounds.width - .5;
+    const y = (event.clientY - bounds.top) / bounds.height - .5;
+    frame.style.transform = `translate3d(${x * 12}px, ${y * 12}px, 0) rotateX(${-y * 14}deg) rotateY(${x * 14}deg)`;
+  }, { passive: true, signal });
+  gallery.addEventListener("pointerleave", resetTilt, { signal });
+  motion.addEventListener("change", resetTilt, { signal });
+}
+
+function reviewMarkup() {
+  return `<section class="gear-reviews" aria-labelledby="gear-reviews-title" data-gear-reviews>
+    <h2 id="gear-reviews-title">Customer reviews</h2>
+    <div class="gear-reviews-layout">
+      <div>
+        <p class="gear-review-summary" data-gear-review-summary aria-live="polite">Loading reviews…</p>
+        <ol class="gear-review-list" data-gear-review-list></ol>
+        <button type="button" class="gear-button gear-button-outline" data-gear-review-more hidden>More reviews</button>
+        <button type="button" class="gear-button gear-button-outline" data-gear-review-retry hidden>Retry reviews</button>
+      </div>
+      <div>
+        <p data-gear-review-guest hidden><button type="button" class="gear-button gear-button-outline" data-open-auth>Sign in to review</button></p>
+        <form class="gear-review-form" hidden>
+          <h3 data-gear-review-heading>Write a review</h3>
+          <fieldset><legend>Your rating</legend><div class="gear-rating-options">
+          ${[1, 2, 3, 4, 5].map(rating => `<label><input type="radio" name="rating" value="${rating}" aria-label="${rating} ${rating === 1 ? "star" : "stars"}" required><span aria-hidden="true">★</span></label>`).join("")}
+          </div></fieldset>
+          <label for="gear-review-body">Your review</label>
+          <textarea id="gear-review-body" name="body" rows="4" minlength="10" maxlength="1200" required></textarea>
+          <button type="submit" class="gear-button">Save review</button>
+        </form>
+        <p class="gear-checkout-status" data-gear-review-status role="status"></p>
+      </div>
+    </div>
+  </section>`;
+}
+
+function mountProductReviews(root, product, signal) {
+  const section = root.querySelector("[data-gear-reviews]");
+  const form = section.querySelector("form");
+  const summary = section.querySelector("[data-gear-review-summary]");
+  const list = section.querySelector("[data-gear-review-list]");
+  const status = section.querySelector("[data-gear-review-status]");
+  const more = section.querySelector("[data-gear-review-more]");
+  const retry = section.querySelector("[data-gear-review-retry]");
+  const endpoint = `/api/shop/products/${product.id}/reviews`;
+  let next;
+  let generation = 0;
+
+  function stars(rating) {
+    const count = Math.round(rating);
+    return `<span class="gear-stars" aria-hidden="true">${"★".repeat(count)}${"☆".repeat(5 - count)}</span>`;
+  }
+
+  function paint(result, append) {
+    summary.innerHTML = result.count
+      ? `${stars(result.average)} <strong>${result.average.toFixed(1)} out of 5</strong> · ${result.count} ${result.count === 1 ? "review" : "reviews"}`
+      : "No reviews yet.";
+    const markup = result.reviews.map(review => `<li>
+      <div class="gear-review-meta"><strong>${escape(review.name)}</strong><span>${orderDateText(review.updatedAt)}</span></div>
+      <div>${stars(review.rating)}<span class="visually-hidden">${review.rating} out of 5 stars</span></div>
+      <p>${escape(review.body)}</p>
+    </li>`).join("");
+    if (append) list.insertAdjacentHTML("beforeend", markup);
+    else {
+      list.innerHTML = markup;
+      section.querySelector("[data-gear-review-guest]").hidden = result.signedIn;
+      form.hidden = !result.signedIn;
+      form.querySelector("[data-gear-review-heading]").textContent = result.mine ? "Edit your review" : "Write a review";
+      form.elements.rating.value = result.mine?.rating ?? "";
+      form.elements.body.value = result.mine?.body ?? "";
+    }
+    next = result.next;
+    more.hidden = next === null;
+    retry.hidden = true;
+  }
+
+  async function load(offset) {
+    const version = ++generation;
+    more.disabled = retry.disabled = true;
+    try {
+      const result = await request(offset ? `${endpoint}?offset=${offset}` : endpoint, null, signal);
+      if (!signal.aborted && version === generation) paint(result, Boolean(offset));
+    } catch {
+      if (!signal.aborted && version === generation) {
+        if (offset) status.textContent = "More reviews could not be loaded. Please try again.";
+        else {
+          summary.textContent = "Reviews are temporarily unavailable.";
+          retry.hidden = false;
+        }
+      }
+    } finally {
+      if (version === generation) more.disabled = retry.disabled = false;
+    }
+  }
+
+  more.addEventListener("click", () => { status.textContent = ""; load(next); }, { signal });
+  retry.addEventListener("click", () => load(), { signal });
+  window.addEventListener("trekking-auth-state", () => load(), { signal });
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = form.querySelector("button");
+    if (button.disabled) return;
+    const version = ++generation;
+    button.disabled = more.disabled = true;
+    status.textContent = "Saving review…";
+    try {
+      const result = await request(endpoint, { rating: Number(form.elements.rating.value), body: form.elements.body.value }, signal);
+      if (!signal.aborted && version === generation) {
+        paint(result, false);
+        status.textContent = "Review saved.";
+      }
+    } catch (error) {
+      if (!signal.aborted && version === generation) status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+      if (version === generation) more.disabled = false;
+    }
+  }, { signal });
+  load();
 }
 
 function totalsMarkup(cart) {
@@ -197,7 +394,7 @@ function cartMarkup(cart, props) {
       return `<li class="gear-cart-row">
         <a href="${shopUrl({ product: product.id })}" class="gear-cart-image" tabindex="-1" aria-hidden="true">${imageMarkup(product)}</a>
         <div class="gear-cart-copy"><h2><a href="${shopUrl({ product: product.id })}">${product.name}</a></h2>
-        <p>${product.color}${line.size ? ` · ${line.size}` : ""}</p>
+        <p>${escape(line.colourName || product.color)}${line.size ? ` · ${line.size}` : ""}</p>
         ${props ? `<label class="visually-hidden" for="gear-line-${index}">Quantity for ${product.name}${line.size ? ` (${line.size})` : ""}</label>
         <select id="gear-line-${index}" data-gear-line="${index}">${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}"${line.quantity === i + 1 ? " selected" : ""}>${i + 1}</option>`).join("")}</select>
         <button class="gear-link-button" type="button" data-gear-remove="${index}" aria-label="Remove ${product.name}${line.size ? ` (${line.size})` : ""}">Remove</button>`
@@ -305,7 +502,7 @@ function orderReceipt(order, paymentCheck) {
       ${order.items?.length ? `<ul class="gear-receipt-items">${order.items.map(line => {
         const product = gearProduct(line.productId);
         return `<li>${product ? `<span class="gear-receipt-thumb">${imageMarkup(product)}</span>` : ""}
-          <div><strong>${escape(line.name)}</strong><span>${line.size ? `${escape(line.size)} · ` : ""}Qty ${escape(line.quantity)}</span></div>
+          <div><strong>${escape(line.name)}</strong><span>${[line.colourName, line.size, `Qty ${line.quantity}`].filter(Boolean).map(escape).join(" · ")}</span></div>
           <strong>${price(line.price * line.quantity)}</strong></li>`;
       }).join("")}</ul>` : ""}
       ${totalsMarkup({ subtotal: order.subtotal ?? order.amount, shipping: order.shipping ?? 0, total: order.amount })}
@@ -335,6 +532,10 @@ export function mountGearShop(root, signal) {
   root.innerHTML = `${navMarkup(view, lastOrder?.id)}<div data-gear-view></div><p class="gear-toast" role="status" data-gear-feedback></p>`;
   const content = root.querySelector("[data-gear-view]");
   const feedback = root.querySelector("[data-gear-feedback]");
+  root.addEventListener("error", event => {
+    const original = event.target.dataset?.gearOriginal;
+    if (original && event.target.getAttribute("src") !== original) event.target.src = original;
+  }, { capture: true, signal });
   let feedbackTimer;
   const notify = message => {
     feedback.textContent = message;
@@ -343,15 +544,15 @@ export function mountGearShop(root, signal) {
   };
   signal.addEventListener("abort", () => clearTimeout(feedbackTimer), { once: true });
   const saveCart = () => { saveStored(cartKey, items); updateCartCount(); };
-  const add = (id, quantity = 1, size = "") => {
+  const add = (id, quantity = 1, size = "", colour = "") => {
     const current = gearProduct(id);
-    if (!current) return false;
-    const key = gearLineKey({ productId: id, size });
+    if (!gearColour(current, colour)) return false;
+    const key = gearLineKey({ productId: id, size, colour });
     const existing = items.find(item => gearLineKey(item) === key);
     if (existing && existing.quantity + quantity > 10) { notify("You can add up to 10 of each item and size."); return false; }
     if (!existing && items.length >= 24) { notify("Your cart can hold up to 24 different items."); return false; }
     if (existing) existing.quantity += quantity;
-    else items.push({ productId: id, quantity, size });
+    else items.push({ productId: id, quantity, size, ...(colour ? { colour } : {}) });
     saveCart();
     notify(`Added ${current.name} to your cart.`);
     return true;
@@ -361,7 +562,7 @@ export function mountGearShop(root, signal) {
   };
 
   function rememberOrder(order) {
-    lastOrder = { id: order.id, items: items.map(({ productId, quantity, size }) => ({ productId, quantity, size })) };
+    lastOrder = { id: order.id, items: order.items.map(({ productId, quantity, size, colour }) => ({ productId, quantity, size, colour })) };
     saveStored(orderKey, lastOrder);
   }
   function clearPaidItems(order) {
@@ -464,7 +665,7 @@ export function mountGearShop(root, signal) {
       if (button.disabled) return;
       const message = form.querySelector("[data-gear-payment-status]");
       const delivery = Object.fromEntries(new FormData(form));
-      const payloadItems = cart.lines.map(({ productId, quantity, size }) => ({ productId, quantity, size }));
+      const payloadItems = cart.lines.map(({ productId, quantity, size, colour }) => ({ productId, quantity, size, colour }));
       attemptId ||= crypto.randomUUID();
       button.disabled = true;
       message.textContent = "Creating your order…";
@@ -591,7 +792,7 @@ export function mountGearShop(root, signal) {
     if (!form.matches("[data-gear-product]")) return;
     event.preventDefault();
     const values = new FormData(form);
-    if (add(form.dataset.gearProduct, Number(values.get("quantity")), values.get("size") || "") && event.submitter?.value === "buy") {
+    if (add(form.dataset.gearProduct, Number(values.get("quantity")), values.get("size") || "", values.get("colour") || "") && event.submitter?.value === "buy") {
       location.assign(shopUrl({ view: "checkout" }));
     }
   }, { signal });
@@ -608,7 +809,11 @@ export function mountGearShop(root, signal) {
   else if (view === "order") renderOrder();
   else if (view === "product") {
     content.innerHTML = productMarkup(product);
-    if (product) document.title = `${product.name} | TREKKING Gear`;
+    if (product) {
+      document.title = `${product.name} | TREKKING Gear`;
+      mountProductPhoto(content, product, signal);
+      mountProductReviews(content, product, signal);
+    }
   } else content.innerHTML = catalogMarkup(params);
 }
 
@@ -647,7 +852,10 @@ export async function mountGearOrders(root, signal) {
           <summary><strong>${escape(order.id)}</strong> · ${price(order.amount)} · <span data-gear-admin-payment-status>${order.status === "paid" ? "Payment confirmed" : order.status === "ready" ? "Awaiting payment" : escape(order.status)}</span>${order.paymentTest || order.mode === "test" ? " (payment test)" : ""}</summary>
           <p class="admin-status mt-2">${date.format(order.createdAt)}</p>
           <p><strong>${escape(order.delivery.name)}</strong><br>${escape(order.delivery.email)} · ${escape(order.delivery.phone)}<br>${escape(order.delivery.address)}<br>${escape(order.delivery.city)}, ${escape(order.delivery.state)} ${escape(order.delivery.pin)}</p>
-          <ul>${order.lines.map(line => `<li>${escape(line.name)}${line.size ? ` (${escape(line.size)})` : ""} × ${line.quantity}</li>`).join("")}</ul>
+          <ul>${order.lines.map(line => {
+            const options = [line.colourName, line.size].filter(Boolean).map(escape).join(" · ");
+            return `<li>${escape(line.name)}${options ? ` (${options})` : ""} × ${line.quantity}</li>`;
+          }).join("")}</ul>
           <div data-gear-admin-payment>${paymentControls(order)}</div>
           <div data-gear-admin-delivery>${deliveryControls(order)}</div>
           </details>`).join("")}</div>

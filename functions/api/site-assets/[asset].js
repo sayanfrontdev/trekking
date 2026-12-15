@@ -18,7 +18,7 @@ export async function onRequestGet({ env, params }) {
   return new Response(body, {
     headers: {
       "Content-Type": rows[0].mime_type,
-      "Cache-Control": "public, max-age=31536000, immutable",
+      "Cache-Control": /^gear-[a-z0-9-]+\.webp$/.test(assetKey) ? "public, max-age=300" : "public, max-age=31536000, immutable",
       "X-Content-Type-Options": "nosniff"
     }
   });
