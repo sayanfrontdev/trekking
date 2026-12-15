@@ -507,11 +507,14 @@ export function mountGearShop(root, signal) {
     const refresh = panel.querySelector("[data-gear-refresh]");
     const reference = panel.querySelector("[data-gear-payment-reference]");
     const referenceButton = reference?.querySelector("button");
+    const message = panel.querySelector("[data-gear-order-message]");
     if (refresh) refresh.disabled = true;
     if (referenceButton) referenceButton.disabled = true;
+    if (manual && message) message.textContent = "Checking Razorpay…";
     try {
       const { order, paymentCheck } = await request(`/api/shop/orders/${orderId}`, paymentId ? { paymentId } : null, signal);
       if (signal.aborted) return;
+      if (message) message.textContent = "";
       clearPaidItems(order);
       const snapshot = JSON.stringify([order, paymentCheck]);
       if (snapshot !== receiptSnapshot) {
@@ -546,8 +549,7 @@ export function mountGearShop(root, signal) {
       }
     } catch (error) {
       if (signal.aborted) return;
-      const status = panel.querySelector("[data-gear-order-message]");
-      if (status) status.textContent = error.message;
+      if (message) message.textContent = error.message;
       else {
         panel.innerHTML = `<div class="gear-checkout-notice"><p role="status">${escape(error.message)}</p><button type="button" class="gear-button gear-button-outline" data-gear-refresh>Retry</button></div>`;
         panel.querySelector("[data-gear-refresh]").addEventListener("click", () => renderOrder(true), { signal });

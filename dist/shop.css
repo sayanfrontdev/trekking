@@ -141,7 +141,7 @@ body:has(.gear-shop) .ai-chat-widget:not(.is-open) .ai-chat-toggle { display: no
 .gear-specs dt { color: var(--gear-muted); }
 .gear-specs dd, .gear-total-lines dd { margin: 0; overflow-wrap: anywhere; }
 .gear-add-form { display: grid; grid-template-columns: auto minmax(0, 14rem); align-items: center; gap: .65rem 1rem; }
-.gear-add-form :is(input,select), .gear-cart-copy select, .gear-checkout-form :is(input,textarea) {
+.gear-add-form :is(input,select), .gear-cart-copy select, .gear-checkout-form :is(input,textarea), .gear-payment-reference input {
   inline-size: 100%; padding: .45rem .55rem; border: .0625rem solid var(--gear-rule); border-radius: .3rem; background-color: var(--gear-panel);
 }
 .gear-shop .gear-add-form select, .gear-shop .gear-cart-copy select { padding-inline-end: 1.7rem; }
