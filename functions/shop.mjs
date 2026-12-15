@@ -50,7 +50,7 @@ async function providerRequest(config, path, body) {
         /authentication failed|(?:key|secret).{0,30}(?:invalid|expired)|invalid (?:api )?(?:key|secret)/i.test(description));
     const reason = authenticationFailed ? "razorpay_authentication_failed" : "razorpay_request_failed";
     console.error("Razorpay request failed", { mode: config.mode, status: response.status, reason });
-    throw new Error(reason);
+    throw Object.assign(new Error(reason), { status: response.status });
   }
   return response.json();
 }
@@ -136,17 +136,26 @@ async function recordCapture(env, row, payment) {
 }
 
 function matchesOrder(row, payment) {
-  return payment?.order_id === row.provider_order_id && paymentIdPattern.test(payment.id) &&
+  return payment?.order_id === row.provider_order_id && paymentIdPattern.test(payment?.id) &&
     payment.amount === row.total && payment.currency === "INR";
+}
+
+const paymentInProgress = payment => ["created", "authorized"].includes(payment.status);
+const rememberPayment = (env, row, paymentId) => env.DB.prepare(
+  "UPDATE shop_orders SET payment_id = ? WHERE id = ? AND status = 'ready'"
+).bind(paymentId, row.id).run();
+
+function reportPayment(order, paymentCheck, includePaymentReference = false) {
+  return json({
+    order: { ...publicOrder(order), ...(includePaymentReference ? { paymentId: order.payment_id } : {}) },
+    paymentCheck: order.status === "ready" ? paymentCheck : undefined
+  });
 }
 
 async function orderStatus(env, id, includePaymentReference = false) {
   const row = await getOrder(env, id);
   if (!row) return json({ error: "Order not found." }, 404);
-  const report = (current, paymentCheck) => json({
-    order: { ...publicOrder(current), ...(includePaymentReference ? { paymentId: current.payment_id } : {}) },
-    paymentCheck: current.status === "paid" ? undefined : paymentCheck
-  });
+  const report = (current, paymentCheck) => reportPayment(current, paymentCheck, includePaymentReference);
   if (row.status !== "ready") return report(row);
   const config = settings(env);
   if (!config || config.mode !== row.mode || !providerOrderPattern.test(row.provider_order_id)) {
@@ -158,17 +167,65 @@ async function orderStatus(env, id, includePaymentReference = false) {
     .bind(now, id, now - 10_000).first();
   if (!claimed) return report(await getOrder(env, id), "checking");
   try {
-    const { items } = await providerRequest(config, `orders/${row.provider_order_id}/payments`);
-    if (!Array.isArray(items)) throw new Error("invalid_provider_payments");
-    const payments = items.filter(payment => matchesOrder(row, payment));
-    const captured = payments.find(payment => payment.status === "captured");
-    if (captured) await recordCapture(env, row, captured);
-    const pending = payments.some(payment => ["created", "authorized"].includes(payment.status));
-    const retryable = payments.length === items.length && payments.every(payment => payment.status === "failed");
-    return report(await getOrder(env, id), pending ? "processing" : retryable ? "unpaid" : "unavailable");
+    const attempts = await providerRequest(config, `orders/${row.provider_order_id}/payments`).catch(() => null);
+    const items = Array.isArray(attempts?.items) ? attempts.items : null;
+    const payments = items?.filter(payment => matchesOrder(row, payment)) ?? [];
+    const captured = payments.find(payment => payment.status === "captured" && !(payment.amount_refunded > 0));
+    if (captured && await recordCapture(env, row, captured)) return report(await getOrder(env, id));
+
+    if (row.payment_id) {
+      const payment = await providerRequest(config, `payments/${row.payment_id}`);
+      if (payment?.id !== row.payment_id || !matchesOrder(row, payment)) return report(await getOrder(env, id), "unavailable");
+      if (await recordCapture(env, row, payment)) return report(await getOrder(env, id));
+      if (paymentInProgress(payment)) return report(await getOrder(env, id), "processing");
+      if (payment.status !== "failed") return report(await getOrder(env, id), "unavailable");
+    }
+    if (payments.some(paymentInProgress)) return report(await getOrder(env, id), "processing");
+    if (!items || payments.length !== items.length || !payments.every(payment => payment.status === "failed")) {
+      return report(await getOrder(env, id), "unavailable");
+    }
+
+    const provider = await providerRequest(config, `orders/${row.provider_order_id}`);
+    if (provider?.id !== row.provider_order_id || provider.amount !== row.total || provider.currency !== "INR") {
+      return report(await getOrder(env, id), "unavailable");
+    }
+    const retryable = ["created", "attempted"].includes(provider.status) && provider.amount_paid === 0 &&
+      provider.attempts === payments.length;
+    return report(await getOrder(env, id), retryable ? "unpaid" : "processing");
   } catch {
     return report(await getOrder(env, id), "unavailable");
   }
+}
+
+async function checkPaymentReference(request, env, id) {
+  let input;
+  try { input = await readRequestJson(request, 512); }
+  catch { return json({ error: "Enter a Razorpay payment ID." }, 400); }
+  if (typeof input.paymentId !== "string" || !paymentIdPattern.test(input.paymentId)) {
+    return json({ error: "Enter a Razorpay payment ID beginning with pay_." }, 400);
+  }
+  const ip = request.headers.get("CF-Connecting-IP") || "local";
+  if (await rateLimitReached(env, `shop-payment-reference:${ip}`, 60_000, 8)) {
+    return json({ error: "Please wait a minute before checking another payment ID." }, 429);
+  }
+  const row = await getOrder(env, id);
+  if (!row) return json({ error: "Order not found." }, 404);
+  if (row.status !== "ready") return reportPayment(row);
+  const config = settings(env);
+  if (!config || config.mode !== row.mode) return reportPayment(row, "unavailable");
+  const payment = await providerRequest(config, `payments/${input.paymentId}`).catch(error => {
+    if (error.message === "razorpay_request_failed" && [400, 404].includes(error.status)) return null;
+    throw error;
+  });
+  if (payment?.id !== input.paymentId || !matchesOrder(row, payment)) {
+    return json({ error: "Razorpay couldn’t verify that payment ID for this order. Check the ID on your receipt." }, 422);
+  }
+  if (await recordCapture(env, row, payment)) return reportPayment(await getOrder(env, id));
+  if (paymentInProgress(payment)) {
+    await rememberPayment(env, row, payment.id);
+    return reportPayment(await getOrder(env, id), "processing");
+  }
+  return json({ error: "Razorpay shows that this payment hasn’t been captured. If you were charged, contact order support." }, 422);
 }
 
 async function verifyPayment(request, env) {
@@ -184,6 +241,7 @@ async function verifyPayment(request, env) {
     return json({ error: "The payment signature could not be verified." }, 400);
   }
   if (row.status === "paid") return json({ order: publicOrder(row) });
+  await rememberPayment(env, row, input.paymentId);
   const payment = await providerRequest(config, `payments/${input.paymentId}`);
   if (payment.id === input.paymentId) await recordCapture(env, row, payment);
   return json({ order: publicOrder(await getOrder(env, row.id)) });
@@ -199,7 +257,7 @@ async function webhook(request, env) {
   let data;
   try { data = JSON.parse(new TextDecoder().decode(bytes)); }
   catch { return json({ error: "Invalid webhook payload." }, 400); }
-  if (data?.event !== "payment.captured") return json({ received: true });
+  if (!["payment.captured", "order.paid"].includes(data?.event)) return json({ received: true });
   const payment = data.payload?.payment?.entity;
   if (!providerOrderPattern.test(payment?.order_id)) return json({ error: "Invalid payment order." }, 400);
   const row = await env.DB.prepare("SELECT * FROM shop_orders WHERE provider_order_id = ?").bind(payment.order_id).first();
@@ -283,6 +341,7 @@ export async function handleShopRequest(request, env, url) {
     if (adminOrderId && request.method === "PATCH") return await updateDelivery(request, env, adminOrderId);
     const id = /^\/api\/shop\/orders\/([0-9a-f-]{36})$/.exec(path)?.[1];
     if (id && request.method === "GET") return await orderStatus(env, id);
+    if (id && request.method === "POST") return await checkPaymentReference(request, env, id);
     return json({ error: "Shop route not found." }, 404);
   } catch (error) {
     console.error("Shop request failed", error.name);
