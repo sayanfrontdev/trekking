@@ -1034,14 +1034,33 @@ function initialsAvatar(user) {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
-if (featureOn("INSPECT_SHORTCUT_RESTRICTIONS")) {
+if (featureOn("INSPECT_SHORTCUT_RESTRICTIONS") && main.dataset.staticPage !== "admin" && !/^\/admin(?:\.html)?\/?$/i.test(location.pathname)) {
   let isAdmin = false;
-  window.addEventListener("trekking-auth-state", event => { isAdmin = event.detail.user?.isAdmin === true; });
+  const editableField = target => target instanceof Element && (
+    target.isContentEditable || target.closest("input, textarea, select")
+  );
+  const blockWithCopyrightNotice = event => {
+    event.preventDefault();
+    showToast("Copyright notice. Please ask TREKKING before copying or reusing site content.", "error");
+  };
+
+  window.addEventListener("trekking-auth-state", event => { isAdmin = event.detail?.user?.isAdmin === true; });
   document.addEventListener("contextmenu", event => {
-    if (isAdmin) return;
-    const editable = event.target instanceof Element
-      && event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
-    if (!editable) event.preventDefault();
+    if (!isAdmin && !editableField(event.target)) blockWithCopyrightNotice(event);
+  }, true);
+
+  document.addEventListener("copy", event => {
+    if (isAdmin || editableField(event.target) || editableField(document.activeElement)) return;
+    const selection = document.getSelection();
+    if (selection && !selection.isCollapsed) blockWithCopyrightNotice(event);
+  }, true);
+
+  document.addEventListener("dragstart", event => {
+    if (isAdmin || editableField(event.target) || !(event.target instanceof Element)) return;
+    const selection = document.getSelection();
+    if (event.target.closest("img") || (selection && !selection.isCollapsed && selection.containsNode(event.target, true))) {
+      blockWithCopyrightNotice(event);
+    }
   }, true);
 
   document.addEventListener("keydown", event => {
@@ -1051,7 +1070,7 @@ if (featureOn("INSPECT_SHORTCUT_RESTRICTIONS")) {
     const windowsShortcut = event.ctrlKey && !event.metaKey && !event.altKey
       && ((event.shiftKey && devTools) || (!event.shiftKey && key === "u"));
     const macShortcut = event.metaKey && event.altKey && !event.ctrlKey && (devTools || key === "u");
-    if (key === "f12" || windowsShortcut || macShortcut) event.preventDefault();
+    if (key === "f12" || windowsShortcut || macShortcut) blockWithCopyrightNotice(event);
   }, true);
 }
 
