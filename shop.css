@@ -222,7 +222,7 @@ body:has(.gear-shop) .ai-chat-widget:not(.is-open) .ai-chat-toggle { display: no
 .gear-review-form legend { margin-bottom: .25rem; color: var(--gear-text); }
 .gear-review-entry > label { color: var(--gear-text); font-size: .95rem; font-weight: 750; }
 .gear-review-entry button { justify-self: start; }
-.gear-review-form textarea { resize: vertical; color: var(--gear-text); }
+.gear-review-form textarea { resize: none; color: var(--gear-text); }
 .gear-review-form .gear-rating-options { gap: .15rem; }
 .gear-rating-options label span { display: grid; inline-size: 2.5rem; block-size: 2.5rem; place-items: center; border-radius: .3rem; color: var(--gear-muted); font-size: 1.45rem; }
 .gear-rating-options label:has(input:checked) span, .gear-rating-options label:has(~ label input:checked) span,
