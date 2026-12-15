@@ -250,7 +250,7 @@ function orderReceipt(order, paymentCheck) {
       : canPay ? "Awaiting payment" : pending ? "Checking your payment"
         : order.status === "creating" ? "Checkout is starting" : "Checkout did not start";
   const paymentDetail = {
-    unpaid: "Razorpay hasn’t recorded a successful payment for this order. If you just paid, check the status again before retrying.",
+    unpaid: "Razorpay hasn’t recorded a successful payment for this order. If you already paid, check the payment ID on your Razorpay receipt before retrying.",
     processing: "Razorpay is processing a payment for this order. Check back shortly.",
     checking: "A payment check is in progress. We’ll check again shortly.",
     unavailable: "We couldn’t confirm payment with Razorpay right now. If you already paid, check again before retrying."
@@ -273,13 +273,20 @@ function orderReceipt(order, paymentCheck) {
   return `<div class="gear-order-layout">
     <div class="gear-receipt-main">
       <section class="gear-checkout-notice gear-receipt-status" aria-labelledby="gear-receipt-title">
-        <span class="gear-receipt-icon">${icon(paid ? "check-circle-fill" : "clock-history")}</span>
+        <span class="gear-receipt-icon${paid ? " is-complete" : ""}">${icon(paid ? "check-circle-fill" : "clock-history")}</span>
         <div><h2 id="gear-receipt-title" tabindex="-1">${title}</h2><p>${detail}</p>
         ${paid && !test && !order.deliveredAt ? `<p class="gear-receipt-arrival"><strong>Estimated arrival</strong> ${estimate || "We’ll share a date once it’s confirmed."}</p>` : ""}
         ${!paid || (!test && !order.deliveredAt) ? `<div class="gear-buy-actions">
           <button type="button" class="gear-button gear-button-outline" data-gear-refresh>Refresh status</button>
           ${canPay ? '<button type="button" class="gear-button" data-gear-resume hidden>Continue to Razorpay</button>' : ""}
         </div>` : ""}
+        ${pending ? `<details class="gear-payment-reference" data-gear-payment-reference>
+          <summary>Already paid? Check your Razorpay payment ID</summary>
+          <form class="gear-buy-actions">
+            <label>Razorpay payment ID<input name="paymentId" required pattern="pay_[A-Za-z0-9]{8,40}" maxlength="44" placeholder="pay_…" autocapitalize="off" spellcheck="false"></label>
+            <button type="submit" class="gear-button gear-button-outline">Check payment</button>
+          </form>
+        </details>` : ""}
         ${canPay || order.status === "creation_failed" ? `<p class="gear-receipt-retry"><a class="gear-back" href="${retryLink}">Start a new checkout</a></p>` : ""}
         <p class="gear-checkout-status" role="status" data-gear-order-message></p></div>
       </section>
@@ -397,6 +404,8 @@ export function mountGearShop(root, signal) {
             }, signal);
             clearPaidItems(verified);
           } catch { /* Order status remains available while a payment is reconciled. */ }
+          activePayment = null;
+          button.disabled = false;
           if (!signal.aborted) update();
         }
       });
@@ -486,7 +495,7 @@ export function mountGearShop(root, signal) {
   let receiptPending = false;
   let receiptSnapshot = "";
   signal.addEventListener("abort", () => clearTimeout(receiptTimer), { once: true });
-  async function renderOrder(manual = false) {
+  async function renderOrder(manual = false, paymentId) {
     if (receiptPending || signal.aborted) return;
     receiptPending = true;
     clearTimeout(receiptTimer);
@@ -496,19 +505,33 @@ export function mountGearShop(root, signal) {
     }
     const panel = content.querySelector("[data-gear-receipt]");
     const refresh = panel.querySelector("[data-gear-refresh]");
+    const reference = panel.querySelector("[data-gear-payment-reference]");
+    const referenceButton = reference?.querySelector("button");
     if (refresh) refresh.disabled = true;
+    if (referenceButton) referenceButton.disabled = true;
     try {
-      const { order, paymentCheck } = await request(`/api/shop/orders/${orderId}`, null, signal);
+      const { order, paymentCheck } = await request(`/api/shop/orders/${orderId}`, paymentId ? { paymentId } : null, signal);
       if (signal.aborted) return;
       clearPaidItems(order);
       const snapshot = JSON.stringify([order, paymentCheck]);
       if (snapshot !== receiptSnapshot) {
-        const focused = manual && document.activeElement === refresh;
+        const focused = document.activeElement;
         panel.innerHTML = orderReceipt(order, paymentCheck);
         receiptSnapshot = snapshot;
         const nextRefresh = panel.querySelector("[data-gear-refresh]");
         nextRefresh?.addEventListener("click", () => renderOrder(true), { signal });
-        if (focused) (nextRefresh || panel.querySelector("h2"))?.focus();
+        const nextReference = panel.querySelector("[data-gear-payment-reference]");
+        if (reference && nextReference) {
+          nextReference.replaceWith(reference);
+          if (reference.contains(focused)) focused.focus();
+        } else if (nextReference) {
+          nextReference.querySelector("form").addEventListener("submit", event => {
+            event.preventDefault();
+            renderOrder(true, event.currentTarget.elements.paymentId.value);
+          }, { signal });
+        }
+        if (paymentId && order.status === "paid") panel.querySelector("h2")?.focus();
+        else if (manual && focused === refresh) (nextRefresh || panel.querySelector("h2"))?.focus();
         const resume = panel.querySelector("[data-gear-resume]");
         if (resume) {
           const config = await request("/api/shop/config", null, signal).catch(() => null);
@@ -532,6 +555,7 @@ export function mountGearShop(root, signal) {
     } finally {
       receiptPending = false;
       if (refresh) refresh.disabled = false;
+      if (referenceButton) referenceButton.disabled = false;
     }
   }
 
