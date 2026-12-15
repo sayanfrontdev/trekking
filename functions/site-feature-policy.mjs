@@ -18,7 +18,7 @@ const apiRules = [
   [/^\/api\/admin\/accounts(?:\/|$)/, "ADMIN_ACCOUNTS"],
   [/^\/api\/(?:admin\/)?site-pages$/, "STORED_PAGE_CONTENT"],
   [/^\/api\/admin\/site-pages$/, "ADMIN_PAGE_EDITOR"],
-  [/^\/api\/site-(?:content|assets(?:\/|$))/, "REMOTE_SITE_CONTENT"],
+  [/^\/api\/site-content$/, "REMOTE_SITE_CONTENT"],
   [/^\/api\/(?:admin\/)?site-promotion$/, "OFFER_BANNER"],
   [/^\/api\/chat$/, "AI_TRIP_GUIDE"],
   [/^\/api\/support-chat\//, "ACCOUNTS", "SUPPORT_CHAT"],

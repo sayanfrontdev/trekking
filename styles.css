@@ -595,7 +595,7 @@ body.cookie-consent-open { overflow: hidden; }
 .about-commitment { max-width: calc(800 * var(--design-px)); margin: 0 auto; padding: clamp(calc(24 * var(--design-px)), 5vw, calc(42 * var(--design-px))); }
 .about-commitment h2 { margin: calc(12 * var(--design-px)) 0; }
 .story-banner { position: relative; overflow: hidden; padding: calc(72 * var(--design-px)) 0; background: var(--navy-deep); }
-.story-banner::before { position: absolute; inset: 0; content: ""; background: linear-gradient(90deg, rgba(3,19,48,.96), rgba(3,19,48,.72)), url("images/himachal-manali-mountains.jpg") center 48% / cover; opacity: .94; }
+.story-banner::before { position: absolute; inset: 0; content: ""; background: linear-gradient(90deg, rgba(3,19,48,.96), rgba(3,19,48,.72)), url("/api/site-assets/himachal-manali-mountains.jpg") center 48% / cover; opacity: .94; }
 .story-banner .container { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: calc(30 * var(--design-px)); }
 .story-banner h2 { max-width: calc(660 * var(--design-px)); margin: calc(13 * var(--design-px)) 0 calc(8 * var(--design-px)); color: white; }
 .story-banner p { margin: 0; color: rgba(255,255,255,.75); }
@@ -823,8 +823,8 @@ body.has-ai-chat .back-to-top { bottom: calc(90 * var(--design-px)); }
   position: absolute;
   inset: -18% -16%;
   background:
-    url("/images/weather-cloud.webp") 4% -10% / 60% auto no-repeat,
-    url("/images/weather-cloud.webp") 100% 16% / 55% auto no-repeat,
+    url("/api/site-assets/weather-cloud.webp") 4% -10% / 60% auto no-repeat,
+    url("/api/site-assets/weather-cloud.webp") 100% 16% / 55% auto no-repeat,
     radial-gradient(ellipse at 45% 8%, rgb(140 167 191 / .26), transparent 57%);
   opacity: var(--weather-cloud-opacity, .33);
   animation: destination-weather-drift 34s ease-in-out infinite alternate;
@@ -834,8 +834,8 @@ body.has-ai-chat .back-to-top { bottom: calc(90 * var(--design-px)); }
 .destination-weather-effect[data-storm]::before { filter: brightness(.68) contrast(1.18); opacity: .65; }
 .destination-weather-effect[data-theme="fog"]::before {
   background:
-    url("/images/weather-cloud.webp") 3% 70% / 85% auto no-repeat,
-    url("/images/weather-cloud.webp") 100% 96% / 68% auto no-repeat;
+    url("/api/site-assets/weather-cloud.webp") 3% 70% / 85% auto no-repeat,
+    url("/api/site-assets/weather-cloud.webp") 100% 96% / 68% auto no-repeat;
   filter: blur(.65rem);
   opacity: .42;
 }
@@ -1386,7 +1386,7 @@ a.hotel-card-call:hover, .hotel-card-map:hover { border-color: var(--brand); }
 
 [data-theme="dark"] .site-header { background: color-mix(in srgb, var(--surface) 94%, transparent); }
 [data-theme="dark"] :is(.navbar-brand img, .auth-panel-logo, .admin-access-logo)[src$="/logo.svg"],
-.footer-brand img[src$="/logo.svg"] { content: url("images/logo-dark.svg"); }
+.footer-brand img[src$="/logo.svg"] { content: url("/api/site-assets/logo-dark.svg"); }
 [data-theme="dark"] .dropdown-menu { color: var(--ink); }
 [data-theme="dark"] .region-card-content h3, [data-theme="dark"] .footer-column h3 { color: #fff; }
 [data-theme="dark"] .btn-outline-navy:hover, [data-theme="dark"] .filter-chip.active, [data-theme="dark"] .filter-chip:hover { color: var(--brand-ink); background: var(--brand); border-color: var(--brand); }
@@ -1702,7 +1702,7 @@ html[data-theme="dark"] .site-header .navbar .navbar-nav > li > .nav-link.dropdo
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: url("images/cinematic-video-poster.webp") center 48% / cover no-repeat;
+  background: url("/api/site-assets/cinematic-video-poster.webp") center 48% / cover no-repeat;
   mask-image: linear-gradient(to bottom, #000 62%, rgb(0 0 0 / .85) 73%, rgb(0 0 0 / .15) 92%, transparent 98%);
 }
 .home-hero-backdrop::after {

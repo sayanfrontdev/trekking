@@ -9,7 +9,7 @@ export async function onRequestGet({ env }) {
     if (!row) {
       return Response.json({ error: "Site content has not been seeded yet." }, { status: 404 });
     }
-    const media = await env.DB.prepare("SELECT asset_key FROM site_assets").all();
+    const media = await env.DB.prepare("SELECT DISTINCT asset_key FROM site_assets").all();
     const assetUrls = Object.fromEntries((media.results || []).map(({ asset_key }) => [
       `images/${asset_key}`,
       `/api/site-assets/${encodeURIComponent(asset_key)}`

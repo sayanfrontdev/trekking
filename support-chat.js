@@ -222,7 +222,7 @@ function renderMessageAvatar(avatar, fromAdmin, member) {
   const initials = (member?.name || "").trim().split(/\s+/).slice(0, 2)
     .map(part => part.match(/[\p{L}\p{N}]/u)?.[0] || "").join("").toUpperCase();
   avatar.textContent = fromAdmin ? "T" : initials || "M";
-  const url = fromAdmin ? "/images/favicon.svg" : member?.avatarUrl;
+  const url = fromAdmin ? "/api/site-assets/favicon.svg" : member?.avatarUrl;
   if (!url) return;
   const image = document.createElement("img");
   image.alt = "";

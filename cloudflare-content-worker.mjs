@@ -14,6 +14,7 @@ import { onRequestGet as getBookingMapConfig } from "./functions/api/booking-map
 import { readRequestJson, RequestBodyTooLarge, sameOrigin } from "./functions/request-input.mjs";
 import { messageDraftResponse } from "./functions/message-drafts.mjs";
 import { handleShopRequest } from "./functions/shop.mjs";
+import { serveSiteAsset, siteAssetName } from "./functions/site-assets.mjs";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -138,7 +139,7 @@ function restrictedAdminPage(status) {
         systemTheme.addEventListener("change", applySystemTheme);
       }
     </script>
-    <link rel="icon" type="image/svg+xml" href="/images/favicon.svg">
+    <link rel="icon" type="image/svg+xml" href="/api/site-assets/favicon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap">
@@ -148,7 +149,7 @@ function restrictedAdminPage(status) {
     <main class="admin-access-page">
       <section class="content-panel admin-access-card" aria-labelledby="admin-access-title">
         <div class="admin-access-copy">
-          <img class="admin-access-logo" src="/images/logo.svg" alt="TREKKING" width="154" height="41">
+          <img class="admin-access-logo" src="/api/site-assets/logo.svg" alt="TREKKING" width="154" height="41">
           <h1 id="admin-access-title">Admin access restricted</h1>
           <p>${message}</p>
           <div class="admin-access-actions">
@@ -156,7 +157,7 @@ function restrictedAdminPage(status) {
             <a class="admin-access-return" href="/">Return to the site</a>
           </div>
         </div>
-        <img class="admin-access-photo" src="/images/sandakphu-ridge.jpg" alt="">
+        <img class="admin-access-photo" src="/api/site-assets/sandakphu-ridge.jpg" alt="">
       </section>
     </main>
   </body>
@@ -168,6 +169,10 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
     const url = new URL(request.url);
     if (disabledApiFeature(url, request.method)) return json({ error: "This feature is currently turned off." }, 404);
+    const siteAsset = siteAssetName(url.pathname);
+    if (siteAsset) return serveSiteAsset(request, siteAsset, {
+      db: featureEnabled("REMOTE_SITE_CONTENT") ? env.DB : null, assets: env.ASSETS
+    });
     const shop = await handleShopRequest(request, env, url);
     if (shop) return shop;
     if (url.pathname === "/api/booking-map-config" && request.method === "GET") return getBookingMapConfig({ env });
@@ -330,7 +335,7 @@ export default {
         const media = await env.DB.prepare("SELECT asset_key FROM site_assets GROUP BY asset_key").all();
         const assets = Object.fromEntries((media.results || []).map(({ asset_key }) => [
           `images/${asset_key}`,
-          `${url.origin}/api/site-assets/${encodeURIComponent(asset_key)}`
+          `/api/site-assets/${encodeURIComponent(asset_key)}`
         ]));
         return json(
           { content: { ...JSON.parse(row.content_json), assets, updatedAt: row.updated_at } },
@@ -339,41 +344,6 @@ export default {
         );
       } catch {
         return json({ error: "Site content could not be loaded." }, 503);
-      }
-    }
-
-    const mediaMatch = /^\/api\/site-assets\/([^/]+)$/.exec(url.pathname);
-    if (mediaMatch && request.method === "GET") {
-      try {
-        const assetKey = decodeURIComponent(mediaMatch[1]);
-        const result = await env.DB.prepare(
-          "SELECT mime_type, data FROM site_assets WHERE asset_key = ? ORDER BY chunk_index"
-        ).bind(assetKey).all();
-        const rows = result.results || [];
-        if (!rows.length) return new Response("Asset not found", { status: 404, headers: corsHeaders });
-        const chunks = rows.map(({ data }) => {
-          if (data instanceof ArrayBuffer) return new Uint8Array(data);
-          if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-          if (Array.isArray(data)) return Uint8Array.from(data);
-          throw new TypeError(`Unsupported D1 BLOB result: ${Object.prototype.toString.call(data)}`);
-        });
-        const body = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
-        let offset = 0;
-        for (const chunk of chunks) {
-          body.set(chunk, offset);
-          offset += chunk.byteLength;
-        }
-        return new Response(body, {
-          headers: {
-            ...corsHeaders,
-            "Content-Type": rows[0].mime_type,
-            "Cache-Control": /^gear-[a-z0-9-]+\.webp$/.test(assetKey) ? "public, max-age=300" : "public, max-age=31536000, immutable",
-            "X-Content-Type-Options": "nosniff"
-          }
-        });
-      } catch (error) {
-        console.error("D1 media response failed", error);
-        return new Response("Asset could not be loaded", { status: 503, headers: corsHeaders });
       }
     }
 

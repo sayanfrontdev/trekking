@@ -12,6 +12,7 @@ import { sitePromotionResponse } from "./functions/site-promotion.mjs";
 import siteFeatureDefaults from "./functions/site-feature-values.mjs";
 import { disabledApiFeature, featureEnabled } from "./functions/site-feature-policy.mjs";
 import { configureBrowserApp, readBundledMedia, readFeatureConfig } from "./scripts/feature-config.mjs";
+import { siteAssetName } from "./functions/site-assets.mjs";
 import { verifyRecaptcha } from "./functions/recaptcha.mjs";
 import { accountRequest } from "./functions/account-decisions.mjs";
 import { formatSiteSearchContext, siteSearchInstruction } from "./functions/site-search-context.mjs";
@@ -30,8 +31,10 @@ const siteFeatures = existsSync(featureFile) ? readFeatureConfig(featureFile) : 
 let bundledMedia;
 
 const mimeTypes = {
+  ".avif": "image/avif",
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
+  ".gif": "image/gif",
   ".ico": "image/x-icon",
   ".jpeg": "image/jpeg",
   ".jpg": "image/jpeg",
@@ -1167,6 +1170,7 @@ async function handleGalleryReactions(request, response, url) {
 
 async function handleRequest(request, response) {
   const url = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
+  const siteAsset = siteAssetName(url.pathname);
   if (disabledApiFeature(url, request.method, siteFeatures)) {
     return sendJson(response, 404, { error: "This feature is currently turned off." });
   }
@@ -1216,11 +1220,11 @@ async function handleRequest(request, response) {
     if (!await currentUser(request)) return sendJson(response, 401, { error: "Sign in to view or share travel photos." });
     return sendJson(response, 503, { error: "Community photos require the Cloudflare service." });
   }
-  if (url.pathname.startsWith("/api/")) return sendJson(response, 404, { error: "This service is unavailable." });
+  if (!siteAsset && url.pathname.startsWith("/api/")) return sendJson(response, 404, { error: "This service is unavailable." });
   if (!["GET", "HEAD"].includes(request.method || "")) return sendJson(response, 405, { error: "Method not allowed." });
 
   let pathname;
-  try { pathname = decodeURIComponent(url.pathname); } catch {
+  try { pathname = siteAsset ? `/images/${siteAsset}` : decodeURIComponent(url.pathname); } catch {
     response.writeHead(400);
     response.end("Bad request");
     return;
@@ -1247,7 +1251,7 @@ async function handleRequest(request, response) {
     || /^\/vendor\/intl-tel-input\/(?:css\/intlTelInput\.min\.css|js\/intlTelInputWithUtils\.js|img\/flags(?:@2x)?\.webp)$/.test(page)
     || page === "/vendor/dompurify/purify.es.mjs"
     || /^\/vendor\/(?:bootstrap\/bootstrap(?:\.bundle\.min\.js|\.min\.css)|bootstrap-icons\/(?:bootstrap-icons\.min\.css|fonts\/bootstrap-icons\.woff2)|fonts\/(?:fonts\.css|(?:dm-sans|manrope)-latin(?:-ext)?\.woff2))$/.test(page)
-    || /^\/images\/[a-z0-9_.-]+\.(?:jpe?g|png|svg|webp|ico|mp4)$/i.test(page);
+    || /^\/images\/[a-z0-9_.-]+\.(?:avif|gif|jpe?g|png|svg|webp|ico|mp4)$/i.test(page);
   try {
     if (!publicFile) throw new Error("not_found");
     const filePath = path.join(root, page);
@@ -1263,6 +1267,7 @@ async function handleRequest(request, response) {
       "Content-Length": content.length,
       "X-Content-Type-Options": "nosniff"
     };
+    if (siteAsset) headers["Cache-Control"] = "public, max-age=300";
     if (extension === ".mp4") {
       headers["Accept-Ranges"] = "bytes";
       const range = request.method === "GET" && /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? "");

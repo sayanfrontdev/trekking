@@ -186,8 +186,17 @@ function productMarkup(product) {
           </label>`).join("")}</div>
           <p class="gear-colour-note" data-gear-colour-note hidden>Digital colour preview. The actual shade may vary.</p>
         </fieldset>
-        ${product.sizes.length ? `<label for="gear-size">Size</label><select id="gear-size" name="size" required><option value="">Choose a size</option>${product.sizes.map(size => `<option>${size}</option>`).join("")}</select>` : ""}
-        <label for="gear-quantity">Quantity</label><input id="gear-quantity" name="quantity" type="number" min="1" max="10" value="1" required>
+        <div class="gear-purchase-options">
+          ${product.sizes.length ? `<div class="gear-purchase-field gear-size-field"><label for="gear-size">Size</label><select id="gear-size" name="size" required><option value="">Choose a size</option>${product.sizes.map(size => `<option>${size}</option>`).join("")}</select></div>` : ""}
+          <div class="gear-purchase-field">
+            <label for="gear-quantity">Quantity</label>
+            <div class="gear-quantity-control">
+              <button type="button" data-gear-quantity-step="down" aria-label="Decrease quantity" aria-disabled="true">${icon("dash")}</button>
+              <input id="gear-quantity" name="quantity" type="number" inputmode="numeric" min="1" max="10" value="1" required>
+              <button type="button" data-gear-quantity-step="up" aria-label="Increase quantity" aria-disabled="false">${icon("plus")}</button>
+            </div>
+          </div>
+        </div>
         <div class="gear-buy-actions"><button type="submit" class="gear-button" value="add">${icon("bag-plus")} Add to cart</button><button type="submit" class="gear-button gear-button-outline" value="buy">Buy now</button></div>
       </form>
       <p class="gear-delivery-note">${icon("truck")} Delivery within India. Free shipping on orders of ${price(gearFreeShipping)} or more.</p></div>
@@ -203,6 +212,24 @@ function productMarkup(product) {
     ${reviewMarkup()}
     <section class="gear-related" aria-labelledby="gear-related-title"><h2 id="gear-related-title">More ${categoryName(product.category).toLowerCase()}</h2><div class="gear-product-grid">${similar.map(productCard).join("")}</div></section>
   </div>`;
+}
+
+function mountProductQuantity(root, signal) {
+  const input = root.querySelector("#gear-quantity");
+  const [decrease, increase] = root.querySelectorAll("[data-gear-quantity-step]");
+  function updateButtons() {
+    decrease.setAttribute("aria-disabled", String(input.valueAsNumber <= Number(input.min)));
+    increase.setAttribute("aria-disabled", String(input.valueAsNumber >= Number(input.max)));
+  }
+  input.addEventListener("input", updateButtons, { signal });
+  for (const button of [decrease, increase]) {
+    button.addEventListener("click", () => {
+      if (button.getAttribute("aria-disabled") === "true") return;
+      if (button === decrease) input.stepDown();
+      else input.stepUp();
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }, { signal });
+  }
 }
 
 function mountProductPhoto(root, product, signal) {
@@ -281,15 +308,19 @@ function reviewMarkup() {
         <button type="button" class="gear-button gear-button-outline" data-gear-review-retry hidden>Retry reviews</button>
       </div>
       <div>
-        <p data-gear-review-guest hidden><button type="button" class="gear-button gear-button-outline" data-open-auth>Sign in to review</button></p>
+        <button type="button" class="gear-button gear-button-outline" data-gear-review-guest data-open-auth hidden>Sign in to review</button>
         <form class="gear-review-form" hidden>
-          <h3 data-gear-review-heading>Write a review</h3>
-          <fieldset><legend>Your rating</legend><div class="gear-rating-options">
-          ${[1, 2, 3, 4, 5].map(rating => `<label><input type="radio" name="rating" value="${rating}" aria-label="${rating} ${rating === 1 ? "star" : "stars"}" required><span aria-hidden="true">★</span></label>`).join("")}
-          </div></fieldset>
-          <label for="gear-review-body">Your review</label>
-          <textarea id="gear-review-body" name="body" rows="4" minlength="10" maxlength="1200" required></textarea>
-          <button type="submit" class="gear-button">Save review</button>
+          <div class="gear-review-rating">
+            <h3 data-gear-review-heading>Write a review</h3>
+            <fieldset><legend>Your rating</legend><div class="gear-rating-options">
+            ${[1, 2, 3, 4, 5].map(rating => `<label><input type="radio" name="rating" value="${rating}" aria-label="${rating} ${rating === 1 ? "star" : "stars"}" required><span aria-hidden="true">★</span></label>`).join("")}
+            </div></fieldset>
+          </div>
+          <div class="gear-review-entry">
+            <label for="gear-review-body">Your review</label>
+            <textarea id="gear-review-body" name="body" rows="3" minlength="10" maxlength="1200" required></textarea>
+            <button type="submit" class="gear-button">Save review</button>
+          </div>
         </form>
         <p class="gear-checkout-status" data-gear-review-status role="status"></p>
       </div>
@@ -811,6 +842,7 @@ export function mountGearShop(root, signal) {
     content.innerHTML = productMarkup(product);
     if (product) {
       document.title = `${product.name} | TREKKING Gear`;
+      mountProductQuantity(content, signal);
       mountProductPhoto(content, product, signal);
       mountProductReviews(content, product, signal);
     }
