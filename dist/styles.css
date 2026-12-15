@@ -1147,6 +1147,7 @@ a.hotel-card-call:hover, .hotel-card-map:hover { border-color: var(--brand); }
 .trip-planning-cards .content-panel { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 @media (min-width: 768px) { .trip-planning-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .filter-bar { display: flex; flex-wrap: wrap; gap: calc(10 * var(--design-px)); align-items: center; margin-bottom: calc(28 * var(--design-px)); }
+.trip-pace-filters { display: flex; flex-wrap: wrap; gap: calc(10 * var(--design-px)); }
 .filter-chip { padding: calc(8 * var(--design-px)) calc(14 * var(--design-px)); border: var(--design-px) solid var(--line); border-radius: calc(30 * var(--design-px)); color: var(--muted); background: var(--surface); font-size: calc(11 * var(--design-px)); font-weight: 600; }
 .filter-chip.active, .filter-chip:hover { border-color: var(--brand); color: var(--brand-ink); background: var(--brand); }
 .search-input { min-width: calc(210 * var(--design-px)); padding: calc(9 * var(--design-px)) calc(13 * var(--design-px)); border: var(--design-px) solid var(--line); border-radius: calc(8 * var(--design-px)); color: var(--ink); background: var(--surface); font-size: calc(12 * var(--design-px)); }
@@ -1251,7 +1252,6 @@ a.hotel-card-call:hover, .hotel-card-map:hover { border-color: var(--brand); }
 .gallery-toolbar-heading h2 { margin: 0; color: var(--ink); font: 800 clamp(1.55rem, 3.5vw, 2.72rem)/1.12 "Manrope", sans-serif; letter-spacing: -.05em; }
 .gallery-toolbar-heading p { margin: 0; color: var(--muted); font-size: .83rem; }
 .gallery-filters { display: flex; flex-wrap: wrap; gap: calc(8 * var(--design-px)); }
-.gallery-filter-scrollbar { display: none; }
 .gallery-filter { min-height: calc(40 * var(--design-px)); padding: calc(8 * var(--design-px)) calc(14 * var(--design-px)); border: var(--design-px) solid var(--line); border-radius: calc(999 * var(--design-px)); background: var(--surface); color: var(--ink); font-size: .82rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .gallery-filter:hover { border-color: var(--brand); color: var(--navy); }
 .gallery-filter[aria-pressed="true"] { border-color: var(--brand); background: var(--brand); color: var(--brand-ink); }
@@ -1355,14 +1355,7 @@ a.hotel-card-call:hover, .hotel-card-map:hover { border-color: var(--brand); }
   .gallery-cover-copy span { font-size: .68rem; }
   .gallery-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: clamp(calc(152 * var(--design-px)), 48vw, calc(260 * var(--design-px))); }
   .gallery-card-grid:not(.is-filtered) > :nth-child(8n + 1) { grid-column: span 1; }
-  .gallery-filters { flex-wrap: nowrap; overflow-x: auto; margin: calc(-5 * var(--design-px)); padding: calc(5 * var(--design-px)); scrollbar-width: none; }
-  .gallery-filters::-webkit-scrollbar { display: none; }
-  .gallery-filter-scrollbar { appearance: none; display: block; width: 100%; height: calc(24 * var(--design-px)); margin: calc(2 * var(--design-px)) 0 0; padding: 0; border: 0; border-radius: calc(999 * var(--design-px)); background: transparent; cursor: ew-resize; }
-  .gallery-filter-scrollbar:focus-visible { outline: calc(2 * var(--design-px)) solid var(--navy); outline-offset: calc(2 * var(--design-px)); }
-  .gallery-filter-scrollbar::-webkit-slider-runnable-track { height: calc(4 * var(--design-px)); border-radius: calc(999 * var(--design-px)); background: var(--line); }
-  .gallery-filter-scrollbar::-moz-range-track { height: calc(4 * var(--design-px)); border-radius: calc(999 * var(--design-px)); background: var(--line); }
-  .gallery-filter-scrollbar::-webkit-slider-thumb { appearance: none; width: var(--gallery-scroll-thumb-width); height: calc(6 * var(--design-px)); margin-top: calc(-1 * var(--design-px)); border: 0; border-radius: calc(999 * var(--design-px)); background: var(--navy); }
-  .gallery-filter-scrollbar::-moz-range-thumb { width: var(--gallery-scroll-thumb-width); height: calc(6 * var(--design-px)); border: 0; border-radius: calc(999 * var(--design-px)); background: var(--navy); }
+  .gallery-filters { margin-inline: calc(-5 * var(--design-px)); padding: calc(5 * var(--design-px)); }
   .gallery-filter { min-height: calc(38 * var(--design-px)); flex: 0 0 auto; padding-inline: calc(11 * var(--design-px)); font-size: .76rem; }
   .gallery-toolbar-heading p { font-size: .74rem; }
   .gallery-card-zoom { top: calc(8 * var(--design-px)); right: calc(8 * var(--design-px)); width: calc(28 * var(--design-px)); height: calc(28 * var(--design-px)); font-size: .7rem; }
@@ -2332,7 +2325,6 @@ body:has(#cookieConsent:not([hidden]), #authPopup.is-open) .support-launcher { v
 .cms-section-media-field { display: grid; min-width: 0; gap: calc(5 * var(--design-px)); color: var(--muted); font-size: calc(12 * var(--design-px)); font-weight: 700; }
 .cms-section-media-field .form-control { color: var(--ink); font-size: calc(13 * var(--design-px)); font-weight: 400; }
 @media (max-width: 575.98px) {
-  .admin-navigation a { flex: 1 1 8rem; }
   .cms-section-media-fields { grid-template-columns: minmax(0, 1fr); }
 }
 .admin-photo-review-heading { display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--design-px)); }
@@ -2378,6 +2370,10 @@ body:has(#cookieConsent:not([hidden]), #authPopup.is-open) .support-launcher { v
 .community-photo-status.is-rejected { color: var(--danger-text); }
 .community-photo-delete { margin-top: calc(3 * var(--design-px)); }
 .admin-submission-card { padding: calc(18 * var(--design-px)); border: var(--design-px) solid var(--line); border-radius: calc(12 * var(--design-px)); background: var(--surface); }
+.admin-activity-card { display: flex; align-items: flex-start; gap: .75rem; }
+.admin-activity-avatar { display: grid; flex: none; inline-size: 2.625rem; block-size: 2.625rem; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--muted); background: var(--surface-soft); object-fit: cover; }
+.admin-activity-details { min-inline-size: 0; overflow-wrap: anywhere; }
+.admin-activity-actor { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .5rem; }
 .admin-submission-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(12 * var(--design-px)); padding-bottom: calc(10 * var(--design-px)); }
 .admin-form-type { display: inline-flex; align-items: center; padding: calc(5 * var(--design-px)) calc(9 * var(--design-px)); border-radius: calc(6 * var(--design-px)); color: #173c68; background: #e8f0fb; font-size: calc(11 * var(--design-px)); font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
 .admin-form-type.is-planner { color: #5a3979; background: #f0eafa; }
@@ -2790,7 +2786,7 @@ body.mobile-app .back-to-top { right: max(calc(16 * var(--design-px)), env(safe-
 .mobile-app .home-hero .hero-buttons .btn { min-height: calc(44 * var(--design-px)); }
 .mobile-app .home-hero-preview { min-height: clamp(12.5rem, 52vw, 23rem); border-radius: calc(20 * var(--design-px)); }
 .mobile-app .home-hero-slider-actions button { min-width: calc(44 * var(--design-px)); min-height: calc(44 * var(--design-px)); }
-.mobile-app .trip-guide-prompts { flex-wrap: nowrap; overflow-x: auto; padding: calc(2 * var(--design-px)) calc(2 * var(--design-px)) calc(6 * var(--design-px)); scrollbar-width: thin; }
+.mobile-app .trip-guide-prompts { padding: calc(2 * var(--design-px)); }
 .mobile-app .trip-guide-prompts button { flex-shrink: 0; min-height: calc(44 * var(--design-px)); white-space: nowrap; }
 .mobile-app .home-hero .trip-guide-composer .trip-guide-submit { min-height: calc(44 * var(--design-px)); }
 .mobile-app .home-destination-grid {
@@ -3055,3 +3051,62 @@ body:not(.mobile-app) .hero-search button[type="submit"] .bi-arrow-right {
 .support-composer > .message-draft-tools { margin-block-start: -.35rem; }
 .ai-chat-panel > .message-draft-tools { margin: 0 .75rem .25rem; }
 .admin-promotion-fields > .message-draft-tools { grid-column: 1 / -1; margin-block-start: -.35rem; }
+
+.button-row-scrollbar { display: none; }
+
+@media (max-width: 767.98px), (max-width: 1199.98px) and (pointer: coarse) {
+  .button-scroll-row {
+    flex-wrap: nowrap !important;
+    justify-content: start;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+  }
+  .button-scroll-row::-webkit-scrollbar { display: none; }
+  .button-scroll-row > * { flex: 0 0 auto; max-inline-size: none; white-space: nowrap; }
+
+  .button-row-scrollbar:not([hidden]) {
+    display: block;
+    appearance: none;
+    box-sizing: border-box;
+    flex: 0 0 100%;
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 0;
+    block-size: 1.375rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: ew-resize;
+  }
+  .button-row-scrollbar:focus-visible { outline: 2px solid var(--navy); outline-offset: 1px; }
+  .button-row-scrollbar::-webkit-slider-runnable-track { block-size: .25rem; border-radius: 1rem; background: var(--line); }
+  .button-row-scrollbar::-moz-range-track { block-size: .25rem; border-radius: 1rem; background: var(--line); }
+  .button-row-scrollbar::-webkit-slider-thumb {
+    appearance: none;
+    inline-size: max(1.75rem, var(--button-scroll-thumb-width, 30%));
+    block-size: .375rem;
+    margin-block-start: -.0625rem;
+    border: 0;
+    border-radius: 1rem;
+    background: var(--navy);
+  }
+  .button-row-scrollbar::-moz-range-thumb {
+    inline-size: max(1.75rem, var(--button-scroll-thumb-width, 30%));
+    block-size: .375rem;
+    border: 0;
+    border-radius: 1rem;
+    background: var(--navy);
+  }
+
+  .admin-navigation:has(+ .button-row-scrollbar:not([hidden])) { margin-block-end: 0; }
+  .admin-navigation + .button-row-scrollbar:not([hidden]) { margin-block-end: .65rem; }
+  :is(.admin-submission-filters, .trip-pace-filters, #articleFilters).button-scroll-row { flex-basis: 100%; }
+  :is(.admin-submission-filters, .trip-pace-filters, #articleFilters):has(+ .button-row-scrollbar:not([hidden])) { margin-block-end: -.5rem; }
+  .gear-categories:has(+ .button-row-scrollbar:not([hidden])) { padding-block-end: .2rem; }
+  .ai-chat-suggestions:has(+ .button-row-scrollbar:not([hidden])) { padding-block-end: .2rem; }
+  .ai-chat-suggestions + .button-row-scrollbar:not([hidden]) { inline-size: calc(100% - 1.5rem); margin-inline: .75rem; }
+}

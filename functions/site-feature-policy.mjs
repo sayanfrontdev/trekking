@@ -14,7 +14,7 @@ const apiRules = [
   [/^\/api\/account\//, "ACCOUNTS", "ACCOUNT_HISTORY"],
   [/^\/api\/account\/decision-events$/, "DECISION_NOTIFICATIONS", "LIVE_UPDATES"],
   [/^\/api\/admin\/events$/, "LIVE_UPDATES"],
-  [/^\/api\/(?:admin\/)?site-activity$/, "INSPECT_SHORTCUT_RESTRICTIONS", "ADMIN_PANEL", "ACCOUNTS"],
+  [/^\/api\/(?:site-activity|admin\/site-activity(?:\/avatar)?)$/, "INSPECT_SHORTCUT_RESTRICTIONS", "ADMIN_PANEL", "ACCOUNTS"],
   [/^\/api\/admin\/inquiries(?:\/|$)/, "ADMIN_SUBMISSIONS"],
   [/^\/api\/admin\/accounts(?:\/|$)/, "ADMIN_ACCOUNTS"],
   [/^\/api\/(?:admin\/)?site-pages$/, "STORED_PAGE_CONTENT"],

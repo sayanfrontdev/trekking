@@ -170,7 +170,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
     const url = new URL(request.url);
     if (disabledApiFeature(url, request.method)) return json({ error: "This feature is currently turned off." }, 404);
-    if (["/api/site-activity", "/api/admin/site-activity"].includes(url.pathname)) {
+    if (["/api/site-activity", "/api/admin/site-activity", "/api/admin/site-activity/avatar"].includes(url.pathname)) {
       return siteActivityResponse(request, env, url.pathname.startsWith("/api/admin/"));
     }
     const siteAsset = siteAssetName(url.pathname);

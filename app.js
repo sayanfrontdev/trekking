@@ -2740,7 +2740,7 @@ function collectionPage(kind) {
   if (isDest) return `${pageHero(title, intro, photo("photo-1470770841072-f978cf4d019e"))}<section class="page-content"><div class="container"><div class="row g-4 region-row">${destinations.map(d => `<div class="col-6 col-lg-4"><a class="region-card" href="#/destination/${d.slug}">${image(d.image, d.title)}<div class="region-card-content"><span class="small">${d.sub}</span><h3>${d.title}</h3></div><i class="bi bi-arrow-up-right region-card-arrow"></i></a></div>`).join("")}</div></div></section>`;
   const selected = trips.filter(t => isWeekend ? t.category.toLowerCase().includes("weekend") || t.slug === "sikkim" : isTrek ? t.category.toLowerCase().includes("trek") || t.level === "Moderate" : true);
   const collectionImage = isWeekend ? "photo-1483728642387-6c3bdd6c93e5" : isTrek ? "photo-1519681393784-d120267933ba" : "photo-1494783367193-149034c05e8f";
-  return `${pageHero(title, intro, photo(collectionImage))}<section class="page-content"><div class="container"><div class="filter-bar"><button class="filter-chip active" data-trip-filter="all" aria-pressed="true">All journeys</button><button class="filter-chip" data-trip-filter="Easy" aria-pressed="false">Easy pace</button><button class="filter-chip" data-trip-filter="Moderate" aria-pressed="false">Moderate</button><select class="search-input ms-md-auto" id="tripSort" aria-label="Sort journeys"><option value="featured">Recommended order</option><option value="name">Name: A to Z</option></select></div><div class="row g-4" id="tripGrid">${selected.map(t => `<div class="col-md-6 col-lg-4" data-level="${t.level}" data-title="${t.title.toLowerCase()}">${tripCard(t)}</div>`).join("")}</div>${noResultsMarkup("There are no journeys in this collection yet.", Boolean(selected.length))}</div></section>`;
+  return `${pageHero(title, intro, photo(collectionImage))}<section class="page-content"><div class="container"><div class="filter-bar"><div class="trip-pace-filters" role="group" aria-label="Filter by pace"><button class="filter-chip active" data-trip-filter="all" aria-pressed="true">All journeys</button><button class="filter-chip" data-trip-filter="Easy" aria-pressed="false">Easy pace</button><button class="filter-chip" data-trip-filter="Moderate" aria-pressed="false">Moderate</button></div><select class="search-input ms-md-auto" id="tripSort" aria-label="Sort journeys"><option value="featured">Recommended order</option><option value="name">Name: A to Z</option></select></div><div class="row g-4" id="tripGrid">${selected.map(t => `<div class="col-md-6 col-lg-4" data-level="${t.level}" data-title="${t.title.toLowerCase()}">${tripCard(t)}</div>`).join("")}</div>${noResultsMarkup("There are no journeys in this collection yet.", Boolean(selected.length))}</div></section>`;
 }
 function tripSearchResultsPage() {
   const params = new URLSearchParams(location.search);
@@ -3651,32 +3651,106 @@ function galleryPage(photos = galleryPhotos) {
   </div>`;
 }
 
-function setupGalleryFilterScrollbar(row) {
-  if (!row) return;
+function mountButtonRowScrollbar(row, label) {
+  row.classList.add("button-scroll-row");
   const scrollbar = document.createElement("input");
   scrollbar.type = "range";
-  scrollbar.className = "gallery-filter-scrollbar";
+  scrollbar.className = "button-row-scrollbar";
   scrollbar.min = "0";
   scrollbar.hidden = true;
-  scrollbar.setAttribute("aria-label", "Scroll destination filters");
+  scrollbar.setAttribute("aria-label", `Scroll ${label}`);
   row.after(scrollbar);
 
+  const events = new AbortController();
+  let keepActiveVisible = true;
+  const stopAutoPositioning = () => { keepActiveVisible = false; };
   const syncScroll = () => { scrollbar.value = String(Math.round(row.scrollLeft)); };
   const updateScrollbar = () => {
     const overflow = row.scrollWidth - row.clientWidth;
-    scrollbar.hidden = overflow <= 0;
-    if (scrollbar.hidden) return;
+    const shouldShow = mobileAppMedia.matches && row.clientWidth > 0 && overflow > 1;
+    scrollbar.hidden = !shouldShow;
+    if (!shouldShow) return;
     scrollbar.max = String(overflow);
-    scrollbar.style.setProperty("--gallery-scroll-thumb-width", `${row.clientWidth / row.scrollWidth * 100}%`);
+    scrollbar.style.setProperty("--button-scroll-thumb-width", `${row.clientWidth / row.scrollWidth * 100}%`);
+    if (keepActiveVisible) {
+      const active = row.querySelector(':scope > [aria-current="page"], :scope > [aria-selected="true"], :scope > [aria-pressed="true"]');
+      if (active) {
+        const visible = row.getBoundingClientRect();
+        const bounds = active.getBoundingClientRect();
+        if (bounds.right > visible.right) row.scrollLeft += bounds.right - visible.right + 8;
+        else if (bounds.left < visible.left) row.scrollLeft -= visible.left - bounds.left + 8;
+      }
+    }
     syncScroll();
   };
-  row.addEventListener("scroll", syncScroll, { passive: true });
-  scrollbar.addEventListener("input", () => { row.scrollLeft = scrollbar.valueAsNumber; });
-  const observer = new ResizeObserver(updateScrollbar);
-  observer.observe(row);
-  for (const filter of row.children) observer.observe(filter);
-  updateScrollbar();
-  return () => observer.disconnect();
+  row.addEventListener("scroll", syncScroll, { passive: true, signal: events.signal });
+  row.addEventListener("pointerdown", stopAutoPositioning, { passive: true, signal: events.signal });
+  row.addEventListener("wheel", stopAutoPositioning, { passive: true, signal: events.signal });
+  row.addEventListener("focusin", stopAutoPositioning, { signal: events.signal });
+  scrollbar.addEventListener("input", () => {
+    stopAutoPositioning();
+    row.scrollLeft = scrollbar.valueAsNumber;
+  }, { signal: events.signal });
+  mobileAppMedia.addEventListener("change", updateScrollbar, { signal: events.signal });
+  const sizes = new ResizeObserver(updateScrollbar);
+  const observeButtons = () => {
+    sizes.disconnect();
+    sizes.observe(row);
+    for (const button of row.children) sizes.observe(button);
+    updateScrollbar();
+  };
+  const buttons = new MutationObserver(observeButtons);
+  buttons.observe(row, { childList: true });
+  observeButtons();
+  return () => {
+    sizes.disconnect();
+    buttons.disconnect();
+    events.abort();
+    scrollbar.remove();
+  };
+}
+
+function setupResponsiveButtonRows() {
+  const groups = {
+    ".admin-navigation": "admin pages",
+    ".admin-destination-tabs": "submission destinations",
+    ".admin-submission-filters": "form filters",
+    ".gallery-filters": "gallery destinations",
+    ".trip-pace-filters": "journey filters",
+    ".filter-bar:has(> [data-trip-filter])": "journey filters",
+    "#articleFilters": "journal categories",
+    ".gear-nav-links": "shop navigation",
+    ".gear-categories": "gear categories",
+    ".gear-colour-options": "product colours",
+    ".gear-buy-actions": "purchase actions",
+    ".booking-map-choices": "booking destinations",
+    ".trip-guide-prompts": "suggested questions",
+    ".ai-chat-suggestions": "assistant suggestions",
+    ".hero-buttons": "homepage actions"
+  };
+  const selectors = Object.keys(groups);
+  const selector = selectors.join(", ");
+  const mounted = new Map();
+  let frame;
+  const scan = () => {
+    frame = undefined;
+    for (const [row, cleanup] of mounted) {
+      if (row.isConnected) continue;
+      cleanup();
+      mounted.delete(row);
+    }
+    for (const row of document.querySelectorAll(selector)) {
+      if (!mounted.has(row)) mounted.set(row, mountButtonRowScrollbar(row, groups[selectors.find(key => row.matches(key))]));
+    }
+  };
+  new MutationObserver(records => {
+    if (frame !== undefined) return;
+    const changed = records.some(({ addedNodes, removedNodes }) => [...addedNodes, ...removedNodes].some(node =>
+      node instanceof Element && (node.matches(selector) || node.querySelector(selector))
+    ));
+    if (changed) frame = requestAnimationFrame(scan);
+  }).observe(document.body, { childList: true, subtree: true });
+  scan();
 }
 
 function galleryPhotoKey(card) {
@@ -4132,7 +4206,6 @@ function setupGalleryLightbox(root) {
     return tile;
   });
   const filters = [...root.querySelectorAll("[data-gallery-filter]")];
-  const cleanupScrollbar = setupGalleryFilterScrollbar(root.querySelector(".gallery-filters"));
   const resultCount = root.querySelector("[data-gallery-result]");
   const loadMore = root.querySelector("[data-gallery-load-more]");
   const imageEl = modal.querySelector("[data-gallery-image]");
@@ -4229,7 +4302,6 @@ function setupGalleryLightbox(root) {
   });
   updateGrid();
   return () => {
-    cleanupScrollbar?.();
     reactions?.cleanup();
     document.body.classList.remove("gallery-lightbox-open");
   };
@@ -4309,6 +4381,8 @@ document.addEventListener("reset", event => {
   }, 0);
 });
 
+const pageFormFieldSelector = "input:not(.button-row-scrollbar), textarea, select";
+
 async function loadSiteContent() {
   if (!featureOn("REMOTE_SITE_CONTENT")) return;
   try {
@@ -4334,7 +4408,7 @@ async function loadSiteContent() {
       if (select) syncBookingTripOptions(select);
       bookingMap?.update(trips, destinations);
     } else if (changed && !["admin", "shop"].includes(currentRoute())) {
-      const hasFormInput = [...main.querySelectorAll("input, textarea, select")].some(field => {
+      const hasFormInput = [...main.querySelectorAll(pageFormFieldSelector)].some(field => {
         if (accountFieldValues.get(field) === null) return true;
         if (isAccountAutofilled(field)) return false;
         return field.matches("#journeyEnquiryForm input[type='checkbox']") ? field.checked : field.value;
@@ -4458,6 +4532,7 @@ function setupAdminSiteActivity() {
   const { signal } = adminActivityController;
   const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
   let loading = false;
+  let renderedHistory;
   const actor = event => event.email ? `${event.name || "Signed-in visitor"} (${event.email})` : "Anonymous visitor";
 
   async function load() {
@@ -4474,14 +4549,29 @@ function setupAdminSiteActivity() {
         showToast(`${actor(newest)} tried to ${activityLabels[newest.action].toLowerCase()} on ${newest.path}.`, "error");
       }
       if (list) {
-        list.innerHTML = events.map(event => {
+        const history = events.map(event => {
           const time = new Date(event.createdAt);
-          return `<article class="admin-submission-card">
-            <h2 class="h5 mb-1">${activityLabels[event.action]}</h2>
-            <p class="mb-1 text-break">${escapeHtml(actor(event))}</p>
-            <p class="small text-muted mb-0"><time datetime="${time.toISOString()}">${dateFormat.format(time)}</time> · ${escapeHtml(event.path)}</p>
+          const name = event.email ? event.name || "Signed-in visitor" : "Anonymous visitor";
+          const fallback = event.email ? initialsAvatar({ name }) : "";
+          const photo = fallback
+            ? `<img class="admin-activity-avatar" src="${escapeHtml(event.avatarUrl || fallback)}" alt="" width="42" height="42" loading="lazy" decoding="async" referrerpolicy="no-referrer"${event.avatarUrl ? ` data-avatar-fallback="${escapeHtml(fallback)}"` : ""}>`
+            : '<span class="admin-activity-avatar" aria-hidden="true"><i class="bi bi-person"></i></span>';
+          return `<article class="admin-submission-card admin-activity-card">
+            ${photo}
+            <div class="admin-activity-details">
+              <h2 class="h5 mb-1">${activityLabels[event.action]}</h2>
+              <p class="admin-activity-actor mb-1"><strong>${escapeHtml(name)}</strong>${event.email ? ` <span class="small text-muted">${escapeHtml(event.email)}</span>` : ""}</p>
+              <p class="small text-muted mb-0"><time datetime="${time.toISOString()}">${dateFormat.format(time)}</time> · ${escapeHtml(event.path)}</p>
+            </div>
           </article>`;
         }).join("");
+        if (renderedHistory !== history) {
+          renderedHistory = history;
+          list.innerHTML = history;
+          list.querySelectorAll("[data-avatar-fallback]").forEach(image => {
+            image.addEventListener("error", () => { image.src = image.dataset.avatarFallback; }, { once: true, signal });
+          });
+        }
         status.textContent = events.length ? "" : "No recent activity has been reported.";
       }
     } catch {
@@ -5354,7 +5444,7 @@ function loadSitePageOverride(path) {
       return;
     }
     if ((currentPath || "home") === key) {
-      const fields = [...main.querySelectorAll("input, textarea, select")];
+      const fields = [...main.querySelectorAll(pageFormFieldSelector)];
       const fieldKey = field => `${field.tagName}:${field.id || field.name || field.type || ""}`;
       const savedValues = fields.map((field, index) => ({
         key: fieldKey(field),
@@ -5367,7 +5457,7 @@ function loadSitePageOverride(path) {
         selected: field.tagName === "SELECT" && field.multiple ? [...field.options].map(option => option.selected) : undefined
       }));
       route();
-      const nextFields = [...main.querySelectorAll("input, textarea, select")];
+      const nextFields = [...main.querySelectorAll(pageFormFieldSelector)];
       savedValues.forEach(saved => {
         const matches = nextFields.filter(field => fieldKey(field) === saved.key);
         const field = matches[saved.occurrence];
@@ -6286,6 +6376,7 @@ function setupSelectPickerDismissal() {
 }
 setupSelectPickerDismissal();
 route();
+setupResponsiveButtonRows();
 if (featureOn("OFFER_BANNER") && main.dataset.staticPage !== "admin" && !new URLSearchParams(location.search).has("cms-import")) {
   import("./site-promotion.js").then(({ mountPublicPromotion }) => {
     mountPublicPromotion(document.querySelector(".site-header"), {
@@ -6666,7 +6757,7 @@ function initializeAiChat() {
         <div class="ai-chat-messages" data-ai-chat-messages role="log" aria-live="polite" aria-relevant="additions text">
           <div class="ai-chat-message ai-chat-reply" data-ai-chat-greeting>${defaultGreeting}</div>
         </div>
-        <div class="ai-chat-suggestions" data-ai-chat-suggestions>${tripGuidePromptButtons()}</div>
+        <div class="ai-chat-suggestion-area" data-ai-chat-suggestions><div class="ai-chat-suggestions">${tripGuidePromptButtons()}</div></div>
         <form class="ai-chat-form" data-ai-chat-form>
           <label class="visually-hidden" for="aiChatInput">Your question</label>
           <textarea id="aiChatInput" name="message" rows="1" maxlength="2000" placeholder="Ask about a trip…" required></textarea>
