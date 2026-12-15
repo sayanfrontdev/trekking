@@ -1,5 +1,5 @@
 const siteFeatures = {"DESTINATIONS":true,"DESTINATION_HOTELS":true,"DESTINATION_WEATHER":true,"WEATHER_ANIMATIONS":true,"TOUR_PACKAGES":true,"TREKKING":true,"WEEKEND_TRIPS":true,"UPCOMING_DEPARTURES":true,"TRIP_SEARCH":true,"TRIP_FILTERS":true,"JOURNAL":true,"JOURNAL_FILTERS":true,"ABOUT_PAGE":true,"FAQ_PAGE":false,"REVIEWS":true,"GALLERY":true,"GALLERY_VIEWER":true,"GALLERY_REACTIONS":true,"COMMUNITY_PHOTOS":true,"COMMUNITY_UPLOADS":true,"BOOKING_REQUESTS":true,"BOOKING_MAP":true,"BOOKING_STATUS":true,"DEPOSIT_PAYMENTS":true,"TRIP_PLANNER":true,"JOURNEY_ENQUIRIES":true,"CONTACT_FORM":true,"NEWSLETTER":true,"AI_TRIP_GUIDE":true,"ACCOUNTS":true,"AUTO_SIGN_IN_PROMPT":true,"GOOGLE_SIGN_IN":true,"APPLE_SIGN_IN":true,"PASSWORD_SIGN_IN":true,"PASSWORD_RESET":true,"PROFILE_PHOTOS":true,"EMAIL_CHANGES":true,"ACCOUNT_HISTORY":true,"DECISION_NOTIFICATIONS":true,"DECISION_EMAILS":true,"NOTIFICATION_SOUND":true,"SUPPORT_CHAT":true,"SUPPORT_CHAT_LAUNCHER":true,"CHAT_ATTACHMENTS":true,"CHAT_EDIT":true,"CHAT_DELETE":true,"CHAT_READ_RECEIPTS":true,"CHAT_AVATARS":true,"LIVE_UPDATES":true,"ADMIN_PANEL":true,"ADMIN_SUBMISSIONS":true,"ADMIN_ACCOUNTS":true,"ADMIN_PHOTO_REVIEW":true,"ADMIN_PAGE_EDITOR":true,"STORED_PAGE_CONTENT":true,"REMOTE_SITE_CONTENT":true,"OFFER_BANNER":true,"OFFER_COUPON_COPY":true,"OFFER_ANIMATIONS":true,"AI_OFFER_THEMES":true,"TRAVEL_NOTICE":true,"HOME_HERO_ROTATION":true,"HOME_STORY_FILM":true,"HOME_STAT_ANIMATION":true,"MOBILE_APP_LAYOUT":true,"COLOR_MODE":true,"ACCENT_COLORS":true,"SECTION_NAVIGATION":true,"BACK_TO_TOP":true,"COOKIE_SETTINGS":true,"INSPECT_SHORTCUT_RESTRICTIONS":true,"RECAPTCHA":false};
-const bundledMedia = new Set(["images/cinematic-video-poster.jpg","images/cinematic-video-poster.webp","images/cinematic-video.mp4","images/darjeeling-kanchenjunga.jpg","images/darjeeling-tea-garden.jpg","images/darjeeling-teascape.jpg","images/favicon.svg","images/gear-altitude-vest.webp","images/gear-basecamp-two.webp","images/gear-campfire-mug.webp","images/gear-cloudbreak-shell.webp","images/gear-daybreak-25.webp","images/gear-dryline-set.webp","images/gear-dusk-headlamp.webp","images/gear-ember-puffer.webp","images/gear-expedition-60.webp","images/gear-frostline-gloves.webp","images/gear-glacier-mid.webp","images/gear-hero.webp","images/gear-meadow-fleece.webp","images/gear-merino-crew.webp","images/gear-nightfall-bag.webp","images/gear-rapid-dry-towel.webp","images/gear-rest-ridge-mat.webp","images/gear-ridge-sun-cap.webp","images/gear-ridgeline-45.webp","images/gear-spring-steel-bottle.webp","images/gear-stride-carbon.webp","images/gear-summit-hiker.webp","images/gear-switchback-poles.webp","images/gear-trail-care-pouch.webp","images/gear-valley-low.webp","images/himachal-barshaini.jpg","images/himachal-baspa-valley.jpg","images/himachal-key-monastery.jpg","images/himachal-manali-mountains.jpg","images/himachal-spiti-river.jpg","images/kashmir-baisaran.jpg","images/kashmir-dal-lake.jpg","images/kashmir-pahalgam-trail.jpg","images/logo-dark.svg","images/logo.svg","images/profile-aditi.svg","images/profile-nima.svg","images/profile-rohan.svg","images/sandakphu-ridge-hero.webp","images/sandakphu-ridge.jpg","images/sandakphu-snow.jpg","images/sandakphu-tonglu-hut.jpg","images/sikkim-enchey-monastery.jpg","images/sikkim-rumtek-monastery.jpg","images/sikkim-tsomgo-mist.jpg","images/sikkim-tsomgo.jpg","images/weather-cloud.webp"]);
+const bundledMedia = new Set(["images/cinematic-video-poster.jpg","images/cinematic-video-poster.webp","images/cinematic-video.mp4","images/darjeeling-kanchenjunga.jpg","images/darjeeling-tea-garden.jpg","images/darjeeling-teascape.jpg","images/favicon.svg","images/gear-altitude-vest.webp","images/gear-basecamp-two.webp","images/gear-campfire-mug.webp","images/gear-cloudbreak-shell.webp","images/gear-daybreak-25.webp","images/gear-dryline-set.webp","images/gear-dusk-headlamp.webp","images/gear-ember-puffer.webp","images/gear-expedition-60.webp","images/gear-frostline-gloves.webp","images/gear-glacier-mid.webp","images/gear-hero.webp","images/gear-kids-little-ridge-pack.webp","images/gear-kids-summit-fleece.webp","images/gear-meadow-fleece.webp","images/gear-mens-pine-fleece.webp","images/gear-mens-slate-trek-pants.webp","images/gear-merino-crew.webp","images/gear-nightfall-bag.webp","images/gear-rapid-dry-towel.webp","images/gear-rest-ridge-mat.webp","images/gear-ridge-sun-cap.webp","images/gear-ridgeline-45.webp","images/gear-spring-steel-bottle.webp","images/gear-stride-carbon.webp","images/gear-summit-hiker.webp","images/gear-switchback-poles.webp","images/gear-trail-care-pouch.webp","images/gear-valley-low.webp","images/gear-womens-berry-trail-shell.webp","images/gear-womens-sage-trail-top.webp","images/himachal-barshaini.jpg","images/himachal-baspa-valley.jpg","images/himachal-key-monastery.jpg","images/himachal-manali-mountains.jpg","images/himachal-spiti-river.jpg","images/kashmir-baisaran.jpg","images/kashmir-dal-lake.jpg","images/kashmir-pahalgam-trail.jpg","images/logo-dark.svg","images/logo.svg","images/profile-aditi.svg","images/profile-nima.svg","images/profile-rohan.svg","images/sandakphu-ridge-hero.webp","images/sandakphu-ridge.jpg","images/sandakphu-snow.jpg","images/sandakphu-tonglu-hut.jpg","images/sikkim-enchey-monastery.jpg","images/sikkim-rumtek-monastery.jpg","images/sikkim-tsomgo-mist.jpg","images/sikkim-tsomgo.jpg","images/weather-cloud.webp"]);
 const featureOn = (...names) => names.every(name => siteFeatures[name] !== false);
 
 function createPageStorage(name) {
@@ -140,12 +140,17 @@ async function sanitizePageHtml(html) {
   pageSanitizer ||= import("/vendor/dompurify/purify.es.mjs").then(module => module.default);
   const sanitizer = await pageSanitizer;
   if (!sanitizer.isSupported) throw new Error("This browser could not safely load the saved content.");
-  return sanitizer.sanitize(html, {
+  const content = sanitizer.sanitize(html, {
     USE_PROFILES: { html: true, svg: true },
     FORBID_TAGS: ["base", "embed", "iframe", "link", "meta", "object", "style", "template"],
     FORBID_ATTR: ["action", "formaction", "formtarget", "ping", "srcdoc"],
-    ADD_ATTR: ["fetchpriority", "referrerpolicy", "target"]
+    ADD_ATTR: ["fetchpriority", "referrerpolicy", "target"],
+    RETURN_DOM_FRAGMENT: true
   });
+  applyStoredSiteAssets(content, { absolute: false });
+  const template = document.createElement("template");
+  template.content.append(content);
+  return template.innerHTML;
 }
 
 function isPageEditorUrl(value, protocols) {
@@ -289,7 +294,21 @@ let localPhotos = {
 };
 let siteAssetUrls = {};
 const siteContentApiBase = "";
-const resolveSiteAsset = source => siteAssetUrls[source] || source;
+const siteImagePath = /^\/(?:images|api\/site-assets)\/([a-z0-9][a-z0-9_.-]*\.(?:avif|gif|ico|jpe?g|png|svg|webp))$/i;
+const isSiteAssetOrigin = url => url && (url.origin === location.origin ||
+  /^trekking(?:-content-api)?\.trekking-india\.workers\.dev$/.test(url.hostname));
+
+function resolveSiteAsset(source, { absolute = true } = {}) {
+  if (!source) return source;
+  const url = parseUrl(source, `${location.origin}/`);
+  const image = isSiteAssetOrigin(url) && siteImagePath.exec(url.pathname);
+  if (!image) return Object.hasOwn(siteAssetUrls, source) ? siteAssetUrls[source] : source;
+  const mapped = siteAssetUrls[`images/${image[1]}`];
+  const mappedUrl = mapped && parseUrl(mapped, `${location.origin}/`);
+  if (mappedUrl?.protocol === "https:" && !isSiteAssetOrigin(mappedUrl)) return mappedUrl.href;
+  const path = `/api/site-assets/${image[1]}${url.search}${url.hash}`;
+  return absolute ? location.origin + path : path;
+}
 const photo = id => resolveSiteAsset(profilePortraits[id] || (id.startsWith("images/") ? id : localPhotos[id] || "images/sandakphu-ridge.jpg"));
 let trips = [
   { slug: "sandakphu", title: "Sandakphu: the trail above the clouds", category: "Trekking", region: "West Bengal", destinations: ["sandakphu"], seasons: ["oct-dec", "jan-mar"], styles: ["Trekking"], level: "Moderate", image: "images/sandakphu-ridge.jpg", description: "Trace the high ridge above Singalila, with long views toward the Himalayan range and quiet stops in mountain settlements.", badge: "High ridge" },
@@ -385,11 +404,11 @@ function getMessageDrafts() {
 const footer = document.querySelector("#site-footer");
 function destinationMenuTemplate() {
   const feature = { title: "India, beyond the ordinary", image: photo("photo-1464822759023-fed622ff2c3b", 700) };
-  const destinationLink = destination => `<a href="${pageFile(`destination/${destination.slug}`)}" data-feature-image="${destination.image}" data-feature-title="${destination.title}">${destination.title}</a>`;
+  const destinationLink = destination => `<a href="${pageFile(`destination/${destination.slug}`)}" data-feature-image="${escapeHtml(resolveSiteAsset(destination.image))}" data-feature-title="${destination.title}">${destination.title}</a>`;
   return `<li class="nav-item dropdown mega-dropdown"><a class="nav-link dropdown-toggle" href="destinations.html" role="button" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">Destinations</a><div class="dropdown-menu mega-menu"><div class="row g-4"><div class="col-md-4"><span class="mega-label">Find your landscape</span><a class="mega-feature" data-destination-feature-link data-default-href="destinations.html" href="destinations.html"><img data-destination-feature data-default-image="${feature.image}" src="${feature.image}" alt="${feature.title} landscape" loading="lazy" decoding="async"><span data-destination-feature-title data-default-title="${feature.title}">${feature.title}<i class="bi bi-arrow-up-right"></i></span></a></div><div class="col-md-4"><span class="mega-label">The Himalayas</span>${destinations.slice(0, 3).map(destinationLink).join("")}</div><div class="col-md-4"><span class="mega-label">Slow travel favorites</span>${destinations.slice(3).map(destinationLink).join("")}<a href="destinations.html" class="mega-all">Explore all destinations <i class="bi bi-arrow-right"></i></a></div></div></div></li>`;
 }
 function siteHeaderTemplate() {
-  return `<div class="announcement-bar"><div class="container"><p class="mb-0"><i class="bi bi-stars me-2"></i>New season, new stories — <a href="upcoming-departures.html">discover upcoming departures</a></p></div></div><header class="site-header sticky-top"><nav class="navbar"><div class="container flex-wrap"><a class="navbar-brand" href="index.html"><img src="images/logo.svg" alt="TREKKING" width="154" height="41"><span class="brand-tagline">Explore More. Experience Life.</span></a><div class="header-actions d-flex align-items-center gap-2 ms-auto"><button class="btn theme-toggle" type="button" aria-label="Switch color theme"><i class="bi bi-moon-stars"></i></button><div class="theme-color-control"><button class="btn theme-color-button" type="button" aria-label="Choose a site color" aria-expanded="false" aria-controls="siteColorPalette" title="Choose a site color"><i class="bi bi-palette-fill" aria-hidden="true"></i><span class="theme-color-current" aria-hidden="true"></span></button><div class="theme-palette-popover" id="siteColorPalette" role="dialog" aria-label="Choose a site color" hidden></div></div><a class="btn btn-outline-navy" href="booking-details.html">Book now</a><a class="btn btn-primary-navy" href="trip-planner.html">Plan your trip</a></div><div class="navbar-collapse"><ul class="navbar-nav flex-row flex-wrap justify-content-center"><li class="nav-item"><a class="nav-link" href="index.html">Home</a></li><li class="nav-item"><a class="nav-link" href="destinations.html">Destinations</a></li><li class="nav-item"><a class="nav-link" href="destination-sandakphu.html">Sandakphu</a></li><li class="nav-item"><a class="nav-link" href="destination-sikkim.html">Sikkim</a></li><li class="nav-item"><a class="nav-link" href="destination-darjeeling.html">Darjeeling</a></li><li class="nav-item"><a class="nav-link" href="destination-kashmir.html">Kashmir</a></li><li class="nav-item"><a class="nav-link" href="destination-himachal.html">Himachal</a></li><li class="nav-item"><a class="nav-link" href="tour-packages.html">Tour packages</a></li><li class="nav-item"><a class="nav-link" href="trekking.html">Trekking</a></li><li class="nav-item"><a class="nav-link" href="weekend-trips.html">Weekend trips</a></li><li class="nav-item"><a class="nav-link" href="about.html">About</a></li><li class="nav-item"><a class="nav-link" href="blog.html">Journal</a></li><li class="nav-item"><a class="nav-link" href="contact.html">Contact</a></li></ul></div></div></nav></header>`;
+  return `<div class="announcement-bar"><div class="container"><p class="mb-0"><i class="bi bi-stars me-2"></i>New season, new stories — <a href="upcoming-departures.html">discover upcoming departures</a></p></div></div><header class="site-header sticky-top"><nav class="navbar"><div class="container flex-wrap"><a class="navbar-brand" href="index.html"><img src="/api/site-assets/logo.svg" alt="TREKKING" width="154" height="41"><span class="brand-tagline">Explore More. Experience Life.</span></a><div class="header-actions d-flex align-items-center gap-2 ms-auto"><button class="btn theme-toggle" type="button" aria-label="Switch color theme"><i class="bi bi-moon-stars"></i></button><div class="theme-color-control"><button class="btn theme-color-button" type="button" aria-label="Choose a site color" aria-expanded="false" aria-controls="siteColorPalette" title="Choose a site color"><i class="bi bi-palette-fill" aria-hidden="true"></i><span class="theme-color-current" aria-hidden="true"></span></button><div class="theme-palette-popover" id="siteColorPalette" role="dialog" aria-label="Choose a site color" hidden></div></div><a class="btn btn-outline-navy" href="booking-details.html">Book now</a><a class="btn btn-primary-navy" href="trip-planner.html">Plan your trip</a></div><div class="navbar-collapse"><ul class="navbar-nav flex-row flex-wrap justify-content-center"><li class="nav-item"><a class="nav-link" href="index.html">Home</a></li><li class="nav-item"><a class="nav-link" href="destinations.html">Destinations</a></li><li class="nav-item"><a class="nav-link" href="destination-sandakphu.html">Sandakphu</a></li><li class="nav-item"><a class="nav-link" href="destination-sikkim.html">Sikkim</a></li><li class="nav-item"><a class="nav-link" href="destination-darjeeling.html">Darjeeling</a></li><li class="nav-item"><a class="nav-link" href="destination-kashmir.html">Kashmir</a></li><li class="nav-item"><a class="nav-link" href="destination-himachal.html">Himachal</a></li><li class="nav-item"><a class="nav-link" href="tour-packages.html">Tour packages</a></li><li class="nav-item"><a class="nav-link" href="trekking.html">Trekking</a></li><li class="nav-item"><a class="nav-link" href="weekend-trips.html">Weekend trips</a></li><li class="nav-item"><a class="nav-link" href="about.html">About</a></li><li class="nav-item"><a class="nav-link" href="blog.html">Journal</a></li><li class="nav-item"><a class="nav-link" href="contact.html">Contact</a></li></ul></div></div></nav></header>`;
 }
 if (!document.querySelector(".site-header")) document.body.insertAdjacentHTML("afterbegin", siteHeaderTemplate());
 if (!document.querySelector("#mobileNav")) {
@@ -406,7 +425,7 @@ if (!document.querySelector("#mobileNav")) {
   headerActions.querySelector(".btn-outline-navy").classList.add("d-none", "d-xxl-inline-flex");
   headerActions.querySelector(".btn-primary-navy").classList.add("d-none", "d-sm-inline-flex");
   headerActions.insertAdjacentHTML("beforeend", `<button class="navbar-toggler ms-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileNav" aria-controls="mobileNav" aria-label="Open navigation"><span class="navbar-toggler-icon"></span></button>`);
-  document.body.insertAdjacentHTML("beforeend", `<div class="offcanvas offcanvas-end mobile-nav" tabindex="-1" id="mobileNav" aria-labelledby="mobileNavLabel"><div class="offcanvas-header"><a href="index.html" class="navbar-brand" id="mobileNavLabel"><img src="images/logo.svg" alt="TREKKING" width="142" height="38"></a><button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close menu"></button></div><div class="offcanvas-body"><a class="mobile-link" href="index.html">Home</a><a class="mobile-link" href="destinations.html">Destinations <i class="bi bi-arrow-up-right"></i></a><a class="mobile-link" href="destination-sandakphu.html">Sandakphu</a><a class="mobile-link" href="destination-sikkim.html">Sikkim</a><a class="mobile-link" href="destination-darjeeling.html">Darjeeling</a><a class="mobile-link" href="destination-kashmir.html">Kashmir</a><a class="mobile-link" href="destination-himachal.html">Himachal Pradesh</a><a class="mobile-link" href="tour-packages.html">Tour packages</a><a class="mobile-link" href="trekking.html">Trekking</a><a class="mobile-link" href="weekend-trips.html">Weekend trips</a><a class="mobile-link" href="about.html">About us</a><a class="mobile-link" href="blog.html">Journal</a><a class="mobile-link" href="contact.html">Contact</a><div class="mobile-nav-footer"><a class="btn btn-primary-navy w-100" href="trip-planner.html">Plan your trip <i class="bi bi-arrow-up-right ms-2"></i></a><a class="btn btn-outline-navy w-100 mt-2" href="booking-details.html">Book now</a><p class="small mt-4 mb-2">Have a question? Give us a call</p><a class="fw-semibold" href="tel:+911234567890">+91 12345 67890</a></div></div></div>`);
+  document.body.insertAdjacentHTML("beforeend", `<div class="offcanvas offcanvas-end mobile-nav" tabindex="-1" id="mobileNav" aria-labelledby="mobileNavLabel"><div class="offcanvas-header"><a href="index.html" class="navbar-brand" id="mobileNavLabel"><img src="/api/site-assets/logo.svg" alt="TREKKING" width="142" height="38"></a><button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close menu"></button></div><div class="offcanvas-body"><a class="mobile-link" href="index.html">Home</a><a class="mobile-link" href="destinations.html">Destinations <i class="bi bi-arrow-up-right"></i></a><a class="mobile-link" href="destination-sandakphu.html">Sandakphu</a><a class="mobile-link" href="destination-sikkim.html">Sikkim</a><a class="mobile-link" href="destination-darjeeling.html">Darjeeling</a><a class="mobile-link" href="destination-kashmir.html">Kashmir</a><a class="mobile-link" href="destination-himachal.html">Himachal Pradesh</a><a class="mobile-link" href="tour-packages.html">Tour packages</a><a class="mobile-link" href="trekking.html">Trekking</a><a class="mobile-link" href="weekend-trips.html">Weekend trips</a><a class="mobile-link" href="about.html">About us</a><a class="mobile-link" href="blog.html">Journal</a><a class="mobile-link" href="contact.html">Contact</a><div class="mobile-nav-footer"><a class="btn btn-primary-navy w-100" href="trip-planner.html">Plan your trip <i class="bi bi-arrow-up-right ms-2"></i></a><a class="btn btn-outline-navy w-100 mt-2" href="booking-details.html">Book now</a><p class="small mt-4 mb-2">Have a question? Give us a call</p><a class="fw-semibold" href="tel:+911234567890">+91 12345 67890</a></div></div></div>`);
 }
 const mobileHelp = document.querySelector(".mobile-nav-footer");
 document.querySelector("#pageDesktopNav .navbar-nav")?.insertAdjacentHTML("beforeend", '<li class="nav-item"><a class="nav-link" href="/shop">Gear Shop</a></li>');
@@ -743,9 +762,9 @@ function setupSectionNavigation(root) {
     window.removeEventListener("resize", updateFromScroll);
   };
 }
-const image = (src, alt, cls = "") => `<img class="${escapeHtml(cls)}" src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" loading="lazy">`;
+const image = (src, alt, cls = "") => `<img class="${escapeHtml(cls)}" src="${escapeHtml(resolveSiteAsset(src))}" alt="${escapeHtml(alt)}" loading="lazy">`;
 const breadcrumb = (items) => `<nav aria-label="Breadcrumb"><ol class="breadcrumb">${items.map((item, index) => `<li class="breadcrumb-item ${index === items.length - 1 ? "active" : ""}">${index === items.length - 1 ? item.label : `<a href="${item.href}">${item.label}</a>`}</li>`).join("")}</ol></nav>`;
-const pageHero = (title, intro, imageUrl = "", crumbs = []) => `<section class="page-hero ${imageUrl ? "has-image" : ""}" ${imageUrl ? `style="--page-image:url('${imageUrl}')"` : ""}><div class="container">${breadcrumb([{ label: "Home", href: "#/" }, ...crumbs, { label: title }])}<span class="eyebrow mt-4">${crumbs.length ? crumbs.at(-1).label : "A little inspiration"}</span><h1>${title}</h1><p>${intro}</p></div></section>`;
+const pageHero = (title, intro, imageUrl = "", crumbs = []) => `<section class="page-hero ${imageUrl ? "has-image" : ""}" ${imageUrl ? `style="--page-image:url('${escapeHtml(resolveSiteAsset(imageUrl))}')"` : ""}><div class="container">${breadcrumb([{ label: "Home", href: "#/" }, ...crumbs, { label: title }])}<span class="eyebrow mt-4">${crumbs.length ? crumbs.at(-1).label : "A little inspiration"}</span><h1>${title}</h1><p>${intro}</p></div></section>`;
 const sectionHeading = (eyebrow, title, copy, centered = false) => `<div class="section-heading ${centered ? "centered" : ""}"><span class="eyebrow">${eyebrow}</span><h2>${title}</h2><p>${copy}</p></div>`;
 function statsMarkup() {
   const principles = [
@@ -884,7 +903,7 @@ function authPopupTemplate() {
   return `<div class="auth-popup" id="authPopup" hidden aria-hidden="true">
     <section class="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="authPopupTitle" tabindex="-1">
       <header class="auth-panel-header">
-        <img class="auth-panel-logo" src="/images/logo.svg" alt="TREKKING" width="108" height="29">
+        <img class="auth-panel-logo" src="/api/site-assets/logo.svg" alt="TREKKING" width="108" height="29">
         <button class="auth-close" type="button" data-auth-close aria-label="Close account panel"><span aria-hidden="true">×</span></button>
         <h2 id="authPopupTitle">Sign in</h2>
       </header>
@@ -2008,13 +2027,13 @@ function articleCard(article) {
 }
 const articleNoteHref = article => `${routeHref("blog")}?q=${encodeURIComponent(article.title)}#articleGrid`;
 function footerTemplate() {
-  return `<div class="site-footer"><div class="footer-main"><div class="container"><div class="row g-4"><div class="col-lg-4 col-md-6 footer-brand"><a href="#/"><img src="images/logo.svg" alt="TREKKING"></a><p>Thoughtful journeys for people who want to feel a place, not just see it. Come find your own way into the mountains.</p><div class="footer-socials"><a href="https://instagram.com" aria-label="Instagram"><i class="bi bi-instagram"></i></a><a href="https://facebook.com" aria-label="Facebook"><i class="bi bi-facebook"></i></a><a href="https://youtube.com" aria-label="YouTube"><i class="bi bi-youtube"></i></a></div></div><div class="col-6 col-lg-2 col-md-3 footer-column"><h3>Explore</h3><a href="#/">Home</a><a href="#/about">About us</a><a href="#/destinations">Destinations</a><a href="#/packages">Tour packages</a><a href="#/blog">Journal</a><a href="#/contact">Contact</a><a href="#/gallery">Gallery</a><a href="#/community-photos">Traveller photos</a></div><div class="col-6 col-lg-2 col-md-3 footer-column"><h3>Popular places</h3><a href="#/destination/sandakphu">Sandakphu</a><a href="#/destination/darjeeling">Darjeeling</a><a href="#/destination/sikkim">Sikkim</a><a href="#/destination/kashmir">Kashmir</a><a href="#/destination/himachal">Himachal Pradesh</a><a href="#/departures">Upcoming departures</a></div><div class="col-lg-4 col-md-6 footer-column"><h3>Here to help</h3><p><i class="bi bi-telephone"></i>+91 12345 67890</p><p><i class="bi bi-envelope" aria-hidden="true"></i>${bookingEmailLink}</p><p><i class="bi bi-whatsapp"></i>WhatsApp us</p><p><i class="bi bi-geo-alt"></i>Office address — add your business address</p><a href="#/reviews">Traveller reviews</a><a href="#/faq">FAQs</a></div></div></div></div><div class="footer-bottom"><div class="container"><p>© ${new Date().getFullYear()} TREKKING. Explore More. Experience Life.</p><div class="footer-legal"><a href="#/legal/privacy">Privacy</a><a href="#/legal/terms">Terms</a><a href="#/legal/cancellation">Cancellations</a><a href="#/legal/disclaimer">Disclaimer</a><a href="#/legal/cookies">Cookies</a><a href="#/faq">FAQs</a></div></div></div></div>`;
+  return `<div class="site-footer"><div class="footer-main"><div class="container"><div class="row g-4"><div class="col-lg-4 col-md-6 footer-brand"><a href="#/"><img src="/api/site-assets/logo.svg" alt="TREKKING"></a><p>Thoughtful journeys for people who want to feel a place, not just see it. Come find your own way into the mountains.</p><div class="footer-socials"><a href="https://instagram.com" aria-label="Instagram"><i class="bi bi-instagram"></i></a><a href="https://facebook.com" aria-label="Facebook"><i class="bi bi-facebook"></i></a><a href="https://youtube.com" aria-label="YouTube"><i class="bi bi-youtube"></i></a></div></div><div class="col-6 col-lg-2 col-md-3 footer-column"><h3>Explore</h3><a href="#/">Home</a><a href="#/about">About us</a><a href="#/destinations">Destinations</a><a href="#/packages">Tour packages</a><a href="#/blog">Journal</a><a href="#/contact">Contact</a><a href="#/gallery">Gallery</a><a href="#/community-photos">Traveller photos</a></div><div class="col-6 col-lg-2 col-md-3 footer-column"><h3>Popular places</h3><a href="#/destination/sandakphu">Sandakphu</a><a href="#/destination/darjeeling">Darjeeling</a><a href="#/destination/sikkim">Sikkim</a><a href="#/destination/kashmir">Kashmir</a><a href="#/destination/himachal">Himachal Pradesh</a><a href="#/departures">Upcoming departures</a></div><div class="col-lg-4 col-md-6 footer-column"><h3>Here to help</h3><p><i class="bi bi-telephone"></i>+91 12345 67890</p><p><i class="bi bi-envelope" aria-hidden="true"></i>${bookingEmailLink}</p><p><i class="bi bi-whatsapp"></i>WhatsApp us</p><p><i class="bi bi-geo-alt"></i>Office address — add your business address</p><a href="#/reviews">Traveller reviews</a><a href="#/faq">FAQs</a></div></div></div></div><div class="footer-bottom"><div class="container"><p>© ${new Date().getFullYear()} TREKKING. Explore More. Experience Life.</p><div class="footer-legal"><a href="#/legal/privacy">Privacy</a><a href="#/legal/terms">Terms</a><a href="#/legal/cancellation">Cancellations</a><a href="#/legal/disclaimer">Disclaimer</a><a href="#/legal/cookies">Cookies</a><a href="#/faq">FAQs</a></div></div></div></div>`;
 }
 function homeDestinationSlider() {
   return `<section class="home-hero-slider" aria-label="Featured destinations">
     <div class="home-hero-track" id="home-destination-track">
       ${destinations.map(destination => `<a class="home-hero-feature" href="#/destination/${destination.slug}">
-        <img src="${destination.image}" alt="" width="72" height="60" loading="lazy" decoding="async">
+        <img src="${escapeHtml(resolveSiteAsset(destination.image))}" alt="" width="72" height="60" loading="lazy" decoding="async">
         <span><small>${destination.sub}</small><strong>${destination.title}</strong></span>
       </a>`).join("")}
     </div>
@@ -2169,7 +2188,8 @@ function buildSiteSearchIndex(gear = {}, hotelListings = []) {
   for (const product of gear.gearProducts ?? []) {
     const href = `/shop?${new URLSearchParams({ product: product.id })}`;
     const category = gear.gearCategories.find(item => item.id === product.category)?.name ?? "";
-    const aliases = `gear shop equipment ${category} ${product.color} ${product.spec} ${product.sizes.join(" ")} ${product.colours?.map(colour => colour.name).join(" ") || ""}`;
+    const department = gear.gearDepartments?.find(item => item.id === product.department)?.name ?? "";
+    const aliases = `gear shop equipment ${category} ${department} ${product.color} ${product.spec} ${product.sizes.join(" ")} ${product.colours?.map(colour => colour.name).join(" ") || ""}`;
     const thumbnail = siteSearchAsset(product.image)?.href;
     const [bestFor = "", featureDetails = ""] = product.details ?? [];
     entries.push({ title: product.name, href, type: "Product", parent: category, thumbnail, excerpt: `${product.description} ${bestFor}`, aliases });
@@ -2181,6 +2201,10 @@ function buildSiteSearchIndex(gear = {}, hotelListings = []) {
   for (const category of gear.gearCategories ?? []) {
     entries.push({ title: category.name, href: `/shop?${new URLSearchParams({ category: category.id })}#gear-products`,
       type: "Section", parent: "Gear Shop", aliases: `shop gear equipment ${category.id}` });
+  }
+  for (const department of gear.gearDepartments ?? []) {
+    entries.push({ title: `Shop ${department.name}`, href: `/shop?${new URLSearchParams({ department: department.id })}#gear-products`,
+      type: "Section", parent: "Gear Shop", aliases: `${department.name} shop outdoor trekking clothing equipment` });
   }
 
   const excludedPages = new Set(["site-footer", "reset-password", "payment-success", "payment-failed"]);
@@ -2475,7 +2499,9 @@ function enhanceHomeHero() {
   function showFeaturedLandscape() {
     const index = Math.round(track.scrollLeft / (track.clientWidth || 1));
     const source = track.children[index]?.querySelector("img")?.getAttribute("src");
-    const previewSrc = source === "images/sandakphu-ridge.jpg" || source === "/images/sandakphu-ridge.jpg" ? homeRidgePhoto : source;
+    const sourceUrl = source && parseUrl(source, location.origin);
+    const filename = sourceUrl && siteImagePath.exec(sourceUrl.pathname)?.[1];
+    const previewSrc = resolveSiteAsset(filename === "sandakphu-ridge.jpg" ? homeRidgePhoto : source);
     if (previewSrc && landscape.getAttribute("src") !== previewSrc) {
       if (landscape.hasAttribute("src")) landscape.fetchPriority = "auto";
       landscape.src = previewSrc;
@@ -2561,7 +2587,7 @@ const heroFilmPoster = "images/cinematic-video-poster.webp";
 function storyFilmTemplate() {
   return `<dialog class="story-film-dialog" id="storyFilmModal" aria-label="TREKKING film">
     <button class="story-film-close" type="button" aria-label="Close film" autofocus><i class="bi bi-x-lg" aria-hidden="true"></i></button>
-    <video class="story-film-video" src="${heroFilmSource}" poster="${heroFilmPoster}" preload="none" controls playsinline aria-label="TREKKING film"></video>
+    <video class="story-film-video" src="${heroFilmSource}" poster="${resolveSiteAsset(heroFilmPoster)}" preload="none" controls playsinline aria-label="TREKKING film"></video>
   </dialog>`;
 }
 
@@ -3219,7 +3245,7 @@ function aboutFieldNotesSection() {
     { title: "Choose a fitting pace", copy: "Match the route to your experience, energy, and the time you want to spend along the way.", image: photo("photo-1500534314209-a25ddb2bd429", 900), alt: "A winding trail through open hills" },
     { title: "Leave room for discovery", copy: "A thoughtful itinerary balances preparation with time to notice the small details of a place.", image: photo("photo-1486870591958-9b9d0d1dda99", 900), alt: "A mountain valley viewed from a high trail" }
   ];
-  return `<section class="section"><div class="container">${sectionHeading("A field guide to travelling well", "Before, during, and beyond the route", "A few practical principles for making a journey more considered, wherever you go.", true)}<div class="row g-4">${notes.map(note => `<div class="col-md-4"><article class="about-note-card"><img src="${note.image}" alt="${note.alt}" loading="lazy"><div class="about-note-copy"><h3>${note.title}</h3><p>${note.copy}</p></div></article></div>`).join("")}</div></div></section><section class="section section-soft"><div class="container"><div class="about-commitment content-panel"><span class="eyebrow">A clear next step</span><h2 class="h3">Ask questions before you commit.</h2><p class="mb-4">Use the trip planner to describe the route, pace, and dates you have in mind. Confirm current conditions, inclusions, and pricing directly before making arrangements.</p><a class="btn btn-primary-navy" href="trip-planner.html">Plan a journey <i class="bi bi-arrow-right ms-2"></i></a></div></div></section>`;
+  return `<section class="section"><div class="container">${sectionHeading("A field guide to travelling well", "Before, during, and beyond the route", "A few practical principles for making a journey more considered, wherever you go.", true)}<div class="row g-4">${notes.map(note => `<div class="col-md-4"><article class="about-note-card"><img src="${escapeHtml(resolveSiteAsset(note.image))}" alt="${note.alt}" loading="lazy"><div class="about-note-copy"><h3>${note.title}</h3><p>${note.copy}</p></div></article></div>`).join("")}</div></div></section><section class="section section-soft"><div class="container"><div class="about-commitment content-panel"><span class="eyebrow">A clear next step</span><h2 class="h3">Ask questions before you commit.</h2><p class="mb-4">Use the trip planner to describe the route, pace, and dates you have in mind. Confirm current conditions, inclusions, and pricing directly before making arrangements.</p><a class="btn btn-primary-navy" href="trip-planner.html">Plan a journey <i class="bi bi-arrow-right ms-2"></i></a></div></div></section>`;
 }
 function aboutNotFound() {
   return `${pageHero("A quieter kind of adventure", "Thoughtfully planned journeys through mountain places, made better by the people who call them home.", photo("photo-1464822759023-fed622ff2c3b"))}<section class="page-content"><div class="container"><div class="row g-4">${trips.slice(0,3).map(t=>`<div class="col-md-4">${tripCard(t)}</div>`).join("")}</div></div></section>`;
@@ -4179,23 +4205,33 @@ function setupGalleryLightbox(root) {
   };
 }
 let bookingSessionUser = null;
-function applyStoredSiteAssets(root = document) {
-  root.querySelectorAll("img[src], video[src], audio[src], source[src], link[rel~='icon'][href]").forEach(element => {
-    const attribute = element.tagName === "LINK" ? "href" : "src";
-    const source = element.getAttribute(attribute);
-    if (source && siteAssetUrls[source]) element.setAttribute(attribute, siteAssetUrls[source]);
-    for (const dataAttribute of ["data-feature-image", "data-default-image"]) {
-      const dataSource = element.getAttribute(dataAttribute);
-      if (dataSource && siteAssetUrls[dataSource]) element.setAttribute(dataAttribute, siteAssetUrls[dataSource]);
-    }
-  });
-  root.querySelectorAll("[style]").forEach(element => {
-    const style = element.getAttribute("style") || "";
-    const updated = style.replace(/url\((['"]?)(images\/[^)'\"]+)\1\)/g, (match, quote, source) =>
-      siteAssetUrls[source] ? `url(${quote}${siteAssetUrls[source]}${quote})` : match
-    );
-    if (updated !== style) element.setAttribute("style", updated);
-  });
+function applyStoredSiteAssets(root = document, options) {
+  const resolve = source => resolveSiteAsset(source, options);
+  const attributes = [
+    ["src", "img[src], video[src], audio[src], source[src]"],
+    ["href", "a[href], link[rel~='icon'][href], link[rel='apple-touch-icon'][href], link[as='image'][href]"],
+    ["poster", "video[poster]"],
+    ["data-feature-image", "[data-feature-image]"],
+    ["data-default-image", "[data-default-image]"]
+  ];
+  const update = (element, attribute, resolveValue) => {
+    const value = element.getAttribute(attribute);
+    const resolved = resolveValue(value);
+    if (resolved !== value) element.setAttribute(attribute, resolved);
+  };
+  for (const [attribute, selector] of attributes) {
+    root.querySelectorAll(selector).forEach(element => update(element, attribute, resolve));
+  }
+  root.querySelectorAll("img[srcset], source[srcset]").forEach(element => update(element, "srcset", value =>
+    value.replace(/(^|,\s*)(\S+?)(?=\s|,|$)/g, (match, delimiter, source) => `${delimiter}${resolve(source)}`)
+  ));
+  root.querySelectorAll("[style]").forEach(element => update(element, "style", value =>
+    value.replace(/url\(\s*(?:(["'])(.*?)\1|([^)]*?))\s*\)/gi, (match, quote, quoted, unquoted) => {
+      const source = quoted ?? unquoted;
+      const resolved = resolve(source);
+      return resolved === source ? match : `url("${resolved}")`;
+    })
+  ));
 }
 
 const accountEmailFields = 'input[type="email"], input[name="email"], input[autocomplete~="email"]';
@@ -4258,7 +4294,7 @@ async function loadSiteContent() {
     if (content.legalData && typeof content.legalData === "object") legalData = content.legalData;
     if (content.profilePortraits && typeof content.profilePortraits === "object") profilePortraits = content.profilePortraits;
     if (content.localPhotos && typeof content.localPhotos === "object") localPhotos = content.localPhotos;
-    // The deployment already serves these files. Keep remote URLs for media it does not bundle.
+    // Bundled media uses the local asset endpoint. Keep remote mappings for media unique to the content store.
     const assets = content.assets && typeof content.assets === "object" ? content.assets : {};
     siteAssetUrls = Object.fromEntries(Object.entries(assets).filter(([source]) => !bundledMedia.has(source)));
     const updated = [trips, articles, destinations, customerReviews, legalData, profilePortraits, localPhotos, siteAssetUrls];
@@ -5575,8 +5611,8 @@ function route() {
   if (path.startsWith("destination/")) {
     const destination = destinations.find(item => item.slug === parts[1]);
     const featureImages = main.querySelectorAll(".feature-image > img");
-    if (destination && featureImages[0]) featureImages[0].src = destination.aboutImage;
-    if (destination && featureImages[1]) featureImages[1].src = destination.image;
+    if (destination && featureImages[0]) featureImages[0].src = resolveSiteAsset(destination.aboutImage);
+    if (destination && featureImages[1]) featureImages[1].src = resolveSiteAsset(destination.image);
   }
   if (path === "blog") {
     const featuredTitle = main.querySelector(".featured-article h2")?.textContent.trim();
@@ -5720,7 +5756,7 @@ function route() {
   const pageHeroImage = main.querySelector(".page-hero")?.style.getPropertyValue("--page-image") || "";
   const heroImageMatch = pageHeroImage.match(/url\(["']?(.*?)["']?\)/);
   const galleryHeroImage = main.querySelector(".gallery-hero-image")?.getAttribute("src");
-  const socialImage = new URL(galleryHeroImage || heroImageMatch?.[1] || seoImageFor(path, detailTrip), location.href).href;
+  const socialImage = new URL(resolveSiteAsset(galleryHeroImage || heroImageMatch?.[1] || seoImageFor(path, detailTrip)), location.href).href;
   const ogImage = document.querySelector('meta[property="og:image"]');
   if (ogImage) ogImage.setAttribute("content", socialImage);
   const ogImageAlt = document.querySelector('meta[property="og:image:alt"]');
@@ -5801,7 +5837,7 @@ function addArticleStructuredData() {
     "@type": "Article",
     headline: articles[0].title,
     description: articles[0].excerpt,
-    image: new URL(articles[0].image, location.href).href,
+    image: new URL(resolveSiteAsset(articles[0].image), location.href).href,
     author: { "@type": "Organization", name: articles[0].author },
     publisher: { "@type": "Organization", name: "TREKKING" },
     mainEntityOfPage: location.href.split("#")[0]

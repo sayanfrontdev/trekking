@@ -6,6 +6,12 @@ export const gearCategories = [
   { id: "accessories", name: "Trail essentials", icon: "compass" }
 ];
 
+export const gearDepartments = [
+  { id: "men", name: "Men", featured: "mens-pine-fleece" },
+  { id: "women", name: "Women", featured: "womens-berry-trail-shell" },
+  { id: "kids", name: "Kids", featured: "kids-little-ridge-pack" }
+];
+
 const catalog = [
   ["ridgeline-45", "Ridgeline 45 Trek Pack", "packs", 5499, "Forest green", "45 L", "A multi-day pack with an adjustable harness, a padded hip belt, and external lash points for gear you want within reach."],
   ["summit-hiker", "Summit Mid Hiking Boots", "footwear", 6299, "Sand / black", "UK sizing", "A mid-cut hiking boot with a lugged outsole, padded ankle collar, and a reinforced toe for uneven ground."],
@@ -66,7 +72,46 @@ const productDetails = [
   ["Travel and campsite wash-ups", "The lightweight microfiber towel has a loop so it can hang while drying."],
 ];
 
-export const gearProducts = catalog.map(([id, name, category, rupees, color, spec, description], index) => ({
+const departmentProducts = [
+  {
+    id: "mens-pine-fleece", department: "men", name: "Men’s Pine Ridge Fleece", category: "layers",
+    price: 249_900, color: "Pine green", spec: "Quarter zip", sizes: ["S", "M", "L", "XL", "XXL"],
+    description: "A pine-green grid fleece with a high collar and a TREKKING chest mark.",
+    details: ["Cool mornings and mid-layer hiking", "The quarter zip lets you open the collar as you warm up on the trail."]
+  },
+  {
+    id: "mens-slate-trek-pants", department: "men", name: "Men’s Slate Trek Pants", category: "layers",
+    price: 289_900, color: "Slate blue", spec: "Waist sizing", sizes: ["30 in", "32 in", "34 in", "36 in", "38 in"],
+    description: "Straight-leg trekking trousers with zip pockets and a TREKKING mark on the thigh.",
+    details: ["Day hikes and travel days", "The thigh pocket keeps small essentials within reach without opening your pack."]
+  },
+  {
+    id: "womens-berry-trail-shell", department: "women", name: "Women’s Berry Trail Shell", category: "layers",
+    price: 349_900, color: "Deep berry", spec: "Hooded shell", sizes: ["XS", "S", "M", "L", "XL"],
+    description: "A lightweight hooded outer layer with a full zip, discreet pockets, and a TREKKING chest mark.",
+    details: ["Layering on breezy trails", "A shaped hem and adjustable hood make the shell easy to wear over a light base layer."]
+  },
+  {
+    id: "womens-sage-trail-top", department: "women", name: "Women’s Sage Trail Top", category: "layers",
+    price: 129_900, color: "Sage green", spec: "Long sleeve", sizes: ["XS", "S", "M", "L", "XL"],
+    description: "A light long-sleeve jersey top with a crew neck, a curved hem, and a TREKKING chest mark.",
+    details: ["Day walks and everyday layering", "The low-profile crew neck sits comfortably under an open fleece or shell."]
+  },
+  {
+    id: "kids-summit-fleece", department: "kids", name: "Kids’ Summit Fleece", category: "layers",
+    price: 159_900, color: "Ochre", spec: "Full zip", sizes: ["5–6 years", "7–8 years", "9–10 years", "11–12 years"],
+    description: "A soft ochre fleece with a stand collar, two pockets, and a TREKKING chest mark.",
+    details: ["Family walks and cool mornings", "The full-length zip makes it easy to take off or put on during stops."]
+  },
+  {
+    id: "kids-little-ridge-pack", department: "kids", name: "Kids’ Little Ridge Pack", category: "packs",
+    price: 139_900, color: "Teal / navy", spec: "8 L", sizes: [],
+    description: "A compact teal-and-navy daypack with mesh bottle pockets and a TREKKING front pocket mark.",
+    details: ["Family outings and short walks", "The front pocket separates small items from the main compartment, and the side pockets keep bottles handy."]
+  }
+];
+
+const catalogProducts = catalog.map(([id, name, category, rupees, color, spec, description], index) => ({
   id, name, category, price: rupees * 100, color, spec, description, image: `/images/gear-${id}.webp`,
   details: productDetails[index],
   colours: [{ id: "", name: color }, ...colourChoices.filter(choice =>
@@ -75,6 +120,10 @@ export const gearProducts = catalog.map(([id, name, category, rupees, color, spe
   sizes: category === "footwear" && spec === "UK sizing" ? ["UK 5", "UK 6", "UK 7", "UK 8", "UK 9", "UK 10", "UK 11"] :
     spec === "Unisex" ? ["XS", "S", "M", "L", "XL"] : []
 }));
+
+export const gearProducts = [...catalogProducts, ...departmentProducts.map(product => ({
+  ...product, image: `/images/gear-${product.id}.webp`, colours: [{ id: "", name: product.color }]
+}))];
 
 const byId = new Map(gearProducts.map(product => [product.id, product]));
 export const gearProduct = id => byId.get(id);

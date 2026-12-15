@@ -77,6 +77,17 @@ body:has(.gear-shop) .ai-chat-widget:not(.is-open) .ai-chat-toggle { display: no
 .gear-shop .gear-button-outline { border-color: var(--gear-rule); color: var(--gear-text); background: var(--gear-panel); }
 .gear-shop .gear-button-outline:hover { border-color: var(--gear-accent); color: var(--gear-rule); }
 
+.gear-departments { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.45rem, 1.8vw, 1.2rem); margin-top: clamp(1rem, 2.5vw, 1.8rem); }
+.gear-departments a { display: grid; min-inline-size: 0; overflow: hidden; border: .0625rem solid var(--gear-rule); border-radius: .6rem; background: var(--gear-panel); }
+.gear-department-image { display: block; overflow: hidden; aspect-ratio: 1.9; background: var(--gear-photo); }
+.gear-department-image img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; object-position: center 38%; transition: scale .25s; }
+.gear-department-label { display: flex; justify-content: space-between; align-items: center; gap: .25rem; min-block-size: 2.8rem; padding: .55rem clamp(.5rem, 1.7vw, 1rem); font-size: clamp(.88rem, 2vw, 1.25rem); font-weight: 800; }
+.gear-department-label i { color: var(--gear-accent); font-size: .85em; }
+.gear-departments a:is(:hover, [aria-current="page"]) { border-color: var(--gear-accent); }
+.gear-departments a:hover img { scale: 1.04; }
+.gear-departments-compact { grid-template-columns: repeat(3, minmax(0, 8rem)); margin-top: 0; }
+.gear-departments-compact .gear-department-label { font-size: .9rem; }
+.gear-departments-compact a[aria-current="page"] { color: var(--gear-accent); background: color-mix(in srgb, var(--gear-panel), var(--gear-accent) 8%); }
 .gear-categories { display: flex; flex-wrap: wrap; gap: .55rem; padding-block: 1.35rem 1.65rem; }
 .gear-categories a {
   display: inline-flex; align-items: center; gap: .45rem; min-block-size: 2.65rem;
@@ -335,6 +346,6 @@ body:has(.gear-shop) .ai-chat-widget:not(.is-open) .ai-chat-toggle { display: no
   .gear-cart-row { gap: .5rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .gear-product-image img, .gear-button, .gear-detail-image { transition: none; }
+  .gear-product-image img, .gear-department-image img, .gear-button, .gear-detail-image { transition: none; }
   .gear-detail-image { transform: none !important; }
 }

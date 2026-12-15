@@ -1,4 +1,4 @@
-import { calculateGearCart, gearCategories, gearColour, gearFreeShipping, gearLineKey, gearPaymentTestCart, gearProduct, gearProducts } from "./shop-catalog.js";
+import { calculateGearCart, gearCategories, gearColour, gearDepartments, gearFreeShipping, gearLineKey, gearPaymentTestCart, gearProduct, gearProducts } from "./shop-catalog.js";
 
 const pageSize = 8;
 const cartKey = "trekking-gear-cart";
@@ -14,6 +14,8 @@ const shopUrl = (params = {}) => {
   return "/shop" + (query.size ? `?${query}` : "");
 };
 const categoryName = id => gearCategories.find(category => category.id === id)?.name || "All gear";
+const departmentName = id => gearDepartments.find(department => department.id === id)?.name;
+const normalizeGearSearch = value => value.toLowerCase().replace(/['’]/g, "");
 
 function readStored(key) {
   try { return JSON.parse(localStorage.getItem(key)); }
@@ -69,9 +71,9 @@ function navMarkup(view, savedOrder) {
   </div></div>`;
 }
 
-function imageMarkup(product, loading = "lazy") {
-  const source = `/api/site-assets/${product.image.split("/").pop()}`;
-  return `<img src="${source}" data-gear-original="${product.image}" alt="${escape(`${product.name} in ${product.color.toLowerCase()}`)}" loading="${loading}" width="362" height="362">`;
+function imageMarkup(product, loading = "lazy", alt = `${product.name} in ${product.color.toLowerCase()}`) {
+  const source = new URL(`/api/site-assets/${product.image.split("/").pop()}`, location.origin).href;
+  return `<img src="${source}" class="gear-product-photo" alt="${escape(alt)}" loading="${loading}" width="362" height="362">`;
 }
 
 function productCard(product) {
@@ -118,32 +120,40 @@ function pagination(page, pageCount, filters) {
 
 function catalogMarkup(params) {
   const category = gearCategories.some(item => item.id === params.get("category")) ? params.get("category") : "";
+  const department = gearDepartments.find(item => item.id === params.get("department"));
   const query = (params.get("q") || "").trim().slice(0, 100);
   const sort = ["low", "high", "name"].includes(params.get("sort")) ? params.get("sort") : "";
-  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const terms = normalizeGearSearch(query).split(/\s+/).filter(Boolean);
   const matched = gearProducts.filter(product => {
-    const searchable = [product.name, product.color, product.spec, product.description, categoryName(product.category)].join(" ").toLowerCase();
-    return (!category || category === product.category) && terms.every(term => searchable.includes(term));
+    const searchable = normalizeGearSearch([product.name, product.color, product.spec, product.description, categoryName(product.category), departmentName(product.department)].join(" "));
+    return (!department || department.id === product.department) && (!category || category === product.category) && terms.every(term =>
+      gearDepartments.some(item => term === item.id) ? term === product.department : searchable.includes(term));
   });
   if (sort === "low") matched.sort((a, b) => a.price - b.price);
   if (sort === "high") matched.sort((a, b) => b.price - a.price);
   if (sort === "name") matched.sort((a, b) => a.name.localeCompare(b.name));
   const testProduct = gearPaymentTestCart.lines[0];
-  if (!category && terms.every(term => `1 rs rupee ${testProduct.name}`.includes(term))) matched.unshift(testProduct);
+  if (!department && !category && terms.every(term => `1 rs rupee ${testProduct.name}`.includes(term))) matched.unshift(testProduct);
   const pageCount = Math.max(1, Math.ceil(matched.length / pageSize));
   const requested = Number(params.get("page"));
   const page = Number.isSafeInteger(requested) ? Math.min(pageCount, Math.max(1, requested)) : 1;
   const start = (page - 1) * pageSize;
-  const filters = { category, q: query, sort };
-  const filtered = Boolean(category || query);
+  const filters = { department: department?.id, category, q: query, sort };
+  const filtered = Boolean(department || category || query);
   return `
-    ${filtered ? `<section class="gear-container gear-page-title"><a class="gear-back" href="/shop">${icon("arrow-left")} All gear</a><h1>${query ? `Results for “${escape(query)}”` : categoryName(category)}</h1></section>`
+    ${filtered ? `<section class="gear-container gear-page-title"><a class="gear-back" href="/shop">${icon("arrow-left")} All gear</a><h1>${query ? `Results for “${escape(query)}”` : [department?.name, category && categoryName(category)].filter(Boolean).join(" · ")}</h1></section>`
       : `<section class="gear-container gear-hero-wrap"><div class="gear-hero">
          <div class="gear-hero-content"><img src="/api/site-assets/logo-dark.svg" alt="TREKKING" width="112" height="34">
          <h1>Gear for the<br>long way.</h1><p>Packs, layers, and trail essentials for days outdoors.</p>
          <a class="gear-button gear-button-light" href="#gear-products">Explore the collection ${icon("arrow-down-right")}</a></div>
        </div></section>`}
     <div class="gear-container">
+      <nav class="gear-departments${filtered ? " gear-departments-compact" : ""}" aria-label="Shop departments">
+        ${gearDepartments.map(item => `<a href="${shopUrl({ department: item.id })}"${item === department ? ' aria-current="page"' : ""}>
+          ${filtered ? "" : `<span class="gear-department-image">${imageMarkup(gearProduct(item.featured), "lazy", "")}</span>`}
+          <span class="gear-department-label">${item.name}${icon("arrow-up-right")}</span>
+        </a>`).join("")}
+      </nav>
       <nav class="gear-categories" aria-label="Product categories">
         ${[{ id: "", name: "All gear", icon: "grid" }, ...gearCategories].map(item =>
           `<a href="${escape(shopUrl({ ...filters, category: item.id }))}"${item.id === category ? ' aria-current="page"' : ""}>${icon(item.icon)} ${item.name}</a>`).join("")}
@@ -152,6 +162,7 @@ function catalogMarkup(params) {
         <div class="gear-catalog-head"><div><h2 id="gear-catalog-heading">${filtered ? "Shop results" : "The gear collection"}</h2>
           <p>${matched.length ? `Showing ${start + 1}–${Math.min(start + pageSize, matched.length)} of ${matched.length} products` : "0 products"}</p></div>
           <form class="gear-filters" action="/shop" method="get" role="search" aria-label="Search and sort products">
+            ${department ? `<input type="hidden" name="department" value="${department.id}">` : ""}
             ${category ? `<input type="hidden" name="category" value="${category}">` : ""}
             <div class="gear-search"><label class="visually-hidden" for="gear-search">Search gear</label><input id="gear-search" type="search" name="q" maxlength="100" value="${escape(query)}" placeholder="Search gear…"><button type="submit" aria-label="Search gear">${icon("search")}</button></div>
             <div class="gear-sort"><label for="gear-sort">Sort by</label><select id="gear-sort" name="sort">
@@ -169,7 +180,7 @@ function productMarkup(product) {
   if (!product) return `<section class="gear-container gear-page-title"><h1>Product unavailable</h1><a class="gear-button" href="/shop">Browse gear</a></section>`;
   const similar = gearProducts.filter(item => item.category === product.category && item !== product).slice(0, 4);
   return `<div class="gear-container">
-    <nav class="gear-breadcrumb" aria-label="Product breadcrumb"><a href="/shop">Gear Shop</a>${icon("chevron-right")}<a href="${shopUrl({ category: product.category })}">${categoryName(product.category)}</a></nav>
+    <nav class="gear-breadcrumb" aria-label="Product breadcrumb"><a href="/shop">Gear Shop</a>${product.department ? `${icon("chevron-right")}<a href="${shopUrl({ department: product.department })}">${departmentName(product.department)}</a>` : ""}${icon("chevron-right")}<a href="${shopUrl({ department: product.department, category: product.category })}">${categoryName(product.category)}</a></nav>
     <article class="gear-detail">
       <div class="gear-detail-gallery"><div class="gear-detail-image" data-gear-photo>
         ${imageMarkup(product, "eager")}<canvas class="gear-colour-preview" aria-hidden="true" hidden></canvas>
@@ -235,7 +246,7 @@ function mountProductQuantity(root, signal) {
 function mountProductPhoto(root, product, signal) {
   const frame = root.querySelector("[data-gear-photo]");
   const gallery = frame.parentElement;
-  const image = frame.querySelector("[data-gear-original]");
+  const image = frame.querySelector(".gear-product-photo");
   const canvas = frame.querySelector("canvas");
   const form = root.querySelector("[data-gear-product]");
   const name = form.querySelector("[data-gear-colour-name]");
@@ -563,10 +574,6 @@ export function mountGearShop(root, signal) {
   root.innerHTML = `${navMarkup(view, lastOrder?.id)}<div data-gear-view></div><p class="gear-toast" role="status" data-gear-feedback></p>`;
   const content = root.querySelector("[data-gear-view]");
   const feedback = root.querySelector("[data-gear-feedback]");
-  root.addEventListener("error", event => {
-    const original = event.target.dataset?.gearOriginal;
-    if (original && event.target.getAttribute("src") !== original) event.target.src = original;
-  }, { capture: true, signal });
   let feedbackTimer;
   const notify = message => {
     feedback.textContent = message;

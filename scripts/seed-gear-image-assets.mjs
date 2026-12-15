@@ -1,7 +1,14 @@
 import { readFile } from "node:fs/promises";
-import { gearProducts } from "../shop-catalog.js";
+import { gearProduct, gearProducts } from "../shop-catalog.js";
 
-const sources = ["/images/gear-hero.webp", ...gearProducts.map(product => product.image)];
+const requestedIds = [...new Set(process.argv.slice(2))];
+const products = requestedIds.length ? requestedIds.map(id => {
+  const product = gearProduct(id);
+  if (!product) throw new Error(`Unknown gear product: ${id}`);
+  return product;
+}) : gearProducts;
+const sources = products.map(product => product.image);
+if (!requestedIds.length) sources.unshift("/images/gear-hero.webp");
 const chunkSize = 24_000;
 
 for (const source of sources) {
